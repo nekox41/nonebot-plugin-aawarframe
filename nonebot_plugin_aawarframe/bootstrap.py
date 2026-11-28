@@ -29,6 +29,7 @@ from .services.relics import RelicService
 from .services.riven_market import RivenMarketService
 from .services.riven_values import RivenValuesService
 from .services.riven_analysis import RivenAnalysisService
+from .services.riven_detector import ImageCooldownCache
 from .services.rivens import RivenService
 from .services.trend import TrendService
 from .services.wiki import WikiService
@@ -39,6 +40,7 @@ from .subscriptions import SubscriptionService
 
 class Runtime:
     def __init__(self, config: Config):
+        self.config = config
         ensure_offline(config.aawarframe_cache_dir)
         self.grq = GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
         configure_grq(self.grq)
@@ -72,6 +74,7 @@ class Runtime:
         self.riven_values = RivenValuesService()
         self.ocr = RivenOCR(config.aawarframe_ocr_python)
         self.riven_analysis = RivenAnalysisService(self.ocr)
+        self.riven_cooldown = ImageCooldownCache()
         self.riven_task: asyncio.Task[None] | None = None
         self.world = WorldStateService(self.world_provider)
         self.trader = VoidTraderService(self.world_provider)
