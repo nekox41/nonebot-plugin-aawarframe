@@ -6,7 +6,10 @@ unprompted notifications are kept as small lazy-loaded boundaries.
 import asyncio
 import importlib.util
 import logging
+import shutil
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 from nonebot import get_bots, get_driver, on_message
 from nonebot.adapters import Bot, Event
@@ -90,10 +93,20 @@ def _event_message_id(bot: Bot, event: Event) -> str | None:
     return str(msg_id) if msg_id is not None else None
 
 
-def _ocr_dependencies_available() -> bool:
-    return all(
-        importlib.util.find_spec(pkg) is not None
-        for pkg in ("PIL", "numpy", "rapidocr", "onnxruntime")
+def _ocr_dependencies_available(ocr_python: str | None = None) -> bool:
+    if importlib.util.find_spec("PIL") is None or importlib.util.find_spec("numpy") is None:
+        return False
+    if ocr_python:
+        try:
+            current = Path(sys.executable).resolve()
+            configured = Path(ocr_python).resolve()
+        except OSError:
+            return False
+        if configured != current:
+            return configured.is_file() or shutil.which(ocr_python) is not None
+    return (
+        importlib.util.find_spec("rapidocr") is not None
+        and importlib.util.find_spec("onnxruntime") is not None
     )
 
 def convert(message: Message, kind: str):
@@ -245,7 +258,7 @@ def setup():
         config = getattr(runtime, "config", None)
         if not getattr(config, "aawarframe_riven_passive", False):
             return False
-        if not _ocr_dependencies_available():
+        if not _ocr_dependencies_available(getattr(config, "aawarframe_ocr_python", None)):
             return False
         control = runtime.control
         if not control.settings.acl.permits(user_id, group_id):
@@ -297,7 +310,7 @@ def setup():
 
             rendered = await response(card, runtime)
             out = Message()
-            if msg_id is not None:
+            if msg_id is not None and (protocol(bot) == "onebot" or getattr(event, "channel_id", None)):
                 out.append(MessageSegment.reply(msg_id))
             out.append(MessageSegment.text("检测到紫卡图片，分析结果如下（可发送“分析 [满级/0级-8级]”并附图主动查询）：\n"))
             out.extend(rendered)
