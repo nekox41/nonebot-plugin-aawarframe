@@ -11,7 +11,7 @@ from rapidfuzz import fuzz, process
 from ..grq import get_grq
 from ..grq.normalizer import normalize_name
 from ..localization.riven_attributes import attributes, match_attribute_fuzzy
-from ..models.common import Card, Section
+from ..models.common import Card, RivenAnalysisEntry, Section
 from ..models.errors import UserInputError
 from .riven_values import CLASS_NAMES, RivenValuesService, numerical_value
 
@@ -284,15 +284,39 @@ class RivenAnalysisService:
             raise UserInputError("仅凭图片无法确定强化等级，请发送“分析 满级”或“分析 0级”等并附上图片。")
         rank, means = candidates[0]
         output = []
+        entries = []
         for record, mean in zip(records, means):
             delta = (abs(record["value"]) / abs(mean) - 1) * 100
             score = delta if record["positive"] else -delta
             grade = "FEDCBAS"[bisect_right([-7, -4, -1, 1, 4, 7], score)]
             attribute = record["attribute"]
-            name = attribute["name"] + ("（负面）" if not record["positive"] else "")
-            output.append([name, display(attribute, record["value"]), display(attribute, mean), f"{delta:+.2f}%", grade])
+            name = attribute["name"]
+            actual_text = display(attribute, record["value"])
+            mean_text = display(attribute, mean)
+            delta_text = f"{delta:+.2f}%"
+            output.append([name, actual_text, mean_text, delta_text, grade])
+            entries.append(
+                RivenAnalysisEntry(
+                    name=name,
+                    actual=actual_text,
+                    mean=mean_text,
+                    delta=delta_text,
+                    grade=grade,
+                    positive=bool(record["positive"]),
+                    favorable=score >= 0,
+                )
+            )
         return Card(
-            title=weapon.name(), source="紫卡分析", analysis_mode=True,
-            sections=[Section(title=f"{CLASS_NAMES[kind]} · {layout} · {rank}级", columns=["词条", "识别数值", "均值", "偏差", "评级"], rows=output)],
-            notes=["按截图显示值估算；负面惩罚越小，评级越高。"],
+            title=weapon.name(),
+            source="紫卡分析",
+            analysis_mode=True,
+            analysis_entries=entries,
+            sections=[
+                Section(
+                    title=f"{rank}级",
+                    columns=["词条", "识别数值", "基准数值", "偏离数值", "评级"],
+                    rows=output,
+                )
+            ],
+            notes=["按截图显示值估算；正面越高越好，负面惩罚越小越好。"],
         )
