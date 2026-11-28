@@ -351,7 +351,7 @@ body.trader-page { width: 1320px; }
 
 /* Source: riven_analysis.css */
 .analysis-page { font-size: var(--data-font, 26px); background: #eef1f7; }
-.analysis-card {
+.analysis-page .analysis-card {
   padding: 22px 24px 16px;
   border-top: 4px solid #7c3aed;
   box-shadow: 0 10px 28px rgba(30, 41, 59, .08);
@@ -372,6 +372,7 @@ body.trader-page { width: 1320px; }
   letter-spacing: .6px;
   white-space: nowrap;
 }
+.analysis-page h1::before { display: none; }
 .analysis-table {
   width: 100%;
   border-collapse: collapse;
