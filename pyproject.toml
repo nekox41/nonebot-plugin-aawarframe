@@ -26,7 +26,7 @@ dependencies = [
 [project.optional-dependencies]
 qq = ["nonebot-adapter-qq>=1.7.4"]
 onebot = ["nonebot-adapter-onebot>=2.4.6"]
-ocr = ["paddlepaddle>=3.2.0", "paddleocr>=3.3.2", "Pillow>=11"]
+ocr = ["rapidocr>=3.10.0", "onnxruntime>=1.19.0", "opencv-python-headless>=4.10", "numpy>=1.26", "Pillow>=11"]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.9", "build>=1", "twine>=6"]
 
 [tool.setuptools]
@@ -38,7 +38,7 @@ include = ["nonebot_plugin_aawarframe*"]
 
 [tool.setuptools.package-data]
 nonebot_plugin_aawarframe = [
-  "assets/offline.tar.gz", "assets/riven_stats.json",
+  "assets/offline.tar.gz", "assets/riven_stats.json", "assets/ocr/*",
   "rendering/html/*.html", "rendering/css/*.css", "admin/static/*"
 ]
 
