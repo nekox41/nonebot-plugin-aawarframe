@@ -6,6 +6,7 @@ unprompted notifications are kept as small lazy-loaded boundaries.
 import asyncio
 import importlib.util
 import logging
+import os
 import shutil
 import sys
 from datetime import datetime, timezone
@@ -97,13 +98,10 @@ def _ocr_dependencies_available(ocr_python: str | None = None) -> bool:
     if importlib.util.find_spec("PIL") is None or importlib.util.find_spec("numpy") is None:
         return False
     if ocr_python:
-        try:
-            current = Path(sys.executable).resolve()
-            configured = Path(ocr_python).resolve()
-        except OSError:
-            return False
+        current = Path(os.path.abspath(sys.executable))
+        configured = Path(os.path.abspath(ocr_python))
         if configured != current:
-            return configured.is_file() or shutil.which(ocr_python) is not None
+            return configured.exists() or shutil.which(ocr_python) is not None
     return (
         importlib.util.find_spec("rapidocr") is not None
         and importlib.util.find_spec("onnxruntime") is not None
