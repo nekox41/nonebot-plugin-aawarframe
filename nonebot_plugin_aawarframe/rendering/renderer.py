@@ -438,6 +438,7 @@ class CardRenderer:
                 const content = document.querySelector('.card__content');
                 const fissure = body.classList.contains('fissure-page');
                 const bounty = body.classList.contains('bounty-page');
+                const analysis = body.classList.contains('analysis-page');
                 const research = body.classList.contains('archimedea-page');
                 const nightwave = body.classList.contains('nightwave-page');
                 const weekly = body.classList.contains('weekly-page');
@@ -452,7 +453,7 @@ class CardRenderer:
                 const relic = body.classList.contains('relic-page');
                 const auctions = body.classList.contains('riven-market-page');
                 const singleCycle = document.querySelectorAll('.cycle').length === 1;
-                const maximum = relic ? 28 : attributeTable ? 32 : commands ? 36 : auctions ? 28 : riven ? 26 : trader ? 24 : arbitration ? 30 : market ? 32 : operation ? 30 : weekly || nightwave ? 30 : research ? 28 : fissure ? 28 : (bounty ? 28 : (singleCycle ? 44 : 36));
+                const maximum = analysis ? 26 : relic ? 28 : attributeTable ? 32 : commands ? 36 : auctions ? 28 : riven ? 26 : trader ? 24 : arbitration ? 30 : market ? 32 : operation ? 30 : weekly || nightwave ? 30 : research ? 28 : fissure ? 28 : (bounty ? 28 : (singleCycle ? 44 : 36));
                 const textWidth = element => {
                     if (!element) return 0;
                     const range = document.createRange();
@@ -462,7 +463,18 @@ class CardRenderer:
                 for (let font = maximum; font >= (trader ? 8 : 12); font--) {
                     root.style.setProperty('--data-font', font + 'px');
                     let needed = 600;
-                    if (relic) {
+                    if (analysis) {
+                        needed = Math.max(760, textWidth(document.querySelector('h1')) + 96);
+                        for (const table of document.querySelectorAll('.analysis-table')) {
+                            const rows = [...table.rows];
+                            const cols = Math.max(0, ...rows.map(row => row.cells.length));
+                            let width = 76;
+                            for (let column = 0; column < cols; column++) {
+                                width += Math.max(0, ...rows.map(row => textWidth(row.cells[column]))) + 30;
+                            }
+                            needed = Math.max(needed, width);
+                        }
+                    } else if (relic) {
                         needed = Math.max(900, textWidth(document.querySelector('h1')) + 70);
                         for (const heading of document.querySelectorAll('.part-heading')) needed = Math.max(needed, textWidth(heading) + 64);
                         for (const chip of document.querySelectorAll('.relic-chip')) {
@@ -610,7 +622,7 @@ class CardRenderer:
                     body.style.width = width + 'px';
                     const height = Math.ceil(body.getBoundingClientRect().height);
                     const bounds = body.getBoundingClientRect();
-                    const fields = [...document.querySelectorAll('.cycle__top, .cycle__body, .fissure__task, .fissure__location, .fissure__time, .arbitration-time, .arbitration-node, .market-order, .trader-item, .weekly-table td, .nightwave-task__body, .nightwave-task__meta, .operation-period span, .operation-condition, .invasion-head, .invasion-reward, .bounty-refresh span, .bounty-location, .hub-bounty-top, .hub-bounty-meta, .hub-bounty-objective, .research-modifier p, .research-modifier-name, .research-period, .nightwave-task__body p, .nightwave-task__meta > span, .operation-period span, .operation-condition, .operation-task-head span, .invasion-head span, .invasion-reward')];
+                    const fields = [...document.querySelectorAll('.analysis-table th, .analysis-table td, .cycle__top, .cycle__body, .fissure__task, .fissure__location, .fissure__time, .arbitration-time, .arbitration-node, .market-order, .trader-item, .weekly-table td, .nightwave-task__body, .nightwave-task__meta, .operation-period span, .operation-condition, .invasion-head, .invasion-reward, .bounty-refresh span, .bounty-location, .hub-bounty-top, .hub-bounty-meta, .hub-bounty-objective, .research-modifier p, .research-modifier-name, .research-period, .nightwave-task__body p, .nightwave-task__meta > span, .operation-period span, .operation-condition, .operation-task-head span, .invasion-head span, .invasion-reward')];
                     const fits = fields.every(element => {
                         const r = element.getBoundingClientRect();
                         return r.right <= bounds.right + 1 && r.left >= bounds.left - 1 &&
@@ -628,7 +640,20 @@ class CardRenderer:
             return await page.content(), int(ceil(dimensions["width"])), int(ceil(dimensions["height"]))
 
     async def _encode_webp(self, image: bytes) -> bytes:
-        # htmlrender 0.8 只接受 PNG/JPEG，借用其 Chromium 编码 WebP，不依赖 Pillow。
+        try:
+            from io import BytesIO
+
+            from PIL import Image
+
+            with Image.open(BytesIO(image)) as source:
+                output = BytesIO()
+                if max(source.size) > 2000:
+                    source.thumbnail((2000, 2000), Image.Resampling.LANCZOS)
+                source.save(output, format="WEBP", quality=94, method=4)
+                return output.getvalue()
+        except ImportError:
+            pass
+        # 未安装 Pillow 时回退到 Chromium canvas 编码 WebP。
         from nonebot_plugin_htmlrender import get_default_application
 
         async with get_default_application().extensions.playwright.page() as page:

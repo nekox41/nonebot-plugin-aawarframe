@@ -21,7 +21,7 @@
 
 图片卡片由统一的渲染层生成，模板和样式分别维护。渲染使用 nonebot-plugin-htmlrender 与 Playwright。
 
-紫卡识别使用 PaddleOCR。OCR 依赖是可选项，不安装时不会影响普通查询。识别任务通过独立工作进程处理，避免长时间识别阻塞其他命令。
+紫卡识别使用 RapidOCR（ONNX Runtime + 随包微调的 PP-OCRv6_tiny 模型）。OCR 依赖是可选项，不安装时不会影响普通查询。识别任务通过独立工作进程处理，避免长时间识别阻塞其他命令。
 
 更多识别说明见[紫卡图片分析](riven-analysis.md)。
 

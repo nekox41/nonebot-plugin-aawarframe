@@ -1,7 +1,13 @@
 """固定的 WebUI 预览数据；不依赖机器人命令、网络请求或运行时缓存。"""
 from datetime import datetime, timezone
 
-from ..models.common import Card, CycleDisplay, FissureDisplay, Section
+from ..models.common import (
+    Card,
+    CycleDisplay,
+    FissureDisplay,
+    RivenAnalysisEntry,
+    Section,
+)
 from ..models.operations import OperationBoard, OperationTask, InvasionDisplay
 from ..models.relics import PartsBoard, PartRelics, RelicReference, RelicBoard, RelicReward
 from ..models.market import MarketBoard, MarketUser, Order
@@ -125,9 +131,27 @@ PREVIEW_CARDS: dict[str, Card] = {
         ]),
     ),
     "riven_analysis": _card(
-        "伯斯顿 Prime 紫卡分析",
+        "科林斯",
         analysis_mode=True,
-        sections=[Section(title="词条分析", columns=["词条", "当前数值", "评级"], rows=[["多重射击", "+120%", "A"], ["暴击几率", "+150%", "S"]])],
+        analysis_entries=[
+            RivenAnalysisEntry(name="伤害", actual="+188.9%", mean="+185.3%", delta="+1.94%", grade="B", positive=True, favorable=True),
+            RivenAnalysisEntry(name="暴击几率", actual="+97.1%", mean="+101.3%", delta="-4.15%", grade="E", positive=True, favorable=False),
+            RivenAnalysisEntry(name="多重射击", actual="+136.8%", mean="+134.7%", delta="+1.56%", grade="B", positive=True, favorable=True),
+            RivenAnalysisEntry(name="对 Infested 的伤害", actual="×0.58", mean="×0.59", delta="+2.44%", grade="D", positive=False, favorable=False),
+        ],
+        sections=[
+            Section(
+                title="8级",
+                columns=["词条", "识别数值", "基准数值", "偏离数值", "评级"],
+                rows=[
+                    ["伤害", "+188.9%", "+185.3%", "+1.94%", "B"],
+                    ["暴击几率", "+97.1%", "+101.3%", "-4.15%", "E"],
+                    ["多重射击", "+136.8%", "+134.7%", "+1.56%", "B"],
+                    ["对 Infested 的伤害", "×0.58", "×0.59", "+2.44%", "D"],
+                ],
+            )
+        ],
+        notes=["按截图显示值估算；正面越高越好，负面惩罚越小越好。"],
     ),
     "attributes": _card(
         "紫卡词条缩写",

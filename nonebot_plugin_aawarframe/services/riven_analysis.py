@@ -1,20 +1,24 @@
-# Desc: 合并紫卡 OCR 文字，匹配武器词条并计算相对均值评级。
-# Date: 2026-11-15
+# Desc: 合并紫卡 OCR 文字，按 split 与编辑距离匹配武器及词条并计算相对均值评级。
+# Date: 2026-11-28
 # Author: Aameow
 
 import re
 import unicodedata
 from bisect import bisect_right
 
+from rapidfuzz import fuzz, process
+
 from ..grq import get_grq
 from ..grq.normalizer import normalize_name
-from ..localization.riven_attributes import attribute_names, attributes, normalize_attribute
-from ..models.common import Card, Section
+from ..localization.riven_attributes import attributes, match_attribute_fuzzy
+from ..models.common import Card, RivenAnalysisEntry, Section
 from ..models.errors import UserInputError
 from .riven_values import CLASS_NAMES, RivenValuesService, numerical_value
 
-NUMBER = re.compile(r"(?<![A-Za-z0-9])(?P<sign>[+−－﹣-]|[×x])\s*(?P<value>\d+(?:[.,，。]\d+)?)\s*(?P<unit>[%％]?)")
-ANNOTATION = re.compile(r"[（(].*?(?:[）)]|$)")
+NUMBER = re.compile(r"^\s*(?:[^\w\u4e00-\u9fff+\-−－﹣×xX]*\s*)?(?P<sign>[+−－﹣-]|[×xX])\s*(?P<value>\d+(?:[.,，。]\d+)?)\s*(?P<unit>[%％]?)")
+NOISE_LINE = re.compile(r"^(?:段位\s*\d*|\d+|MR\s*\d+|Mastery\s*\d+)$", re.IGNORECASE)
+LEADING_CAPACITY = re.compile(r"^\d+\s+")
+RIVEN_SUFFIX_ONLY = re.compile(r"^[A-Za-z]{3,}(?:-[A-Za-z]+)?$|^[A-Za-z]+-$")
 
 
 def text_rows(rows):
@@ -25,7 +29,7 @@ def text_rows(rows):
         y = sum(p[1] for p in box) / 4
         height = max(p[1] for p in box) - min(p[1] for p in box)
         x = min(p[0] for p in box)
-        group = next((line for line in reversed(lines) if abs(line["y"] - y) < max(5, min(line["height"], height) * .45)), None)
+        group = next((line for line in reversed(lines) if abs(line["y"] - y) < max(5, min(line["height"], height) * 0.45)), None)
         if group is None:
             group = {"y": y, "height": height, "parts": []}
             lines.append(group)
@@ -34,32 +38,58 @@ def text_rows(rows):
 
 
 def parse_stats(lines):
+    """拆分标题与词条数值/描述，使用编辑距离匹配词条并合并折行。"""
     header, records = [], []
-    for text, confidence in lines:
+    for raw_text, confidence in lines:
+        text = raw_text.strip()
+        if not text or NOISE_LINE.fullmatch(text):
+            continue
         match = NUMBER.search(text)
-        # 容量、段位、循环次数均无正负号，不参与强化等级判定。
+        # 容量、段位、循环次数均无正负号，已在上方过滤或仅归入头部。
         if match:
-            if confidence < .65:
+            if confidence < 0.65:
                 raise UserInputError("词条文字不够清晰，请裁剪紫卡区域后重发。")
             value_text = re.sub(r"[,，。]", ".", match["value"])
             value = float(value_text)
             if match["sign"] in {"-", "−", "－", "﹣"}:
                 value = -value
-            records.append({"value": value, "factor": match["sign"] in {"×", "x"}, "digits": len(value_text.split(".")[1]) if "." in value_text else 0, "text": text[match.end():]})
-        elif records:
-            # 只接续当前词条；装备需求和循环次数不可能成为新词条。
-            records[-1]["text"] += text
-        elif confidence >= .7:
-            header.append(text)
+            records.append(
+                {
+                    "value": value,
+                    "factor": match["sign"] in {"×", "x", "X"},
+                    "digits": len(value_text.split(".")[1]) if "." in value_text else 0,
+                    "text": text[match.end():].strip(),
+                }
+            )
+            continue
+
+        if not records:
+            if confidence >= 0.65:
+                header.append(text)
+            continue
+
+        # 续行无前缀数字：若与上一行匹配同一词条或拼接后编辑距离更优，则合并为同一个词条。
+        prev = records[-1]
+        prev_match = match_attribute_fuzzy(prev["text"], min_score=65.0)
+        cur_match = match_attribute_fuzzy(text, min_score=65.0, allow_tail_fragments=True)
+        merged_text = prev["text"] + text
+        merged_match = match_attribute_fuzzy(merged_text, min_score=65.0)
+
+        if prev_match and cur_match and prev_match[0]["id"] == cur_match[0]["id"]:
+            prev["text"] = merged_text
+        elif merged_match and (not prev_match or merged_match[1] >= prev_match[1]):
+            prev["text"] = merged_text
+
     if not 2 <= len(records) <= 4:
         raise UserInputError("未识别到完整词条，请保留武器名称和全部词条后重发。")
+
+    # 强制访问一次属性表确保资源存在，并用编辑距离为每个词条定型。
+    attributes()
     for record in records:
-        text = normalize_attribute(ANNOTATION.sub("", record["text"]))
-        found = [(name, slug) for name, slug in attribute_names() if name in text and len(name) >= 2]
-        if not found:
+        matched = match_attribute_fuzzy(record["text"], min_score=70.0)
+        if matched is None:
             raise UserInputError("有词条未能识别，请换一张清晰图片。")
-        # 全名优先于二字缩写，避免“异常状态伤害”误落到“伤害”。
-        record["attribute"] = attributes()[found[0][1]]
+        record["attribute"] = matched[0]
         if record["factor"] and record["attribute"]["unit"] != "faction":
             raise UserInputError("词条数值格式不明确，请重新截图。")
     if len({r["attribute"]["id"] for r in records}) != len(records):
@@ -67,24 +97,112 @@ def parse_stats(lines):
     return header, records
 
 
-def weapon_from_header(header):
+def _split_weapon_candidates(header: list[str]) -> list[str]:
+    """按空格与英文后缀切分武器头部，保留纯武器名称候选。"""
+    cleaned_lines = []
+    for line in header:
+        item = LEADING_CAPACITY.sub("", line).strip()
+        if item and not RIVEN_SUFFIX_ONLY.fullmatch(item):
+            cleaned_lines.append(item)
+    if not cleaned_lines:
+        cleaned_lines = [LEADING_CAPACITY.sub("", line).strip() for line in header if line.strip()]
+
+    candidates = []
+    seen = set()
+
+    def add(value: str):
+        val = value.strip()
+        if val and val not in seen:
+            seen.add(val)
+            candidates.append(val)
+
+    for line in reversed(cleaned_lines):
+        tokens = line.split()
+        # 1) 按空格 split 去掉末尾紫卡英文词缀（如 "信条·枢密 Vexi-" -> "信条·枢密"）
+        if len(tokens) >= 2:
+            add(" ".join(tokens[:-1]))
+        if len(tokens) >= 3:
+            add(" ".join(tokens[:-2]))
+        # 2) 中英无空格粘连时从汉字后的英文词缀起点截断（如 "托里德Acri-" -> "托里德"）
+        if re.search(r"[\u4e00-\u9fff]", line):
+            zh_prefix = re.split(r"(?<=[\u4e00-\u9fff])\s*[A-Za-z]", line)[0]
+            add(zh_prefix)
+            add(re.split(r"[A-Za-z]", line)[0])
+        add(line)
+    return candidates
+
+
+def _weapon_kind(weapon) -> str | None:
+    kind = weapon.metadata.get("weapon_type")
+    if kind not in CLASS_NAMES:
+        kind = weapon.metadata.get("rivenType")
+    kind = {"kitgun": "pistol", "zaw": "melee"}.get(kind, kind)
+    return kind if kind in CLASS_NAMES else None
+
+
+def weapon_from_header(header, allowed_kinds: set[str] | None = None):
+    """通过 split 去后缀 + 编辑距离从 Riven 域名库匹配最接近的武器。"""
     grq = get_grq()
-    words = [normalize_name(line) for line in header]
-    matches = {}
-    for name, ids in grq.domains["Riven"].names.items():
-        if name and any(word.startswith(name) for word in words):
-            for resource_id in ids:
-                matches[resource_id] = max(matches.get(resource_id, 0), len(name))
-    if matches:
-        longest = max(matches.values())
-        selected = [key for key, size in matches.items() if size == longest]
+    domain = grq.domains["Riven"]
+    candidates = _split_weapon_candidates(header)
+    if not candidates:
+        raise UserInputError("无法确定武器名称，请保留武器名称并重新截图。")
+
+    def kind_ok(resource_id: str) -> bool:
+        if not allowed_kinds:
+            return True
+        kind = _weapon_kind(grq.get("Riven", resource_id))
+        return kind is None or kind in allowed_kinds
+
+    # 1) 精确标准化匹配（优先最长武器名）
+    exact_matches: dict[str, int] = {}
+    for cand in candidates:
+        key = normalize_name(cand)
+        if key in domain.names:
+            for resource_id in domain.names[key]:
+                if kind_ok(resource_id):
+                    exact_matches[resource_id] = max(exact_matches.get(resource_id, 0), len(key))
+    if len(exact_matches) == 1:
+        return grq.get("Riven", next(iter(exact_matches)))
+    if exact_matches:
+        longest = max(exact_matches.values())
+        selected = [rid for rid, size in exact_matches.items() if size == longest]
         if len(selected) == 1:
             return grq.get("Riven", selected[0])
-    for line in reversed(header):
-        name = re.split(r"[A-Za-z]", line)[0].strip()
-        result = grq.search("Riven", name)
-        if result.resource:
-            return result.resource
+
+    # 2) 前缀匹配（兜底未完全切掉后缀的情况）
+    words = [normalize_name(cand) for cand in candidates]
+    prefix_matches: dict[str, int] = {}
+    for name, ids in domain.names.items():
+        if name and any(word.startswith(name) for word in words):
+            for resource_id in ids:
+                if kind_ok(resource_id):
+                    prefix_matches[resource_id] = max(prefix_matches.get(resource_id, 0), len(name))
+    if prefix_matches:
+        longest = max(prefix_matches.values())
+        selected = [rid for rid, size in prefix_matches.items() if size == longest]
+        if len(selected) == 1:
+            return grq.get("Riven", selected[0])
+
+    # 3) 编辑距离匹配（使用 rapidfuzz.fuzz.ratio，绕开通用搜索对短中文名的阻塞）
+    all_names = tuple(domain.names.keys())
+    scores: dict[str, float] = {}
+    for cand in candidates:
+        key = normalize_name(cand)
+        if len(key) < 2:
+            continue
+        for matched_name, score, _ in process.extract(key, all_names, scorer=fuzz.ratio, score_cutoff=70, limit=15):
+            for resource_id in domain.names[matched_name]:
+                if kind_ok(resource_id):
+                    scores[resource_id] = max(scores.get(resource_id, 0.0), float(score))
+
+    if scores:
+        ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
+        best_id, best_score = ranked[0]
+        second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+        if best_score >= 75 and (len(ranked) == 1 or best_score - second_score >= 8 or best_score >= 88):
+            return grq.get("Riven", best_id)
+
     raise UserInputError("无法确定武器名称，请保留武器名称并重新截图。")
 
 
@@ -115,11 +233,15 @@ class RivenAnalysisService:
 
     def analyze(self, rows, forced_rank=None):
         header, records = parse_stats(text_rows(rows))
-        weapon = weapon_from_header(header)
-        kind = weapon.metadata.get("weapon_type")
-        if kind not in CLASS_NAMES:
-            kind = weapon.metadata.get("rivenType")
-        kind = {"kitgun": "pistol", "zaw": "melee"}.get(kind, kind)
+        # 先根据识别出的词条推算兼容武器类别集合，辅助武器名消歧。
+        allowed_kinds = set(CLASS_NAMES)
+        for record in records:
+            coeffs = record["attribute"]["coefficients"]
+            compatible = {k for k in CLASS_NAMES if coeffs.get(k) is not None}
+            if compatible:
+                allowed_kinds &= compatible
+        weapon = weapon_from_header(header, allowed_kinds or None)
+        kind = _weapon_kind(weapon)
         if kind not in CLASS_NAMES:
             raise UserInputError("暂缺该武器类型的数值资料。")
         family = self.values.family(weapon)
@@ -137,7 +259,7 @@ class RivenAnalysisService:
                 raise UserInputError("识别到不符合武器类型的词条，请重新截图。")
             direction = coefficient * (-1 if attribute["inverse"] else 1)
             record["positive"] = record["value"] * direction > 0
-            if attribute["coefficients"].get(kind) is None or not attribute["positive" if record["positive"] else "negative"] or (kind == "melee" and attribute["id"] == "Visi" and not record["positive"]):
+            if not attribute["positive" if record["positive"] else "negative"] or (kind == "melee" and attribute["id"] == "Visi" and not record["positive"]):
                 raise UserInputError("识别到不符合武器类型的词条，请重新截图。")
         positives = sum(r["positive"] for r in records)
         layout = f"{positives}+{len(records) - positives}"
@@ -154,7 +276,7 @@ class RivenAnalysisService:
         candidates = []
         for rank in ([forced_rank] if forced_rank is not None else range(9)):
             means = [numerical_value(r["attribute"], kind, multipliers[0 if r["positive"] else 1], disposition, rank) for r in records]
-            if all(abs(r["value"] - mean) <= abs(mean) * .1 + .5 * 10 ** -r["digits"] + .00001 for r, mean in zip(records, means)):
+            if all(abs(r["value"] - mean) <= abs(mean) * 0.1 + 0.5 * 10 ** -r["digits"] + 0.00001 for r, mean in zip(records, means)):
                 candidates.append((rank, means))
         if not candidates:
             raise UserInputError("数值超出正常范围，请确认截图清晰、词条完整，且不是已装备后的面板。")
@@ -162,15 +284,39 @@ class RivenAnalysisService:
             raise UserInputError("仅凭图片无法确定强化等级，请发送“分析 满级”或“分析 0级”等并附上图片。")
         rank, means = candidates[0]
         output = []
+        entries = []
         for record, mean in zip(records, means):
             delta = (abs(record["value"]) / abs(mean) - 1) * 100
             score = delta if record["positive"] else -delta
             grade = "FEDCBAS"[bisect_right([-7, -4, -1, 1, 4, 7], score)]
             attribute = record["attribute"]
-            name = attribute["name"] + ("（负面）" if not record["positive"] else "")
-            output.append([name, display(attribute, record["value"]), display(attribute, mean), f"{delta:+.2f}%", grade])
+            name = attribute["name"]
+            actual_text = display(attribute, record["value"])
+            mean_text = display(attribute, mean)
+            delta_text = f"{delta:+.2f}%"
+            output.append([name, actual_text, mean_text, delta_text, grade])
+            entries.append(
+                RivenAnalysisEntry(
+                    name=name,
+                    actual=actual_text,
+                    mean=mean_text,
+                    delta=delta_text,
+                    grade=grade,
+                    positive=bool(record["positive"]),
+                    favorable=score >= 0,
+                )
+            )
         return Card(
-            title=weapon.name(), source="紫卡分析", analysis_mode=True,
-            sections=[Section(title=f"{CLASS_NAMES[kind]} · {layout} · {rank}级", columns=["词条", "识别数值", "均值", "偏差", "评级"], rows=output)],
-            notes=["按截图显示值估算；负面惩罚越小，评级越高。"],
+            title=weapon.name(),
+            source="紫卡分析",
+            analysis_mode=True,
+            analysis_entries=entries,
+            sections=[
+                Section(
+                    title=f"{rank}级",
+                    columns=["词条", "识别数值", "基准数值", "偏离数值", "评级"],
+                    rows=output,
+                )
+            ],
+            notes=["按截图显示值估算；正面越高越好，负面惩罚越小越好。"],
         )

@@ -350,20 +350,149 @@ body.trader-page { width: 1320px; }
 .relic-price { color: var(--accent); font-weight: 600; }
 
 /* Source: riven_analysis.css */
-.analysis-page { font-size: var(--data-font, 32px); }
-.analysis-page h1 { font-size: 1.35em; }
-.analysis-page h2 { font-size: 1em; margin: 0 0 18px; }
-.analysis-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 1em; }
-.analysis-table th, .analysis-table td { padding: 12px 10px; white-space: nowrap; text-align: right; }
-.analysis-table th { font-size: .72em; }
+.analysis-page { font-size: var(--data-font, 26px); background: #eef1f7; }
+.analysis-card {
+  padding: 22px 24px 16px;
+  border-top: 4px solid #7c3aed;
+  box-shadow: 0 10px 28px rgba(30, 41, 59, .08);
+}
+.analysis-header {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #e6eaf2;
+}
+.analysis-page h1 {
+  margin: 0;
+  font-size: 1.42em;
+  font-weight: 700;
+  color: #1e293b;
+  letter-spacing: .6px;
+  white-space: nowrap;
+}
+.analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-size: 1em;
+}
+.analysis-table th, .analysis-table td {
+  padding: 13px 12px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid #edf0f6;
+}
+.analysis-table th {
+  padding: 10px 12px;
+  font-size: .68em;
+  font-weight: 600;
+  color: #64748b;
+  background: #f6f8fc;
+  letter-spacing: .4px;
+}
 .analysis-table th:first-child, .analysis-table td:first-child { text-align: left; }
-.analysis-grade { font-weight: 800; font-size: 1.2em; }
-.grade-S { color: #a36813; }
-.grade-A { color: #a23d8d; }
-.grade-B { color: #4269be; }
-.grade-C { color: #28766c; }
-.grade-D, .grade-E, .grade-F { color: #a55c59; }
-.analysis-page .notes { font-size: .67em; }
+.analysis-table th:nth-child(2), .analysis-table td:nth-child(2),
+.analysis-table th:nth-child(3), .analysis-table td:nth-child(3),
+.analysis-table th:nth-child(4), .analysis-table td:nth-child(4) { text-align: right; }
+.analysis-table th:last-child, .analysis-table td:last-child { text-align: center; }
+.analysis-table tbody tr:last-child td { border-bottom: none; }
+.analysis-table tbody tr:nth-child(even) { background: #fafbfe; }
+.analysis-stat { font-weight: 650; }
+.stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.stat-label::before {
+  content: '';
+  width: 4px;
+  height: .9em;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.analysis-stat--positive { color: #2563eb; }
+.analysis-stat--positive .stat-label::before { background: #3b82f6; }
+.analysis-stat--negative { color: #dc2626; }
+.analysis-stat--negative .stat-label::before { background: #ef4444; }
+.analysis-actual {
+  color: #7c3aed;
+  font-weight: 700;
+}
+.analysis-mean {
+  color: #475569;
+  font-weight: 550;
+}
+.mean-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+.delta-chip {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-weight: 650;
+}
+.delta-chip--good {
+  color: #15803d;
+  background: #ecfdf5;
+}
+.delta-chip--bad {
+  color: #dc2626;
+  background: #fef2f2;
+}
+.grade-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.85em;
+  height: 1.55em;
+  padding: 0 .4em;
+  border-radius: 7px;
+  font-weight: 800;
+  font-size: .92em;
+  line-height: 1;
+}
+.grade-S {
+  color: #92400e;
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 1px solid #f59e0b;
+  box-shadow: 0 1px 4px rgba(245, 158, 11, .28);
+}
+.grade-A {
+  color: #6d28d9;
+  background: #f3e8ff;
+  border: 1px solid #d8b4fe;
+}
+.grade-B {
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+.grade-C {
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+}
+.grade-D {
+  color: #c2410c;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+}
+.grade-E, .grade-F {
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+.analysis-page .notes { margin-top: 10px; padding-top: 8px; }
+.analysis-page .note { font-size: .56em; color: #64748b; }
 
 /* Source: themes/default.css */
 :root {

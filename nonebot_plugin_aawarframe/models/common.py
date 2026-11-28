@@ -46,6 +46,16 @@ class Section(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class RivenAnalysisEntry(BaseModel):
+    name: str
+    actual: str
+    mean: str
+    delta: str
+    grade: str
+    positive: bool = True
+    favorable: bool = True
+
+
 class CycleDisplay(BaseModel):
     name: str
     state: str
@@ -72,6 +82,7 @@ class FissureDisplay(BaseModel):
 
 class Card(BaseModel):
     analysis_mode: bool = False
+    analysis_entries: list[RivenAnalysisEntry] = Field(default_factory=list)
     parts_board: PartsBoard | None = None
     relic_board: RelicBoard | None = None
     trend_board: TrendBoard | None = None
