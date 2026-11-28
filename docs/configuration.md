@@ -16,6 +16,9 @@
 | `AAWARFRAME_THEME` | `default` | 图片卡片主题名称 |
 | `AAWARFRAME_RENDER_CONCURRENCY` | `2` | 同时渲染的图片数量，范围为 1–2 |
 | `AAWARFRAME_OCR_PYTHON` | 自动选择 | OCR 子进程使用的 Python 可执行文件 |
+| `AAWARFRAME_RIVEN_PASSIVE` | `false` | 是否开启群聊/私聊消息图片的紫卡被动匹配 |
+| `AAWARFRAME_RIVEN_PASSIVE_THRESHOLD` | `0.72` | 32×32 缩略图疑似紫卡的置信度阈值（0–1） |
+| `AAWARFRAME_RIVEN_PASSIVE_COOLDOWN` | `60` | 同一会话内同张图片被动匹配的去重冷却秒数 |
 
 ## 管理台
 

@@ -59,6 +59,41 @@ def image_segments(message):
     return [item for item in Message(message) if item.type == "image"]
 
 
+async def _download_segment_image(bot, segment) -> bytes | None:
+    image = segment.data
+    urls = []
+    if image.get("file") and not image["file"].startswith("base64://"):
+        try:
+            info = await bot.get_image(file=image["file"])
+            if info.get("url"):
+                urls.append(info["url"])
+        except Exception:
+            logger.debug("查询图片地址失败", exc_info=True)
+    urls.extend(
+        address for address in (image.get("url"), image.get("file"))
+        if address and address not in urls
+    )
+    for address in urls:
+        if inline := decode_inline(address):
+            return inline
+        try:
+            if image_data := await download_image(address):
+                return image_data
+        except (httpx.HTTPError, ValueError):
+            continue
+    return None
+
+
+async def extract_message_images(bot, event) -> list[bytes]:
+    """提取消息正文中的所有图片字节，用于被动匹配（忽略引用消息）。"""
+    results = []
+    for segment in image_segments(event.message):
+        data = await _download_segment_image(bot, segment)
+        if data is not None:
+            results.append(data)
+    return results
+
+
 async def message_image(bot, event) -> bytes:
     images = image_segments(event.message)
     if not images:
@@ -79,25 +114,7 @@ async def message_image(bot, event) -> bytes:
             images = image_segments(reply.message)
     if len(images) != 1:
         raise ValueError("请在“分析”后附上一张紫卡图片，或引用一张图片。")
-    image = images[0].data
-    urls = []
-    if image.get("file") and not image["file"].startswith("base64://"):
-        try:
-            info = await bot.get_image(file=image["file"])
-            if info.get("url"):
-                urls.append(info["url"])
-        except Exception:
-            logger.debug("查询图片地址失败", exc_info=True)
-    urls.extend(
-        address for address in (image.get("url"), image.get("file"))
-        if address and address not in urls
-    )
-    for address in urls:
-        if inline := decode_inline(address):
-            return inline
-        try:
-            if image_data := await download_image(address):
-                return image_data
-        except httpx.HTTPError:
-            continue
+    data = await _download_segment_image(bot, images[0])
+    if data is not None:
+        return data
     raise ValueError("无法读取图片，请重新上传后分析。")

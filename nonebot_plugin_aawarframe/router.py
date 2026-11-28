@@ -4,17 +4,23 @@ The NoneBot Bot/Event abstractions handle input. Platform-specific media and
 unprompted notifications are kept as small lazy-loaded boundaries.
 """
 import asyncio
+import importlib.util
 import logging
+import os
+import shutil
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 from nonebot import get_bots, get_driver, on_message
 from nonebot.adapters import Bot, Event
-from nonebot.matcher import Matcher
 from nonebot.typing import T_State
 
 from nonebot_plugin_aawarframe.bootstrap import get_runtime
-from nonebot_plugin_aawarframe.commands.router import dispatch
+from nonebot_plugin_aawarframe.commands.router import dispatch, response
+from nonebot_plugin_aawarframe.infrastructure.riven_ocr import MAX_ANALYSES
 from nonebot_plugin_aawarframe.protocols.message import Message, MessageSegment
+from nonebot_plugin_aawarframe.services.riven_detector import riven_confidence
 
 logger = logging.getLogger(__name__)
 _task: asyncio.Task | None = None
@@ -55,6 +61,51 @@ async def read_image(bot: Bot, event: Event) -> bytes:
             raise ValueError("无法下载紫卡图片，请重新发送。")
         return data
     raise ValueError("当前适配器尚不支持图片 OCR。")
+
+
+async def read_message_images(bot: Bot, event: Event) -> list[bytes]:
+    """提取消息正文中的所有图片字节，用于被动匹配（忽略引用消息）。"""
+    if protocol(bot) == "onebot":
+        from .media_onebot import extract_message_images
+        return await extract_message_images(bot, event)
+    if protocol(bot) == "qq":
+        from .media_qq import download_image
+        results = []
+        for item in event.get_message():
+            if item.type != "image":
+                continue
+            url = item.data.get("url")
+            if isinstance(url, str):
+                try:
+                    data = await download_image(url)
+                except Exception:
+                    continue
+                if data is not None:
+                    results.append(data)
+        return results
+    return []
+
+
+def _event_message_id(bot: Bot, event: Event) -> str | None:
+    if protocol(bot) == "qq":
+        msg_id = getattr(event, "id", None) or getattr(event, "message_id", None)
+    else:
+        msg_id = getattr(event, "message_id", None)
+    return str(msg_id) if msg_id is not None else None
+
+
+def _ocr_dependencies_available(ocr_python: str | None = None) -> bool:
+    if importlib.util.find_spec("PIL") is None or importlib.util.find_spec("numpy") is None:
+        return False
+    if ocr_python:
+        current = Path(os.path.abspath(sys.executable))
+        configured = Path(os.path.abspath(ocr_python))
+        if configured != current:
+            return configured.exists() or shutil.which(ocr_python) is not None
+    return (
+        importlib.util.find_spec("rapidocr") is not None
+        and importlib.util.find_spec("onnxruntime") is not None
+    )
 
 def convert(message: Message, kind: str):
     if kind == "onebot":
@@ -192,6 +243,79 @@ def setup():
             except Exception:
                 logger.warning("文本回退失败", exc_info=True)
         await matcher.finish()
+
+    async def passive_rule(bot: Bot, event: Event) -> bool:
+        if protocol(bot) is None:
+            return False
+        if not any(item.type == "image" for item in event.get_message()):
+            return False
+        bot_id, group_id, user_id = session(bot, event)
+        if user_id == bot_id:
+            return False
+        runtime = get_runtime()
+        config = getattr(runtime, "config", None)
+        if not getattr(config, "aawarframe_riven_passive", False):
+            return False
+        if not _ocr_dependencies_available(getattr(config, "aawarframe_ocr_python", None)):
+            return False
+        control = runtime.control
+        if not control.settings.acl.permits(user_id, group_id):
+            return False
+        riven_cmd = next((c for c in control.settings.commands if c.feature == "riven_analysis"), None)
+        if riven_cmd is not None and (not riven_cmd.enabled or not riven_cmd.acl.permits(user_id, group_id)):
+            return False
+        return runtime.ocr.pending < max(1, MAX_ANALYSES // 2)
+
+    passive_matcher = on_message(rule=passive_rule, block=False, priority=50)
+
+    @passive_matcher.handle()
+    async def passive_handle(bot: Bot, event: Event):
+        runtime = get_runtime()
+        ocr = runtime.ocr
+        if ocr.pending >= max(1, MAX_ANALYSES // 2):
+            return
+        try:
+            async with asyncio.timeout(25):
+                async with ocr.download_slots:
+                    images = await read_message_images(bot, event)
+        except Exception:
+            logger.debug("被动紫卡匹配下载图片失败", exc_info=True)
+            return
+        if not images:
+            return
+
+        _, group_id, user_id = session(bot, event)
+        scope = group_id or f"user:{user_id}"
+        threshold = runtime.config.aawarframe_riven_passive_threshold
+        cooldown = runtime.config.aawarframe_riven_passive_cooldown
+        msg_id = _event_message_id(bot, event)
+
+        for image in images:
+            hit = riven_confidence(image)
+            if hit is None:
+                continue
+            score, dhash = hit
+            if score < threshold:
+                continue
+            if runtime.riven_cooldown.seen_recently(scope, image, dhash, cooldown):
+                continue
+            runtime.riven_cooldown.mark(scope, image, dhash, cooldown)
+            try:
+                card = await runtime.riven_analysis.query(image)
+            except Exception:
+                logger.debug("被动紫卡识别未通过校验 (score=%.3f)", score, exc_info=True)
+                continue
+
+            rendered = await response(card, runtime)
+            out = Message()
+            if msg_id is not None and (protocol(bot) == "onebot" or getattr(event, "channel_id", None)):
+                out.append(MessageSegment.reply(msg_id))
+            out.append(MessageSegment.text("检测到紫卡图片，分析结果如下（可发送“分析 [满级/0级-8级]”并附图主动查询）：\n"))
+            out.extend(rendered)
+            try:
+                await reply(bot, event, out)
+            except Exception:
+                logger.debug("被动紫卡回复发送失败", exc_info=True)
 
     driver = get_driver()
 
