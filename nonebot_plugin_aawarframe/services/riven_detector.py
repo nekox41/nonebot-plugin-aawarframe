@@ -95,6 +95,35 @@ def compute_dhash(arr_rgb_uint8: np.ndarray) -> int:
     return result
 
 
+def _panel_confidence(arr: np.ndarray, pmap: np.ndarray, orig_w: int, orig_h: int) -> float:
+    """通道 C：针对仅截取紫卡属性文本面板的截图，在 32×32 内核区匹配暗底+紫字条带特征。"""
+    import numpy as np
+
+    interior = arr[3:29, 4:28]
+    iv = interior.max(axis=2)
+    cmin = interior.min(axis=2)
+    isat = np.where(iv > 1e-6, (iv - cmin) / np.maximum(iv, 1e-6), 0.0)
+    ip = pmap[3:29, 4:28]
+
+    dark_frac = float((iv < 0.32).mean())
+    ip_mean = float(ip.mean())
+    if dark_frac < 0.25 or ip_mean < 0.22:
+        return 0.0
+
+    dark_score = float(np.clip((dark_frac - 0.22) / 0.35, 0.0, 1.0))
+    purple_score = (
+        0.55 * min(1.0, ip_mean / 0.45)
+        + 0.45 * min(1.0, float((ip > 0.25).mean()) / 0.55)
+    )
+    band_score = min(1.0, float(ip.mean(axis=1).max()) / 0.70)
+    tex_score = float(np.clip((float(iv.std()) - 0.03) / 0.06, 0.0, 1.0))
+    non_riven = float(((iv > 0.38) & (isat > 0.38) & (ip < 0.15)).mean())
+    chroma_clean = float(np.clip(1.0 - max(0.0, non_riven - 0.05) / 0.20, 0.0, 1.0))
+    aspect = orig_w / max(1, orig_h)
+    aspect_penalty = 1.0 if 0.50 <= aspect <= 3.2 else 0.70
+    return (0.30 * dark_score + 0.45 * purple_score + 0.25 * band_score) * tex_score * chroma_clean * aspect_penalty
+
+
 def riven_confidence(image_bytes: bytes) -> tuple[float, int] | None:
     """将图片缩放到 32×32 计算是否为紫卡的模糊置信度；返回 (confidence, dhash) 或 None。"""
     try:
@@ -165,7 +194,8 @@ def riven_confidence(image_bytes: bytes) -> tuple[float, int] | None:
                 if cand > best_win:
                     best_win = cand
 
-    confidence = min(1.0, max(score_crop, best_win))
+    score_panel = _panel_confidence(arr, pmap, orig_w, orig_h)
+    confidence = min(1.0, max(score_crop, best_win, score_panel))
     return confidence, compute_dhash(arr_u8)
 
 

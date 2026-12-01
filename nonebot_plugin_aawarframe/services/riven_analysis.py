@@ -15,7 +15,10 @@ from ..models.common import Card, RivenAnalysisEntry, Section
 from ..models.errors import UserInputError
 from .riven_values import CLASS_NAMES, RivenValuesService, numerical_value
 
-NUMBER = re.compile(r"^\s*(?:[^\w\u4e00-\u9fff+\-−－﹣×xX]*\s*)?(?P<sign>[+−－﹣-]|[×xX])\s*(?P<value>\d+(?:[.,，。]\d+)?)\s*(?P<unit>[%％]?)")
+NUMBER = re.compile(
+    r"^\s*(?:[^\w\u4e00-\u9fff+\-−－﹣×xX]*|[^\s+\-−－﹣×xX]{1,2}\s*)?"
+    r"(?P<sign>[+−－﹣-]|[×xX])\s*(?P<value>\d+(?:[.,，。]\d+)?)\s*(?P<unit>[%％]?)"
+)
 NOISE_LINE = re.compile(r"^(?:段位\s*\d*|\d+|MR\s*\d+|Mastery\s*\d+)$", re.IGNORECASE)
 LEADING_CAPACITY = re.compile(r"^\d+\s+")
 RIVEN_SUFFIX_ONLY = re.compile(r"^[A-Za-z]{3,}(?:-[A-Za-z]+)?$|^[A-Za-z]+-$")
@@ -34,7 +37,14 @@ def text_rows(rows):
             group = {"y": y, "height": height, "parts": []}
             lines.append(group)
         group["parts"].append((x, unicodedata.normalize("NFKC", item["text"]), item["score"]))
-    return [(" ".join(p[1] for p in sorted(line["parts"])), min(p[2] for p in line["parts"])) for line in lines]
+    output = []
+    for line in lines:
+        ordered = sorted(line["parts"])
+        # 单字符图标碎片（如锁图标或属性图标）单独成框时置信度可能偏低，避免拉低整行可信度。
+        substantial = [p[2] for p in ordered if len(p[1].strip()) >= 2]
+        confidence = min(substantial) if substantial else min(p[2] for p in ordered)
+        output.append((" ".join(p[1] for p in ordered), confidence))
+    return output
 
 
 def parse_stats(lines):
@@ -45,6 +55,11 @@ def parse_stats(lines):
         if not text or NOISE_LINE.fullmatch(text):
             continue
         match = NUMBER.search(text)
+        # 避免将折行尾部“（重击时 x2）”误识别为派系伤害倍率。
+        if match and match["sign"] in {"×", "x", "X"}:
+            tail = text[match.end():].strip()
+            if not tail or tail.startswith((")", "）")):
+                match = None
         # 容量、段位、循环次数均无正负号，已在上方过滤或仅归入头部。
         if match:
             if confidence < 0.65:
