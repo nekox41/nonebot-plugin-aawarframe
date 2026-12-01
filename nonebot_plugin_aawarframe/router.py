@@ -307,25 +307,12 @@ def setup():
                 continue
 
             rendered = await response(card, runtime)
-            hint_text = "检测到紫卡图片，分析结果如下（可发送“分析 [满级/0级-8级]”并附图主动查询）："
+            out = Message()
+            if msg_id is not None and (protocol(bot) == "onebot" or getattr(event, "channel_id", None)):
+                out.append(MessageSegment.reply(msg_id))
+            out.extend(rendered)
             try:
-                if protocol(bot) == "qq" and any(item.type == "image" for item in rendered):
-                    hint_msg = Message()
-                    if msg_id is not None and getattr(event, "channel_id", None):
-                        hint_msg.append(MessageSegment.reply(msg_id))
-                    hint_msg.append(MessageSegment.text(hint_text))
-                    await reply(bot, event, hint_msg)
-
-                    img_msg = Message()
-                    img_msg.extend(rendered)
-                    await reply(bot, event, img_msg)
-                else:
-                    out = Message()
-                    if msg_id is not None and (protocol(bot) == "onebot" or getattr(event, "channel_id", None)):
-                        out.append(MessageSegment.reply(msg_id))
-                    out.append(MessageSegment.text(hint_text + "\n"))
-                    out.extend(rendered)
-                    await reply(bot, event, out)
+                await reply(bot, event, out)
             except Exception:
                 logger.debug("被动紫卡回复发送失败", exc_info=True)
 
