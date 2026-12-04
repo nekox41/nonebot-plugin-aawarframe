@@ -85,28 +85,18 @@ async def test_runtime_config_api_rejects_unknown_fields(client):
         assert response.status_code == 422
 
 
-async def test_admin_password_can_be_rotated_and_is_persisted(tmp_path):
-    token_file = tmp_path / "admin" / "password"
-    app = create_app(
-        SimpleNamespace(grq=SimpleNamespace()),
-        "initial-admin-password-123",
-        token_file=token_file,
-    )
+async def test_webui_api_is_accessible_without_password():
+    runtime = Runtime()
+    app = create_app(runtime)
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="https://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
     ) as client:
-        client.headers["Authorization"] = "Bearer initial-admin-password-123"
-        changed = await client.put(
-            "/api/admin/password", json={"password": "replacement-password-456"}
-        )
-        assert changed.status_code == 200
-        assert token_file.read_text().rstrip("\r\n") == "replacement-password-456"
-
-        old_session = await client.get("/api/session")
-        assert old_session.status_code == 401
-        client.headers["Authorization"] = "Bearer replacement-password-456"
-        new_session = await client.get("/api/session")
-        assert new_session.status_code == 200
+        page = await client.get("/")
+        config = await client.get("/api/config")
+        assert page.status_code == 200
+        assert "管理口令" not in page.text
+        assert config.status_code == 200
+        assert config.json()["values"]["admin_port"] == 8443
 
 
 async def test_qq_group_switch_api_persists_only_known_groups():
