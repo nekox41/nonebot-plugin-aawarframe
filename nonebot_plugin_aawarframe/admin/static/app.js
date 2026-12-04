@@ -600,7 +600,7 @@ function drawEditorFiles() {
     const button = node('button', undefined, 'editor-file-option' + (selectedFile === item.name ? ' active' : ''));
     button.type = 'button';
     button.append(node('span', 'HTML', 'file-type'));
-    button.append(node('span', item.name.replace(/^html\\//, ''), 'editor-file-name'));
+    button.append(node('span', item.name.replace(/^html\//, ''), 'editor-file-name'));
     if (item.overridden) button.append(node('i', undefined, 'override-dot'));
     button.addEventListener('click', () => selectEditorFile(item.name));
     list.append(button);
