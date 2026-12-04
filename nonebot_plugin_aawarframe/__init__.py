@@ -3,8 +3,6 @@
 from nonebot import require
 from nonebot.plugin import PluginMetadata
 
-from .config import Config
-
 require("nonebot_plugin_htmlrender")
 
 __plugin_meta__ = PluginMetadata(
@@ -13,7 +11,6 @@ __plugin_meta__ = PluginMetadata(
     usage="发送 帮助 查看命令",
     type="application",
     homepage="https://github.com/nekox41/nonebot-plugin-aawarframe",
-    config=Config,
     supported_adapters=None,
 )
 
