@@ -129,10 +129,10 @@ class Runtime:
         self.riven_market_provider.cache.ttl = config.aawarframe_market_ttl
 
     async def start(self) -> None:
-        if self.admin and self.admin.task is None:
-            # Wait for Uvicorn's startup event so NoneBot startup cannot report
-            # success while the WebUI is still unavailable.
-            await self.admin.start()
+        if self.admin:
+            # Register routes on the already configured NoneBot FastAPI Driver.
+            # The driver owns the only HTTP listener and its lifecycle.
+            self.admin.start(get_driver())
         self.subscriptions.start()
         if self.riven_task is None or self.riven_task.done():
             self.riven_task = asyncio.create_task(self.riven_provider.run_daily())
