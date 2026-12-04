@@ -25,7 +25,6 @@ def test_html_escapes_all_external_text():
     html = CardRenderer().html(card)
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "https://fonts" not in html and 'lang="zh-CN"' in html
-    assert "script-src 'unsafe-inline'" in html
 
 
 def test_pagination_retains_all_rows():

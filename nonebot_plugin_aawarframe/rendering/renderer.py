@@ -224,14 +224,14 @@ class CardRenderer:
     def template_source(self, card: Card) -> str:
         template = self._template_name(card)
         source, _, _ = self.environment.loader.get_source(self.environment, template)
-        return source.replace("default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'none'; img-src data:")
+        return source
 
     def html(self, card: Card, page: int | None = None, total: int | None = None) -> str:
         template = self._template_name(card)
         document = self.environment.get_template(template).render(
             **self.template_context(card, page, total)
         )
-        return document.replace("default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'none'; img-src data:")
+        return document
 
     def _deadlines(self, card: Card) -> list[tuple[str, datetime]]:
         deadlines: list[tuple[str, datetime]] = []
