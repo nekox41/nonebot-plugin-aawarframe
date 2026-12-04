@@ -72,7 +72,7 @@
       <label>Wiki API 请求间隔（秒）<input id="cfg-wiki-interval" type="number" min="1" max="60" step="1" required></label>
     </section>
     <section class="surface-card settings-card"><h2>渲染</h2>
-      <label>图片主题<input id="cfg-theme" type="text" maxlength="80" required></label>
+      
       <label>最大渲染并发<select id="cfg-render-concurrency"><option value="1">1</option><option value="2">2</option></select></label>
       <p class="settings-hint">主题和并发修改后需要重启生效。</p>
     </section>
@@ -127,11 +127,10 @@
           </aside>
           <section class="preview-stage surface-card">
             <div class="section-heading preview-heading">
-              <div><p class="eyebrow">LIVE OUTPUT</p><h2 id="preview-title">选择一个功能</h2><p id="preview-description" class="muted">选择功能 HTML 和全局 CSS 主题。</p><p id="preview-data-meta" class="preview-data-meta">数据来自项目内固定预览数据。</p></div><span class="preview-format">WEBP</span>
+              <div><p class="eyebrow">LIVE OUTPUT</p><h2 id="preview-title">选择一个功能</h2><p id="preview-description" class="muted">选择功能并预览完整模板。</p><p id="preview-data-meta" class="preview-data-meta">数据来自项目内固定预览数据。</p></div><span class="preview-format">WEBP</span>
             </div>
             <div class="preview-selectors">
               <label>当前功能 HTML 模板<select id="preview-template-select" aria-label="选择当前功能 HTML 模板"></select></label>
-              <label>全局 CSS 主题<select id="preview-theme-select" aria-label="选择全局 CSS 主题"></select></label>
               <button id="save-preview-selection" class="button primary" type="button">应用选择</button>
             </div>
             <p id="preview-template-meta" class="preview-data-meta"></p>
@@ -169,10 +168,10 @@
       </section>
 
       <section id="editor-view" class="page-view" hidden>
-        <div class="page-heading"><div><p class="eyebrow">FILE MANAGER / 04</p><h1>模板编辑器</h1><p class="page-description">只管理 HTML 模板和 CSS 主题文件。功能绑定与全局主题切换请在「渲染预览」中完成。</p></div><span class="live-pill"><i></i> FILE MANAGER</span></div>
+        <div class="page-heading"><div><p class="eyebrow">FILE MANAGER / 04</p><h1>模板编辑器</h1><p class="page-description">每个功能使用独立完整的 HTML 模板，样式与脚本均内嵌其中。</p></div><span class="live-pill"><i></i> FILE MANAGER</span></div>
         <div class="editor-workspace">
           <aside class="editor-files surface-card">
-            <input id="editor-filter" class="search-input" type="search" placeholder="筛选文件…" aria-label="筛选 HTML 模板和 CSS 主题">
+            <input id="editor-filter" class="search-input" type="search" placeholder="筛选文件…" aria-label="筛选 HTML 模板">
             <section class="editor-file-group">
               <div class="editor-file-group-heading">
                 <div><p class="eyebrow">HTML TEMPLATES</p><h2>HTML 模板管理</h2><span id="editor-html-count" class="subtle-count">— 个文件</span></div>
@@ -180,14 +179,7 @@
               </div>
               <div id="editor-html-list" class="editor-file-list"><p class="empty">正在读取 HTML 模板…</p></div>
             </section>
-            <div class="editor-file-divider"></div>
-            <section class="editor-file-group">
-              <div class="editor-file-group-heading">
-                <div><p class="eyebrow">CSS THEMES</p><h2>CSS 主题管理</h2><span id="editor-css-count" class="subtle-count">— 个文件</span></div>
-                <button id="editor-new-css" class="button secondary small-button" type="button">＋ 新建</button>
-              </div>
-              <div id="editor-css-list" class="editor-file-list"><p class="empty">正在读取 CSS 主题…</p></div>
-            </section>
+
           </aside>
           <section class="editor-main surface-card">
             <div class="editor-toolbar">
@@ -199,7 +191,7 @@
               <input id="editor-new-name" type="text" maxlength="80" placeholder="例如：tenno-layout（无需填写扩展名）" autocomplete="off">
               <small id="editor-new-file-hint">保存时会自动添加 .html 扩展名。</small>
             </div>
-            <textarea id="editor-content" class="code-editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="从左侧打开一个文件，或新建 HTML / CSS 文件…" disabled></textarea>
+            <textarea id="editor-content" class="code-editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="从左侧打开一个 HTML 模板，或新建模板…" disabled></textarea>
             <div class="editor-footer"><span id="editor-hint">修改只会保存到数据目录，不会覆盖安装包文件。</span><span id="editor-message" role="status"></span></div>
             <p id="editor-error" class="error" role="alert"></p>
           </section>
