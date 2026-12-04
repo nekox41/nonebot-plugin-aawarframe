@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic
 from typing import Literal
+from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
@@ -218,7 +219,14 @@ def create_app(runtime, override_dir: Path | None = None):
     async def protect(request, call_next):
         # Loopback binding alone is not enough: reject DNS-rebinding Host headers
         # and cross-origin browser writes now that the UI has no login token.
-        if request.url.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        # Validate the HTTP authority supplied by the client, not a reconstructed
+        # URL whose host may be affected by ASGI server/proxy metadata.
+        host_header = request.headers.get("host", "")
+        try:
+            request_host = urlsplit(f"//{host_header}").hostname
+        except ValueError:
+            request_host = None
+        if request_host not in {"127.0.0.1", "localhost", "::1"}:
             return JSONResponse({"detail": "仅允许通过本机地址访问 WebUI"}, 400)
         origin = request.headers.get("origin")
         if origin and origin != str(request.base_url).rstrip("/"):
