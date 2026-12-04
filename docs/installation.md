@@ -56,7 +56,7 @@ nonebot.load_plugin("nonebot_plugin_aawarframe")
 
 ## WebUI
 
-WebUI 使用 NoneBot2 的 FastAPI Driver，与 NoneBot 共用同一个 HTTP 服务，不会额外启动 Uvicorn 或占用独立端口。请在 NoneBot 项目虚拟环境中安装驱动器：
+WebUI 使用 NoneBot2 的 FastAPI Driver，与 NoneBot 共用同一个 HTTP 服务，不会额外启动 Uvicorn 或占用独立端口。本插件通过 `nonebot2[fastapi]` 声明了驱动依赖，使用 pip 安装插件时会一并安装 FastAPI 和 Uvicorn。如果希望通过 NoneBot CLI 安装或确认驱动器，请在项目虚拟环境中执行：
 
 ```bash
 nb driver install fastapi
