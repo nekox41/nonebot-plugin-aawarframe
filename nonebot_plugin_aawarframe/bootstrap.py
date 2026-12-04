@@ -41,9 +41,9 @@ from .subscriptions import SubscriptionService
 class Runtime:
     def __init__(self, config: Config, grq: GameResourceQuery | None = None):
         self.config = config
-        self.config_revision = self.grq.read_setting("app_config", config.persisted())[1] if grq else 0
         ensure_offline(config.aawarframe_cache_dir)
         self.grq = grq or GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
+        self.config_revision = self.grq.read_setting("app_config", config.persisted())[1]
         configure_grq(self.grq)
         self.arbitration = ArbitrationService(self.grq, config.aawarframe_cache_dir)
         self.control = Control(
