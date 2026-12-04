@@ -86,7 +86,7 @@ class EditorInput(BaseModel):
 
 
 class EditorCreateInput(BaseModel):
-    kind: Literal["html", "css"]
+    kind: Literal["html"]
     name: str = Field(min_length=1, max_length=80)
     content: str = Field(max_length=1_000_000)
 
@@ -98,11 +98,10 @@ class PreviewInput(BaseModel):
 class PreviewSelectionInput(BaseModel):
     feature: str = Field(min_length=1, max_length=80)
     html_template: str = Field(min_length=1, max_length=240)
-    theme: str = Field(min_length=1, max_length=120)
 
 
 class EditorVersionInput(BaseModel):
-    kind: Literal["html", "css"]
+    kind: Literal["html"]
     feature: str = Field(default="global", min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=80)
     content: str = Field(max_length=1_000_000)
@@ -115,8 +114,6 @@ EDITOR_TEMPLATES = {
     "riven_analysis.html", "riven_market.html", "riven_values.html", "trend.html",
     "void_trader.html", "weekly.html",
 }
-EDITOR_CSS = {"default.css"}
-LEGACY_CSS_FRAGMENTS = {"base.css", "trader.css", "riven_values.css", "riven_market.css", "trend.css", "relics.css", "riven_analysis.css"}
 PREVIEW_CATALOG = [
     ("card", "通用信息卡片", "card.html", "基础信息、表格和说明"),
     ("cycles", "环境周期", "card.html", "地球、夜灵平原等周期状态"),
@@ -170,14 +167,7 @@ def _editor_paths(name: str, override_dir: Path):
             path = override_dir / "html" / relative
             if path.is_file():
                 return path, path
-    if name.startswith("css/"):
-        relative = name.removeprefix("css/")
-        if re.fullmatch(r"[\w-]+\.css", relative):
-            package = css_root / relative
-            custom = override_dir / "css" / relative
-            if package.is_file() or custom.is_file():
-                return (package if package.is_file() else custom), custom
-    raise HTTPException(404, "找不到此 HTML 模板或 CSS 主题")
+    raise HTTPException(404, "找不到此 HTML 模板")
 
 
 def _html_options(override_dir: Path) -> list[dict[str, str]]:
@@ -186,15 +176,6 @@ def _html_options(override_dir: Path) -> list[dict[str, str]]:
     custom_root = override_dir / "html"
     if custom_root.exists():
         names.update(path.relative_to(custom_root).as_posix() for path in custom_root.rglob("*.html") if path.is_file())
-    return [{"id": name, "title": name} for name in sorted(names)]
-
-
-def _theme_options(override_dir: Path) -> list[dict[str, str]]:
-    _, css_root = _rendering_roots()
-    names = {path.name for path in css_root.glob("*.css") if path.is_file()}
-    custom_root = override_dir / "css"
-    if custom_root.exists():
-        names.update(path.name for path in custom_root.glob("*.css") if path.is_file() and path.name not in LEGACY_CSS_FRAGMENTS)
     return [{"id": name, "title": name} for name in sorted(names)]
 
 
@@ -315,7 +296,7 @@ def create_app(
         return FileResponse(STATIC / "style.css", media_type="text/css")
 
     auth = [Depends(authenticate)]
-    selections = {"templates": {}, "theme": "default.css"}
+    selections = {"templates": {}}
 
     @app.put("/api/admin/password", dependencies=auth)
     async def change_admin_password(payload: PasswordInput):
@@ -593,10 +574,6 @@ def create_app(
             {"id": path.name, "title": path.name}
             for path in sorted((Path(__file__).parents[1] / "rendering" / "html").glob("*.html"))
         ]
-        theme_options = _theme_options(override_dir) if override_dir is not None else [
-            {"id": path.name, "title": path.name}
-            for path in sorted((Path(__file__).parents[1] / "rendering" / "css").glob("*.css"))
-        ]
         items = []
         for key, title, template, description in PREVIEW_CATALOG:
             items.append({
@@ -607,8 +584,7 @@ def create_app(
                 "selected_template": selections["templates"].get(key, template),
                 "has_data": True,
             })
-        return {"items": items, "html_options": html_options, "theme_options": theme_options,
-                "selected_theme": selections["theme"]}
+        return {"items": items, "html_options": html_options}
 
     @app.post("/api/previews", dependencies=auth)
     async def render_preview(payload: PreviewInput):
@@ -630,7 +606,6 @@ def create_app(
         return {
             "template": payload.template,
             "html_template": renderer._template_name(card),
-            "theme": renderer.theme,
             "raw_template": raw_template,
             "rendered_html": rendered_html,
             "images": [base64.b64encode(image).decode("ascii") for image in images],
@@ -647,23 +622,16 @@ def create_app(
                     templates = loaded.get("templates")
                     if isinstance(templates, dict):
                         selections["templates"] = templates
-                    if isinstance(loaded.get("theme"), str):
-                        selections["theme"] = loaded["theme"]
             except (OSError, ValueError):
                 logger.warning("管理台 HTML/CSS 选择配置无法读取，将使用默认配置。")
         html_names = {item["id"] for item in _html_options(override_dir)}
-        theme_names = {item["id"] for item in _theme_options(override_dir)}
         selections["templates"] = {
             feature: value for feature, value in selections["templates"].items()
             if feature in _feature_ids() and isinstance(value, str) and value in html_names
         }
-        if selections["theme"] not in theme_names:
-            selections["theme"] = "default.css"
         if getattr(runtime, "renderer", None):
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(
-                selections["templates"], selections["theme"]
-            )
+            runtime.renderer.configure_admin_selections(selections["templates"])
 
         def persist_selections():
             temporary = selection_file.with_name(selection_file.name + ".tmp")
@@ -681,14 +649,11 @@ def create_app(
                 raise HTTPException(404, "找不到此预览功能")
             if payload.html_template not in {item["id"] for item in _html_options(override_dir)}:
                 raise HTTPException(404, "找不到所选 HTML 模板")
-            if payload.theme not in {item["id"] for item in _theme_options(override_dir)}:
-                raise HTTPException(404, "找不到所选 CSS 主题")
             selections["templates"][payload.feature] = payload.html_template
-            selections["theme"] = payload.theme
             persist_selections()
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "feature": payload.feature,
-                    "html_template": payload.html_template, "theme": payload.theme}
+                    "html_template": payload.html_template}
 
         @app.get("/api/editor/schema", dependencies=auth)
         async def editor_schema(feature: str):
@@ -710,12 +675,6 @@ def create_app(
                 content = override.read_text(encoding="utf-8") if override.is_file() else source.read_text(encoding="utf-8")
                 result.append({"name": relative, "kind": "html",
                                "overridden": override.is_file(), "revision": _file_revision(content)})
-            for name in sorted(EDITOR_CSS):
-                relative = "css/" + name
-                source, override = _editor_paths(relative, override_dir)
-                content = override.read_text(encoding="utf-8") if override.is_file() else source.read_text(encoding="utf-8")
-                result.append({"name": relative, "kind": "css",
-                               "overridden": override.is_file(), "revision": _file_revision(content)})
             custom_html = override_dir / "html" / "versions"
             if custom_html.is_dir():
                 for path in sorted(custom_html.rglob("*.html")):
@@ -734,16 +693,6 @@ def create_app(
                         result.append({
                             "name": "html/custom/" + path.name,
                             "kind": "html", "overridden": True, "custom": True,
-                            "revision": _file_revision(content),
-                        })
-            custom_css = override_dir / "css"
-            if custom_css.is_dir():
-                for path in sorted(custom_css.glob("*.css")):
-                    if path.is_file() and path.name not in EDITOR_CSS and path.name not in LEGACY_CSS_FRAGMENTS:
-                        content = path.read_text(encoding="utf-8")
-                        result.append({
-                            "name": "css/" + path.name, "kind": "css",
-                            "overridden": True, "theme": True,
                             "revision": _file_revision(content),
                         })
             return {"items": result}
@@ -780,7 +729,7 @@ def create_app(
             temporary.chmod(0o600)
             temporary.replace(override)
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "revision": _file_revision(payload.content), "overridden": True}
 
         @app.delete("/api/editor/file", dependencies=auth)
@@ -796,22 +745,18 @@ def create_app(
                         selections["templates"].pop(feature, None)
             elif override.exists():
                 override.unlink()
-                if name.startswith("css/") and selections["theme"] == override.name:
-                    selections["theme"] = "default.css"
             else:
                 raise HTTPException(409, "内置文件不能直接删除；只能删除自定义版本或恢复本地覆盖。")
             persist_selections()
-            # 先切换到仍然存在的全局主题，再重载文件系统，避免已删除主题触发加载异常。
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "deleted": True, "selections": selections}
 
         @app.post("/api/editor/files", dependencies=auth)
         async def create_editor_file(payload: EditorCreateInput):
             if "\x00" in payload.content:
                 raise HTTPException(400, "文件内容包含无效字符")
-            extension = ".html" if payload.kind == "html" else ".css"
+            extension = ".html"
             raw_name = payload.name.strip()
             if raw_name.casefold().endswith(extension):
                 raw_name = raw_name[:-len(extension)]
@@ -831,10 +776,7 @@ def create_app(
                 directory = override_dir / "html" / "custom"
                 relative = "html/custom/" + filename
             else:
-                if filename in EDITOR_CSS or filename in LEGACY_CSS_FRAGMENTS:
-                    raise HTTPException(409, "该文件名为内置主题或保留文件名，请使用其他名称。")
-                directory = override_dir / "css"
-                relative = "css/" + filename
+                raise HTTPException(422, "仅支持创建独立 HTML 模板。")
             target = directory / filename
             if target.exists():
                 raise HTTPException(409, "同名文件已存在，请更换文件名。")
@@ -866,8 +808,7 @@ def create_app(
                 directory = override_dir / "html" / "versions" / payload.feature
                 extension = "html"
             else:
-                directory = override_dir / "css"
-                extension = "css"
+                raise HTTPException(422, "仅支持保存 HTML 模板版本。")
             directory.mkdir(parents=True, exist_ok=True)
             target = directory / f"{slug}.{extension}"
             suffix = 2
