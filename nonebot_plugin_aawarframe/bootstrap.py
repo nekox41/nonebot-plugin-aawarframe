@@ -166,11 +166,15 @@ _runtime: Runtime | None = None
 def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
-        legacy = get_plugin_config(Config)
-        # Legacy environment values are imported once. The bootstrap pointer keeps
-        # custom data directories discoverable after users remove their old .env entries.
-        data_dir = resolve_data_dir(legacy.aawarframe_cache_dir)
-        legacy.aawarframe_cache_dir = data_dir
+        pointer = Path("data/aawarframe/bootstrap.json")
+        if pointer.is_file():
+            # Once the bootstrap pointer exists, do not read plugin environment config.
+            data_dir = resolve_data_dir(Path("data/aawarframe"))
+            legacy = Config(aawarframe_cache_dir=data_dir)
+        else:
+            legacy = get_plugin_config(Config)
+            data_dir = resolve_data_dir(legacy.aawarframe_cache_dir)
+            legacy.aawarframe_cache_dir = data_dir
         ensure_offline(data_dir)
         grq = GameResourceQuery(data_dir / "registry.sqlite3")
         settings = load_runtime_config(grq, legacy)
