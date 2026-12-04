@@ -56,6 +56,17 @@ class Runtime:
                 "market_ttl": config.aawarframe_market_ttl,
             },
         )
+        # The existing Control options are the established source of truth for
+        # HTTP/cache timing; mirror them into the unified config record.
+        for field, value in (
+            ("aawarframe_http_timeout", self.control.settings.options.http_timeout),
+            ("aawarframe_worldstate_ttl", self.control.settings.options.worldstate_ttl),
+            ("aawarframe_market_ttl", self.control.settings.options.market_ttl),
+        ):
+            setattr(self.config, field, value)
+        self.config_revision = self.grq.write_setting(
+            "app_config", self.config.persisted(), self.config_revision
+        )
         self.admin = AdminServer(self, config) if config.aawarframe_admin_enabled else None
         self.http = HttpClient(config.aawarframe_http_timeout)
         self.world_http = (

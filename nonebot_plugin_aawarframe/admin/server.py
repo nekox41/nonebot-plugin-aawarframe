@@ -43,6 +43,14 @@ class RuntimeConfigInput(BaseModel):
     riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
     admin_host: str | None = Field(default=None, min_length=1, max_length=255)
     admin_port: int | None = Field(default=None, ge=1024, le=65535)
+    wiki_ttl: float | None = Field(default=None, ge=0, le=3600)
+    wiki_interval: float | None = Field(default=None, ge=1, le=60)
+
+
+class ControlUpdateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=0)
+    settings: dict
 
 
 class GroupInput(BaseModel):
@@ -359,9 +367,20 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
         runtime.renderer.cache.entries.clear()
         return {"ok": True}
 
+    @app.get("/api/control", dependencies=auth)
+    async def get_control():
+        control = runtime.control
+        return {"revision": control.revision, "settings": control.settings.model_dump()}
+
+    @app.put("/api/control", dependencies=auth)
+    async def save_control(payload: ControlUpdateInput):
+        revision = await runtime.control.update_async(payload.settings, payload.revision)
+        return {"ok": True, "revision": revision}
+
     @app.get("/api/config", dependencies=auth)
     async def get_config():
         config = runtime.config
+        options = runtime.control.settings.options
         return {
             "revision": runtime.config_revision,
             "values": {
@@ -376,6 +395,8 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
                 "admin_host": config.aawarframe_admin_host,
                 "admin_port": config.aawarframe_admin_port,
+                "wiki_ttl": options.wiki_ttl,
+                "wiki_interval": options.wiki_interval,
             },
         }
 
@@ -397,8 +418,12 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             "admin_host": "aawarframe_admin_host",
             "admin_port": "aawarframe_admin_port",
         }
+        control_option_fields = {"http_timeout", "worldstate_ttl", "market_ttl", "wiki_ttl", "wiki_interval"}
+        control_updates = {key: value for key, value in fields.items() if key in control_option_fields}
         current = runtime.config.model_dump()
         for key, value in fields.items():
+            if key in control_option_fields and key in {"wiki_ttl", "wiki_interval"}:
+                continue
             if key == "worldstate_proxy" and value == "":
                 value = None
             current[aliases[key]] = value
@@ -407,6 +432,10 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             grq.write_setting, "app_config", updated.persisted(), runtime.config_revision
         )
         runtime.config = updated
+        if control_updates:
+            options = runtime.control.settings.options.model_copy(update=control_updates)
+            control_settings = runtime.control.settings.model_copy(update={"options": options})
+            await runtime.control.update_async(control_settings.model_dump(), runtime.control.revision)
         runtime.apply_runtime_config()
         restart_fields = {"worldstate_proxy", "theme", "render_concurrency", "admin_host", "admin_port"}
         return {"ok": True, "restart_required": sorted(restart_fields.intersection(fields))}
