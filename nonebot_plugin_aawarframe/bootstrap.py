@@ -7,11 +7,12 @@ import logging
 from pathlib import Path
 
 import httpx
-from nonebot import get_driver, get_plugin_config
+import anyio
+from nonebot import get_driver
 
 from .admin.control import Control
 from .admin.server import AdminServer
-from .config import Config, RuntimeConfig, load_runtime_config, resolve_data_dir
+from .config import RuntimeConfig, load_runtime_config
 from .grq import GameResourceQuery, configure_grq
 from .infrastructure.http import HttpClient
 from .infrastructure.images import ItemImages
@@ -40,9 +41,7 @@ from .subscriptions import SubscriptionService
 
 
 class Runtime:
-    def __init__(self, config: Config | RuntimeConfig, grq: GameResourceQuery | None = None):
-        if not isinstance(config, RuntimeConfig):
-            config = RuntimeConfig.model_validate(config.model_dump())
+    def __init__(self, config: RuntimeConfig, grq: GameResourceQuery | None = None):
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
         self.grq = grq or GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
@@ -68,7 +67,7 @@ class Runtime:
         self.config_revision = self.grq.write_setting(
             "app_config", self.config.persisted(), self.config_revision
         )
-        self.admin = AdminServer(self, config) if config.aawarframe_admin_enabled else None
+        self.admin = AdminServer(self, config)
         self.http = HttpClient(config.aawarframe_http_timeout)
         self.world_http = (
             HttpClient(
@@ -127,37 +126,43 @@ class Runtime:
         self.market_provider.cache.ttl = config.aawarframe_market_ttl
         self.riven_market_provider.cache.ttl = config.aawarframe_market_ttl
 
-    def start(self) -> None:
+    async def start(self) -> None:
+        # Wait for Uvicorn to bind the local port before completing NoneBot startup.
         if self.admin and self.admin.task is None:
-            try:
-                self.admin.start()
-            except Exception:
-                logging.getLogger(__name__).exception("管理台启动失败")
+            await self.admin.start()
         self.subscriptions.start()
         if self.riven_task is None or self.riven_task.done():
             self.riven_task = asyncio.create_task(self.riven_provider.run_daily())
 
     async def close(self) -> None:
-        await self.subscriptions.close()
+        logger = logging.getLogger(__name__)
+        async def attempt(label, callback):
+            try:
+                result = callback()
+                if asyncio.iscoroutine(result):
+                    await result
+            except Exception:
+                logger.exception("关闭 %s 时发生错误；继续清理其他资源", label)
+        await attempt("订阅服务", self.subscriptions.close)
         if self.admin:
-            await self.admin.close()
+            await attempt("WebUI", self.admin.close)
         if self.riven_task is not None:
             self.riven_task.cancel()
             await asyncio.gather(self.riven_task, return_exceptions=True)
             self.riven_task = None
-        await self.ocr.close()
-        self.wiki.close()
-        await self.wiki_provider.close()
-        await self.wiki_http.close()
-        await self.renderer.close()
-        await self.world_provider.close()
-        await self.market_provider.close()
-        await self.riven_market_provider.close()
-        await self.images.close()
+        await attempt("OCR", self.ocr.close)
+        await attempt("Wiki 数据库", self.wiki.close)
+        await attempt("Wiki Provider", self.wiki_provider.close)
+        await attempt("Wiki HTTP", self.wiki_http.close)
+        await attempt("图片渲染器", self.renderer.close)
+        await attempt("世界状态 Provider", self.world_provider.close)
+        await attempt("市场 Provider", self.market_provider.close)
+        await attempt("紫卡市场 Provider", self.riven_market_provider.close)
+        await attempt("物品图片", self.images.close)
         if self.world_http is not self.http:
-            await self.world_http.close()
-        await self.http.close()
-        self.grq.close()
+            await attempt("世界状态 HTTP", self.world_http.close)
+        await attempt("HTTP", self.http.close)
+        await attempt("SQLite", self.grq.close)
         configure_grq(None)
 
 
@@ -167,22 +172,14 @@ _runtime: Runtime | None = None
 def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
-        pointer = Path("data/aawarframe/bootstrap.json")
-        if pointer.is_file():
-            # Once the bootstrap pointer exists, do not read plugin environment config.
-            data_dir = resolve_data_dir(Path("data/aawarframe"))
-            legacy = Config(aawarframe_cache_dir=data_dir)
-        else:
-            legacy = get_plugin_config(Config)
-            data_dir = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
-            data_dir.mkdir(parents=True, exist_ok=True)
-            legacy.aawarframe_cache_dir = data_dir
+        data_dir = Path("data/aawarframe").resolve()
+        data_dir.mkdir(parents=True, exist_ok=True)
         ensure_offline(data_dir)
         grq = GameResourceQuery(data_dir / "registry.sqlite3")
-        settings = load_runtime_config(grq, legacy)
+        settings = load_runtime_config(grq)
+        settings.aawarframe_cache_dir = data_dir
         _runtime = Runtime(settings, grq)
     return _runtime
-
 
 def setup() -> None:
     driver = get_driver()
@@ -191,11 +188,12 @@ def setup() -> None:
     async def startup():
         # Runtime.__init__ synchronously restores the verified packaged snapshot;
         # startup must not perform any network acquisition.
-        get_runtime().start()
+        await get_runtime().start()
 
     @driver.on_shutdown
     async def shutdown():
         global _runtime
         if _runtime is not None:
-            await _runtime.close()
+            with anyio.CancelScope(shield=True):
+                await _runtime.close()
             _runtime = None
