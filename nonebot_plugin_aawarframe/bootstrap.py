@@ -4,6 +4,8 @@
 
 import asyncio
 import logging
+
+import anyio
 from pathlib import Path
 
 import httpx
@@ -127,38 +129,61 @@ class Runtime:
         self.market_provider.cache.ttl = config.aawarframe_market_ttl
         self.riven_market_provider.cache.ttl = config.aawarframe_market_ttl
 
-    def start(self) -> None:
+    async def start(self) -> None:
         if self.admin and self.admin.task is None:
-            try:
-                self.admin.start()
-            except Exception:
-                logging.getLogger(__name__).exception("管理台启动失败")
+            # Wait for Uvicorn's startup event so NoneBot startup cannot report
+            # success while the WebUI is still unavailable.
+            await self.admin.start()
         self.subscriptions.start()
         if self.riven_task is None or self.riven_task.done():
             self.riven_task = asyncio.create_task(self.riven_provider.run_daily())
 
     async def close(self) -> None:
-        await self.subscriptions.close()
+        logger = logging.getLogger(__name__)
+
+        async def close_async(label, closer):
+            try:
+                await closer()
+            except Exception:
+                logger.exception("关闭 %s 失败，继续清理其他资源", label)
+
         if self.admin:
-            await self.admin.close()
+            await close_async("WebUI", self.admin.close)
+        await close_async("订阅服务", self.subscriptions.close)
+
         if self.riven_task is not None:
             self.riven_task.cancel()
             await asyncio.gather(self.riven_task, return_exceptions=True)
             self.riven_task = None
-        await self.ocr.close()
-        self.wiki.close()
-        await self.wiki_provider.close()
-        await self.wiki_http.close()
-        await self.renderer.close()
-        await self.world_provider.close()
-        await self.market_provider.close()
-        await self.riven_market_provider.close()
-        await self.images.close()
+
+        await close_async("OCR", self.ocr.close)
+        for label, closer in (
+            ("Wiki 数据库", self.wiki.close),
+            ("Wiki 服务", self.wiki_provider.close),
+            ("Wiki HTTP", self.wiki_http.close),
+            ("渲染器", self.renderer.close),
+            ("世界状态服务", self.world_provider.close),
+            ("市场服务", self.market_provider.close),
+            ("紫卡市场服务", self.riven_market_provider.close),
+            ("图片服务", self.images.close),
+        ):
+            try:
+                result = closer()
+                if asyncio.iscoroutine(result):
+                    await result
+            except Exception:
+                logger.exception("关闭 %s 失败，继续清理其他资源", label)
+
         if self.world_http is not self.http:
-            await self.world_http.close()
-        await self.http.close()
-        self.grq.close()
-        configure_grq(None)
+            await close_async("世界状态 HTTP", self.world_http.close)
+        await close_async("HTTP", self.http.close)
+        try:
+            self.grq.close()
+        except Exception:
+            logger.exception("关闭 SQLite 注册表失败")
+        finally:
+            configure_grq(None)
+
 
 
 _runtime: Runtime | None = None
@@ -191,11 +216,14 @@ def setup() -> None:
     async def startup():
         # Runtime.__init__ synchronously restores the verified packaged snapshot;
         # startup must not perform any network acquisition.
-        get_runtime().start()
+        await get_runtime().start()
 
     @driver.on_shutdown
     async def shutdown():
         global _runtime
         if _runtime is not None:
-            await _runtime.close()
-            _runtime = None
+            # NoneBot force-exit may cancel shutdown callbacks; shield the entire
+            # resource teardown so AnyIO cancel scopes unwind in their own task.
+            with anyio.CancelScope(shield=True):
+                await _runtime.close()
+                _runtime = None
