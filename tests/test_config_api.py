@@ -35,7 +35,7 @@ def client():
     runtime = Runtime()
     app = create_app(runtime)
     transport = httpx.ASGITransport(app=app)
-    return runtime, httpx.AsyncClient(transport=transport, base_url="https://test")
+    return runtime, httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1")
 
 
 async def test_runtime_config_api_persists_and_applies(client):
@@ -176,3 +176,19 @@ async def test_latest_release_api_compares_versions_and_caches(monkeypatch):
         assert first.json()["update_available"] is True
         assert first.json()["release_notes"] == "Release notes"
         assert FakeGithubClient.calls == 1
+
+
+async def test_webui_rejects_dns_rebinding_and_cross_origin_requests():
+    app = create_app(Runtime())
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+    ) as client:
+        rebound = await client.get("/api/config", headers={"Host": "attacker.example"})
+        assert rebound.status_code == 400
+
+        cross_origin = await client.put(
+            "/api/config",
+            headers={"Origin": "https://attacker.example"},
+            json={"http_timeout": 20},
+        )
+        assert cross_origin.status_code == 403
