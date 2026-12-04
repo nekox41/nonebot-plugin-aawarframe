@@ -4,10 +4,9 @@
 
 import asyncio
 import logging
-
-import anyio
 from pathlib import Path
 
+import anyio
 import httpx
 from nonebot import get_driver, get_plugin_config
 
