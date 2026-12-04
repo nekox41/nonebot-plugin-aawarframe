@@ -76,6 +76,7 @@ def resolve_data_dir(legacy_dir: Path) -> Path:
         return selected
 
     selected = Path(legacy_dir).expanduser().resolve()
+    selected.mkdir(parents=True, exist_ok=True)
     pointer.parent.mkdir(parents=True, exist_ok=True)
     temporary = pointer.with_suffix(".tmp")
     temporary.write_text(
