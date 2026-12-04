@@ -86,6 +86,9 @@
       <p class="settings-hint">修改后需要重启；此项仅指定运行环境，不管理 OCR 模型。</p>
     </section>
     <section class="surface-card settings-card"><h2>管理台</h2>
+      <label>新管理口令<input id="cfg-admin-password" type="password" minlength="16" maxlength="256" autocomplete="new-password" placeholder="留空则不修改"></label>
+      <button id="change-admin-password" class="button secondary" type="button">修改管理口令</button>
+      <p id="password-error" class="error" role="alert"></p>
       <label>监听地址<input id="cfg-admin-host" type="text" maxlength="255" required></label>
       <label>监听端口<input id="cfg-admin-port" type="number" min="1024" max="65535" step="1" required></label>
       <p class="settings-hint">修改监听地址或端口后需要重启。管理台默认仅监听本机地址。</p>

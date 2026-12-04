@@ -54,6 +54,10 @@ class ControlUpdateInput(BaseModel):
     settings: dict
 
 
+class PasswordInput(BaseModel):
+    password: str = Field(min_length=16, max_length=256)
+
+
 class SubscriptionDeleteInput(BaseModel):
     subscription_id: int = Field(gt=0)
 
@@ -232,9 +236,11 @@ def _sample_fields(card: Card, renderer) -> list[dict[str, str]]:
         visit(key if key != "card" else "card", value)
     return fields
 
-def create_app(runtime, token: str, override_dir: Path | None = None):
+def create_app(
+    runtime, token: str, override_dir: Path | None = None, token_file: Path | None = None
+):
     grq = runtime.grq
-    digest = hashlib.sha256(token.encode()).digest()
+    token_state = {"digest": hashlib.sha256(token.encode()).digest()}
     failures = OrderedDict()
 
     async def authenticate(request: Request):
@@ -250,7 +256,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             raise HTTPException(429, "登录尝试过多，请一分钟后重试")
         value = request.headers.get("authorization", "")
         supplied = value[7:] if value.startswith("Bearer ") else ""
-        if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), digest):
+        if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), token_state["digest"]):
             attempts.append(now)
             raise HTTPException(401, "登录口令不正确")
         failures.pop(address, None)
@@ -310,6 +316,18 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
 
     auth = [Depends(authenticate)]
     selections = {"templates": {}, "theme": "default.css"}
+
+    @app.put("/api/admin/password", dependencies=auth)
+    async def change_admin_password(payload: PasswordInput):
+        if token_file is None:
+            raise HTTPException(503, "当前管理台未配置口令文件")
+        token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        temporary = token_file.with_name(token_file.name + ".tmp")
+        temporary.write_text(payload.password + "\\n", encoding="utf-8")
+        temporary.chmod(0o600)
+        temporary.replace(token_file)
+        token_state["digest"] = hashlib.sha256(payload.password.encode()).digest()
+        return {"ok": True}
 
     @app.get("/api/session", dependencies=auth)
     async def session():
@@ -901,7 +919,7 @@ class AdminServer:
         token = token_file.read_text().rstrip("\r\n")
         if len(token) < 16:
             raise ValueError("管理口令至少需要 16 个字符")
-        app = create_app(self.runtime, token, directory / "overrides")
+        app = create_app(self.runtime, token, directory / "overrides", token_file)
         self.server = EmbeddedServer(
             uvicorn.Config(
                 app,

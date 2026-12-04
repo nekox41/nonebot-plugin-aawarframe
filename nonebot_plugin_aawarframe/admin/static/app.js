@@ -226,6 +226,19 @@ async function loadSettings() {
     $('settings-error').textContent = '';
   } catch (error) { showError('settings-error', error); }
 }
+$('change-admin-password').addEventListener('click', async () => {
+  const value = $('cfg-admin-password').value;
+  if (value.length < 16) { $('password-error').textContent = '管理口令至少需要 16 个字符。'; return; }
+  const button = $('change-admin-password'); button.disabled = true;
+  try {
+    await api('admin/password', 'PUT', {password:value});
+    token = value; sessionStorage.setItem('aawarframe-token', token);
+    $('cfg-admin-password').value = ''; $('password-error').textContent = '';
+    toast('管理口令已更新');
+  } catch (error) { showError('password-error', error); }
+  finally { button.disabled = false; }
+});
+
 $('settings-form').addEventListener('submit', async event => {
   event.preventDefault();
   const payload = {};
