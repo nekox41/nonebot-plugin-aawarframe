@@ -21,6 +21,7 @@ let themeOptions = [];
 let selectedTheme = 'default.css';
 let editorFiles = [];
 let selectedFile = null;
+let controlState = null;
 let editorRevision = '';
 let editorOriginal = '';
 let toastTimer = null;
@@ -140,9 +141,55 @@ const configFields = {
   'cfg-admin-host': 'admin_host',
   'cfg-admin-port': 'admin_port'
 };
+async function loadControl() {
+  const data = await api('control');
+  controlState = data;
+  for (const key of ['allow_users', 'allow_groups', 'deny_users', 'deny_groups']) {
+    $('acl-' + key.replaceAll('_', '-')).value = (data.settings.acl[key] || []).join('\\n');
+  }
+  const list = $('command-list');
+  list.replaceChildren();
+  for (const command of data.settings.commands) {
+    const row = node('div', undefined, 'command-setting-row');
+    const enabled = node('input'); enabled.type = 'checkbox'; enabled.checked = command.enabled;
+    enabled.dataset.field = 'enabled';
+    const toggle = node('label', undefined, 'command-enabled'); toggle.append(enabled, document.createTextNode('启用'));
+    const name = node('input'); name.value = command.name; name.maxLength = 40; name.dataset.field = 'name'; name.setAttribute('aria-label', command.feature + ' 命令名称');
+    const aliases = node('input'); aliases.value = (command.aliases || []).join(', '); aliases.dataset.field = 'aliases'; aliases.setAttribute('aria-label', command.feature + ' 命令别名');
+    const prefix = node('select'); prefix.dataset.field = 'prefix';
+    for (const value of ['nonebot', 'optional', 'none']) { const option = node('option', value); option.value = value; prefix.append(option); }
+    prefix.value = command.prefix;
+    row.dataset.feature = command.feature;
+    row.append(toggle, node('code', command.feature), name, aliases, prefix);
+    list.append(row);
+  }
+}
+async function saveControl() {
+  if (!controlState) return;
+  const settings = structuredClone(controlState.settings);
+  for (const key of ['allow_users', 'allow_groups', 'deny_users', 'deny_groups']) {
+    settings.acl[key] = $('acl-' + key.replaceAll('_', '-')).value.split('\\n').map(x => x.trim()).filter(Boolean);
+  }
+  settings.commands = settings.commands.map(command => {
+    const row = [...$('command-list').children].find(x => x.dataset.feature === command.feature);
+    if (!row) return command;
+    const value = field => row.querySelector('[data-field="' + field + '"]');
+    return {...command, enabled:value('enabled').checked, name:value('name').value.trim(),
+      aliases:value('aliases').value.split(',').map(x=>x.trim()).filter(Boolean), prefix:value('prefix').value};
+  });
+  const button = $('save-control'); button.disabled = true;
+  try {
+    const result = await api('control', 'PUT', {revision:controlState.revision, settings});
+    controlState.settings = settings; controlState.revision = result.revision;
+    $('control-error').textContent = ''; toast('命令配置已保存');
+  } catch (error) { showError('control-error', error); }
+  finally { button.disabled = false; }
+}
+$('save-control').addEventListener('click', saveControl);
+
 async function loadSettings() {
   try {
-    const data = await api('config');
+    const [data] = await Promise.all([api('config'), loadControl()]);
     for (const [id, key] of Object.entries(configFields)) {
       const field = $(id), value = data.values[key];
       if (field.type === 'checkbox') field.checked = Boolean(value);

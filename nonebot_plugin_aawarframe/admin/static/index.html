@@ -90,6 +90,15 @@
     <div class="form-footer"><span id="settings-status" class="muted">—</span><button class="button primary" type="submit">保存设置</button></div>
   </form>
   <section class="surface-card settings-card settings-extra"><h2>其他管理</h2><button class="button secondary" data-view="aliases">资源别名</button> <button class="button secondary" data-view="arbitration">仲裁数据</button></section>
+  <section class="surface-card settings-extra"><div class="settings-section-head"><h2>命令与访问权限</h2><button id="save-control" class="button secondary">保存命令配置</button></div>
+    <div class="acl-grid">
+      <label>允许用户（每行一个 ID）<textarea id="acl-allow-users" rows="3"></textarea></label>
+      <label>允许群组（每行一个 ID）<textarea id="acl-allow-groups" rows="3"></textarea></label>
+      <label>拒绝用户（每行一个 ID）<textarea id="acl-deny-users" rows="3"></textarea></label>
+      <label>拒绝群组（每行一个 ID）<textarea id="acl-deny-groups" rows="3"></textarea></label>
+    </div>
+    <div id="command-list" class="command-settings-list"></div><p id="control-error" class="error" role="alert"></p>
+  </section>
 </section>
 <section id="ocr-view" class="page-view" hidden><div class="page-heading"><h1>OCR 模型</h1></div><section class="surface-card"><div id="ocr-files"></div><p id="ocr-error" class="error"></p></section></section>
 <section id="updates-view" class="page-view" hidden><div class="page-heading"><h1>版本与更新</h1></div><section class="surface-card"><h2 id="installed-version">—</h2><a href="https://github.com/nekox41/nonebot-plugin-aawarframe/releases" target="_blank" rel="noopener noreferrer">查看 Release</a><p id="updates-error" class="error"></p></section></section>
