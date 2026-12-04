@@ -21,7 +21,7 @@ from .charts import trend_chart
 from .viewmodels import paginate
 
 ROOT = Path(__file__).parent
-RENDER_CACHE_VERSION = 4
+RENDER_CACHE_VERSION = 5
 VOLATILE_FIELDS = {
     "fetched_at",
     "render_cache_until",
@@ -263,7 +263,7 @@ class CardRenderer:
         document = self.environment.get_template(template).render(
             **self.template_context(card, page, total)
         )
-        return document.replace("</head>", "<style>" + self.css + "</style></head>", 1)
+        return document
 
     def _deadlines(self, card: Card) -> list[tuple[str, datetime]]:
         deadlines: list[tuple[str, datetime]] = []
