@@ -1,4 +1,4 @@
-"""Wiki search uses raw keywords, bypasses game-item fuzzy matching entirely."""
+"""Wiki search prefers the local page index and falls back to HuijiWiki."""
 
 from pathlib import Path
 
@@ -14,12 +14,15 @@ class WikiService:
 
     async def search(self, query: str) -> WikiSearchResult:
         keyword = query.strip()
-        cached = self.store.get(keyword)
+
+        # Reuse any locally indexed page whose title contains the user's keyword.
+        cached = self.store.search(keyword)
         if cached is not None:
             return cached
+
         snapshot = await self.provider.search(keyword)
         result = snapshot.data
-        self.store.put(keyword, result)
+        self.store.put(result.entries)
         return result
 
     def close(self) -> None:

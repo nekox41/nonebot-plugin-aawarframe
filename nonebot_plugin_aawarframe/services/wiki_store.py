@@ -1,14 +1,10 @@
-"""Persistent Wiki OpenSearch cache, isolated from game-item matching.
-
-Wiki search keys are the user's actual inputs. A key maps to an ordered set of
-Wiki pages; empty searches and upstream failures never enter this database.
-"""
+"""Persistent local index of HuijiWiki pages."""
 
 import sqlite3
 import threading
 from pathlib import Path
 
-from ..models.wiki import WikiEntry, WikiSearchResult
+from ..models.wiki import WIKI_RESULT_LIMIT, WikiEntry, WikiSearchResult
 
 
 class WikiStore:
@@ -17,7 +13,10 @@ class WikiStore:
             path = Path(path)
             path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
-        self.db = sqlite3.connect(str(path) if path is not None else ":memory:", check_same_thread=False)
+        self.db = sqlite3.connect(
+            str(path) if path is not None else ":memory:",
+            check_same_thread=False,
+        )
         self.db.execute("PRAGMA foreign_keys = ON")
         if path is not None:
             self.db.execute("PRAGMA journal_mode = WAL")
@@ -30,28 +29,39 @@ class WikiStore:
                 page_description TEXT NOT NULL,
                 page_url TEXT NOT NULL UNIQUE
             );
-            CREATE TABLE IF NOT EXISTS wiki_keys (
-                keyword TEXT NOT NULL,
-                page_id INTEGER NOT NULL REFERENCES wiki_pages(id),
-                position INTEGER NOT NULL,
-                PRIMARY KEY (keyword, position)
-            );
-            CREATE INDEX IF NOT EXISTS wiki_keys_page_id ON wiki_keys(page_id);
+            DROP TABLE IF EXISTS wiki_keys;
             """
         )
 
-    def get(self, keyword: str) -> WikiSearchResult | None:
+    @staticmethod
+    def _escape_like(value: str) -> str:
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    def search(self, keyword: str, limit: int = WIKI_RESULT_LIMIT) -> WikiSearchResult | None:
+        keyword = keyword.strip()
+        if not keyword:
+            return None
+
+        escaped = self._escape_like(keyword)
         with self.lock:
             rows = self.db.execute(
                 """
-                SELECT p.page_name, p.page_description, p.page_url
-                FROM wiki_keys AS k
-                JOIN wiki_pages AS p ON p.id = k.page_id
-                WHERE k.keyword = ?
-                ORDER BY k.position
+                SELECT page_name, page_description, page_url
+                FROM wiki_pages
+                WHERE page_name LIKE ? ESCAPE '\\'
+                ORDER BY
+                    CASE
+                        WHEN page_name = ? THEN 0
+                        WHEN page_name LIKE ? ESCAPE '\\' THEN 1
+                        ELSE 2
+                    END,
+                    page_name COLLATE NOCASE,
+                    page_url
+                LIMIT ?
                 """,
-                (keyword,),
+                (f"%{escaped}%", keyword, f"{escaped}%", min(limit, WIKI_RESULT_LIMIT)),
             ).fetchall()
+
         if not rows:
             return None
         return WikiSearchResult(
@@ -62,30 +72,23 @@ class WikiStore:
             ],
         )
 
-    def put(self, keyword: str, result: WikiSearchResult) -> None:
-        if not result.entries:
+    def put(self, entries: list[WikiEntry]) -> None:
+        if not entries:
             return
         with self.lock, self.db:
-            self.db.execute("DELETE FROM wiki_keys WHERE keyword = ?", (keyword,))
-            for position, entry in enumerate(result.entries):
-                url = str(entry.url)
-                self.db.execute(
-                    """
-                    INSERT INTO wiki_pages(page_name, page_description, page_url)
-                    VALUES (?, ?, ?)
-                    ON CONFLICT(page_url) DO UPDATE SET
-                        page_name=excluded.page_name,
-                        page_description=excluded.page_description
-                    """,
-                    (entry.title, entry.description, url),
-                )
-                page_id = self.db.execute(
-                    "SELECT id FROM wiki_pages WHERE page_url = ?", (url,)
-                ).fetchone()[0]
-                self.db.execute(
-                    "INSERT INTO wiki_keys(keyword, page_id, position) VALUES (?, ?, ?)",
-                    (keyword, page_id, position),
-                )
+            self.db.executemany(
+                """
+                INSERT INTO wiki_pages(page_name, page_description, page_url)
+                VALUES (?, ?, ?)
+                ON CONFLICT(page_url) DO UPDATE SET
+                    page_name=excluded.page_name,
+                    page_description=excluded.page_description
+                """,
+                [
+                    (entry.title, entry.description, str(entry.url))
+                    for entry in entries
+                ],
+            )
 
     def close(self) -> None:
         with self.lock:
