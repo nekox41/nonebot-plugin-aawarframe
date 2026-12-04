@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from pydantic import AnyHttpUrl, BaseModel, Field, SecretStr
+from pydantic import AnyHttpUrl, BaseModel, Field
 
 
 class Config(BaseModel):
@@ -21,10 +21,9 @@ class Config(BaseModel):
     aawarframe_riven_passive: bool = False
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
     aawarframe_riven_passive_cooldown: float = Field(default=60.0, ge=0.0, le=3600.0)
-    aawarframe_admin_enabled: bool = False
+    aawarframe_admin_enabled: bool = True
     aawarframe_admin_host: str = "127.0.0.1"
     aawarframe_admin_port: int = Field(default=8443, ge=1024, le=65535)
-    aawarframe_admin_password: SecretStr | None = Field(default=None, repr=False)
 
 
 class RuntimeConfig(BaseModel):
@@ -43,8 +42,6 @@ class RuntimeConfig(BaseModel):
     aawarframe_admin_enabled: bool = True
     aawarframe_admin_host: str = "127.0.0.1"
     aawarframe_admin_port: int = Field(default=8443, ge=1024, le=65535)
-    # The secret is kept in admin/password, never in the SQLite config row.
-    aawarframe_admin_password: SecretStr | None = Field(default=None, repr=False)
 
     @classmethod
     def from_legacy(cls, legacy: Config) -> "RuntimeConfig":
@@ -54,7 +51,7 @@ class RuntimeConfig(BaseModel):
         return cls.model_validate(values)
 
     def persisted(self) -> dict:
-        return self.model_dump(mode="json", exclude={"aawarframe_admin_password"})
+        return self.model_dump(mode="json")
 
 
 def resolve_data_dir(legacy_dir: Path) -> Path:
@@ -102,30 +99,15 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         settings = RuntimeConfig.from_legacy(legacy)
         registry.write_setting("app_config", settings.persisted(), revision)
 
-        # Persist the legacy credential before publishing the bootstrap pointer.
-        # A crash during first migration must not strand an existing admin password.
         pointer = Path("data/aawarframe/bootstrap.json")
         data_dir = (
             resolve_data_dir(settings.aawarframe_cache_dir)
             if pointer.is_file()
             else Path(settings.aawarframe_cache_dir).expanduser().resolve()
         )
-        password_file = data_dir / "admin" / "password"
-        if legacy.aawarframe_admin_password and not password_file.exists():
-            password_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            temporary = password_file.with_suffix(".tmp")
-            temporary.write_text(
-                legacy.aawarframe_admin_password.get_secret_value() + "\n",
-                encoding="utf-8",
-            )
-            os.chmod(temporary, 0o600)
-            temporary.replace(password_file)
         settings.aawarframe_cache_dir = resolve_data_dir(data_dir)
     else:
         settings = RuntimeConfig.model_validate(raw)
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
 
-    password_file = settings.aawarframe_cache_dir / "admin" / "password"
-    if not password_file.exists() and legacy.aawarframe_admin_password:
-        settings.aawarframe_admin_password = legacy.aawarframe_admin_password
     return settings

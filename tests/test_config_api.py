@@ -33,15 +33,14 @@ class Runtime:
 @pytest.fixture
 def client():
     runtime = Runtime()
-    app = create_app(runtime, "long-test-password-12345")
+    app = create_app(runtime)
     transport = httpx.ASGITransport(app=app)
-    return runtime, httpx.AsyncClient(transport=transport, base_url="https://test")
+    return runtime, httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1")
 
 
 async def test_runtime_config_api_persists_and_applies(client):
     runtime, http = client
     async with http:
-        http.headers["Authorization"] = "Bearer long-test-password-12345"
         initial = await http.get("/api/config")
         assert initial.status_code == 200
         assert initial.json()["values"]["http_timeout"] == 12
@@ -68,7 +67,6 @@ async def test_runtime_config_api_persists_and_applies(client):
 async def test_runtime_config_api_marks_restart_required(client):
     runtime, http = client
     async with http:
-        http.headers["Authorization"] = "Bearer long-test-password-12345"
         response = await http.put("/api/config", json={
             "worldstate_proxy": "http://proxy.example:8080",
             "admin_port": 9443,
@@ -80,33 +78,22 @@ async def test_runtime_config_api_marks_restart_required(client):
 async def test_runtime_config_api_rejects_unknown_fields(client):
     _, http = client
     async with http:
-        http.headers["Authorization"] = "Bearer long-test-password-12345"
         response = await http.put("/api/config", json={"unknown": True})
         assert response.status_code == 422
 
 
-async def test_admin_password_can_be_rotated_and_is_persisted(tmp_path):
-    token_file = tmp_path / "admin" / "password"
-    app = create_app(
-        SimpleNamespace(grq=SimpleNamespace()),
-        "initial-admin-password-123",
-        token_file=token_file,
-    )
+async def test_webui_api_is_accessible_without_password():
+    runtime = Runtime()
+    app = create_app(runtime)
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="https://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
     ) as client:
-        client.headers["Authorization"] = "Bearer initial-admin-password-123"
-        changed = await client.put(
-            "/api/admin/password", json={"password": "replacement-password-456"}
-        )
-        assert changed.status_code == 200
-        assert token_file.read_text().rstrip("\r\n") == "replacement-password-456"
-
-        old_session = await client.get("/api/session")
-        assert old_session.status_code == 401
-        client.headers["Authorization"] = "Bearer replacement-password-456"
-        new_session = await client.get("/api/session")
-        assert new_session.status_code == 200
+        page = await client.get("/")
+        config = await client.get("/api/config")
+        assert page.status_code == 200
+        assert "管理口令" not in page.text
+        assert config.status_code == 200
+        assert config.json()["values"]["admin_port"] == 8443
 
 
 async def test_qq_group_switch_api_persists_only_known_groups():
@@ -121,11 +108,10 @@ async def test_qq_group_switch_api_persists_only_known_groups():
         grq=SimpleNamespace(),
         control=GroupControl(),
     )
-    app = create_app(runtime, "long-test-password-12345")
+    app = create_app(runtime)
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="https://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
     ) as client:
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
         listed = await client.get("/api/groups")
         assert listed.status_code == 200
         assert listed.json()["items"] == [{
@@ -177,13 +163,12 @@ async def test_latest_release_api_compares_versions_and_caches(monkeypatch):
 
     real_client = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=create_app(
-            SimpleNamespace(grq=SimpleNamespace()), "long-test-password-12345"
+            SimpleNamespace(grq=SimpleNamespace())
         )),
-        base_url="https://test",
+        base_url="http://127.0.0.1",
     )
     monkeypatch.setattr(httpx, "AsyncClient", FakeGithubClient)
     async with real_client as client:
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
         first = await client.get("/api/updates")
         second = await client.get("/api/updates")
         assert first.status_code == second.status_code == 200
@@ -191,3 +176,19 @@ async def test_latest_release_api_compares_versions_and_caches(monkeypatch):
         assert first.json()["update_available"] is True
         assert first.json()["release_notes"] == "Release notes"
         assert FakeGithubClient.calls == 1
+
+
+async def test_webui_rejects_dns_rebinding_and_cross_origin_requests():
+    app = create_app(Runtime())
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+    ) as client:
+        rebound = await client.get("/api/config", headers={"Host": "attacker.example"})
+        assert rebound.status_code == 400
+
+        cross_origin = await client.put(
+            "/api/config",
+            headers={"Origin": "https://attacker.example"},
+            json={"http_timeout": 20},
+        )
+        assert cross_origin.status_code == 403

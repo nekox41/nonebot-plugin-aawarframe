@@ -79,18 +79,17 @@ def test_schedule_rejects_gaps_and_duplicates():
         parse_schedule("3600,SolNode1\n3600,SolNode2")
 
 
-async def test_admin_requires_login_and_only_edits_arbitration_nodes(service):
+async def test_admin_api_is_accessible_without_login_and_only_edits_arbitration_nodes(service):
     runtime = SimpleNamespace(
         grq=service.grq,
         arbitration=service,
         renderer=SimpleNamespace(cache=SimpleNamespace(entries={})),
     )
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(runtime, "long-test-password-12345")),
-        base_url="https://test",
+        transport=httpx.ASGITransport(app=create_app(runtime)),
+        base_url="http://127.0.0.1",
     ) as client:
-        assert (await client.get("/api/arbitration/nodes")).status_code == 401
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
+        assert (await client.get("/api/arbitration/nodes")).status_code == 200
         rows = (await client.get("/api/arbitration/nodes")).json()["items"]
         assert len(rows) == 88
         assert (

@@ -1,25 +1,25 @@
-# 作用：提供带口令认证的 HTTP 管理 API 和网页管理台。
+# 作用：提供仅监听本机回环地址的 HTTP 管理 API 和网页管理台。
 # 编写日期：2026-11-13
 # 作者：Aameow
 
 import asyncio
 import base64
+import contextvars
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
-import os
 import re
-import secrets
 import sys
-from collections import OrderedDict, deque
 from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic
 from typing import Literal
+from urllib.parse import urlsplit
 
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from jinja2 import TemplateSyntaxError
 from pydantic import BaseModel, ConfigDict, Field
@@ -41,7 +41,6 @@ class RuntimeConfigInput(BaseModel):
     riven_passive: bool | None = None
     riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
     riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
-    admin_host: str | None = Field(default=None, min_length=1, max_length=255)
     admin_port: int | None = Field(default=None, ge=1024, le=65535)
     wiki_ttl: float | None = Field(default=None, ge=0, le=3600)
     wiki_interval: float | None = Field(default=None, ge=1, le=60)
@@ -51,10 +50,6 @@ class ControlUpdateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(ge=0)
     settings: dict
-
-
-class PasswordInput(BaseModel):
-    password: str = Field(min_length=16, max_length=256)
 
 
 class SubscriptionDeleteInput(BaseModel):
@@ -215,39 +210,28 @@ def _sample_fields(card: Card, renderer) -> list[dict[str, str]]:
         visit(key if key != "card" else "card", value)
     return fields
 
-def create_app(
-    runtime, token: str, override_dir: Path | None = None, token_file: Path | None = None
-):
+def create_app(runtime, override_dir: Path | None = None):
+    """Create the loopback-only WebUI application; no login or API token is required."""
     grq = runtime.grq
-    token_state = {"digest": hashlib.sha256(token.encode()).digest()}
-    failures = OrderedDict()
-
-    async def authenticate(request: Request):
-        address = request.client.host if request.client else "unknown"
-        now = monotonic()
-        attempts = failures.setdefault(address, deque())
-        failures.move_to_end(address)
-        while len(failures) > 2048:
-            failures.popitem(last=False)
-        while attempts and now - attempts[0] > 60:
-            attempts.popleft()
-        if len(attempts) >= 10:
-            raise HTTPException(429, "登录尝试过多，请一分钟后重试")
-        value = request.headers.get("authorization", "")
-        supplied = value[7:] if value.startswith("Bearer ") else ""
-        if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), token_state["digest"]):
-            attempts.append(now)
-            raise HTTPException(401, "登录口令不正确")
-        failures.pop(address, None)
-        # Bearer 认证不使用 Cookie；同时拒绝跨站浏览器提交。
-        origin = request.headers.get("origin")
-        if origin and origin != str(request.base_url).rstrip("/"):
-            raise HTTPException(403, "不允许跨站请求")
-
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
     async def protect(request, call_next):
+        # Loopback binding alone is not enough: reject DNS-rebinding Host headers
+        # and cross-origin browser writes now that the UI has no login token.
+        # Validate the HTTP authority supplied by the client, not a reconstructed
+        # URL whose host may be affected by ASGI server/proxy metadata.
+        host_header = request.headers.get("host", "")
+        try:
+            request_host = urlsplit(f"//{host_header}").hostname
+        except ValueError:
+            request_host = None
+        if request_host not in {"127.0.0.1", "localhost", "::1"}:
+            return JSONResponse({"detail": "仅允许通过本机地址访问 WebUI"}, 400)
+        origin = request.headers.get("origin")
+        if origin and origin != str(request.base_url).rstrip("/"):
+            return JSONResponse({"detail": "不允许跨站请求"}, 403)
+
         limit = 2_000_000
         length = request.headers.get("content-length")
         if length and (not length.isdigit() or int(length) > limit):
@@ -293,20 +277,9 @@ def create_app(
     async def stylesheet():
         return FileResponse(STATIC / "style.css", media_type="text/css")
 
-    auth = [Depends(authenticate)]
+    # The service binds exclusively to loopback, so browser access has no login gate.
+    auth = []
     selections = {"templates": {}}
-
-    @app.put("/api/admin/password", dependencies=auth)
-    async def change_admin_password(payload: PasswordInput):
-        if token_file is None:
-            raise HTTPException(503, "当前管理台未配置口令文件")
-        token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        temporary = token_file.with_name(token_file.name + ".tmp")
-        temporary.write_text(payload.password + "\n", encoding="utf-8")
-        temporary.chmod(0o600)
-        temporary.replace(token_file)
-        token_state["digest"] = hashlib.sha256(payload.password.encode()).digest()
-        return {"ok": True}
 
     @app.get("/api/session", dependencies=auth)
     async def session():
@@ -395,7 +368,6 @@ def create_app(
                 "riven_passive": config.aawarframe_riven_passive,
                 "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
                 "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
-                "admin_host": config.aawarframe_admin_host,
                 "admin_port": config.aawarframe_admin_port,
                 "data_dir": str(config.aawarframe_cache_dir),
                 "wiki_ttl": getattr(options, "wiki_ttl", 300),
@@ -417,7 +389,6 @@ def create_app(
             "riven_passive": "aawarframe_riven_passive",
             "riven_passive_threshold": "aawarframe_riven_passive_threshold",
             "riven_passive_cooldown": "aawarframe_riven_passive_cooldown",
-            "admin_host": "aawarframe_admin_host",
             "admin_port": "aawarframe_admin_port",
         }
         control_option_fields = {"http_timeout", "worldstate_ttl", "market_ttl", "wiki_ttl", "wiki_interval"}
@@ -448,7 +419,7 @@ def create_app(
             control_settings = control.settings.model_copy(update={"options": options})
             await control.update_async(control_settings.model_dump(), control.revision)
         runtime.apply_runtime_config()
-        restart_fields = {"worldstate_proxy", "render_concurrency", "admin_host", "admin_port"}
+        restart_fields = {"worldstate_proxy", "render_concurrency", "admin_port"}
         return {"ok": True, "restart_required": sorted(restart_fields.intersection(changed_fields))}
 
     @app.get("/api/overview", dependencies=auth)
@@ -931,35 +902,36 @@ class EmbeddedServer(uvicorn.Server):
 
 
 class AdminServer:
+    START_TIMEOUT = 10
+    STOP_TIMEOUT = 8
+
     def __init__(self, runtime, config):
         self.runtime, self.config = runtime, config
         self.server = None
         self.task = None
-    def start(self):
+
+    async def start(self):
+        if self.task is not None and not self.task.done():
+            return
+
         config = self.config
         directory = config.aawarframe_cache_dir / "admin"
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        token_file = directory / "password"
-        # Import a legacy password once, then keep the active credential on disk.
-        # New installations receive a random token; no environment value is needed later.
-        if not token_file.exists():
-            token = (
-                config.aawarframe_admin_password.get_secret_value()
-                if config.aawarframe_admin_password
-                else secrets.token_urlsafe(32)
-            )
-            fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w") as stream:
-                stream.write(token + "\n")
-        token_file.chmod(0o600)
-        token = token_file.read_text().rstrip("\r\n")
-        if len(token) < 16:
-            raise ValueError("管理口令至少需要 16 个字符")
-        app = create_app(self.runtime, token, directory / "overrides", token_file)
+        override_dir = directory / "overrides"
+        host = config.aawarframe_admin_host
+        try:
+            is_loopback = host == "localhost" or ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            is_loopback = False
+        if not is_loopback:
+            logger.warning("管理台只允许本机访问，已将监听地址 %s 限制为 127.0.0.1", host)
+            host = "127.0.0.1"
+
+        app = create_app(self.runtime, override_dir=override_dir)
         self.server = EmbeddedServer(
             uvicorn.Config(
                 app,
-                host=config.aawarframe_admin_host,
+                host=host,
                 port=config.aawarframe_admin_port,
                 access_log=True,
                 proxy_headers=False,
@@ -968,27 +940,67 @@ class AdminServer:
                 timeout_graceful_shutdown=5,
             )
         )
-        self.task = asyncio.create_task(self._serve(), name="aawarframe-admin")
+        # Do not inherit NoneBot/AnyIO lifespan cancel-scope ContextVars.
+        self.task = asyncio.create_task(
+            self._serve(),
+            name="aawarframe-admin",
+            context=contextvars.Context(),
+        )
         self.task.add_done_callback(self._done)
-        logger.info("管理台 HTTP 端口 %s；口令文件：%s", config.aawarframe_admin_port, token_file)
+        try:
+            await asyncio.wait_for(self._wait_until_started(), timeout=self.START_TIMEOUT)
+        except BaseException:
+            if self.server is not None:
+                self.server.should_exit = True
+            if self.task is not None and not self.task.done():
+                self.task.cancel()
+            if self.task is not None:
+                await asyncio.gather(self.task, return_exceptions=True)
+            self.task = None
+            self.server = None
+            raise
+
+        logger.info("WebUI 已启动：http://%s:%s", host, config.aawarframe_admin_port)
 
     async def _serve(self):
         try:
             await self.server.serve()
         except SystemExit as exc:
-            # 管理端口冲突不应终止机器人主进程。
-            raise RuntimeError("管理台未能启动，请检查端口和监听地址") from exc
+            raise RuntimeError("WebUI 启动失败，请检查监听端口是否被占用") from exc
+
+    async def _wait_until_started(self):
+        while not self.server.started:
+            if self.task.done():
+                # Propagate the actual Uvicorn startup exception when available.
+                await self.task
+                raise RuntimeError("Uvicorn 已退出，但 WebUI 未完成启动")
+            await asyncio.sleep(0.01)
 
     def _done(self, task):
         if not task.cancelled() and task.exception():
-            logger.error("管理台运行失败", exc_info=task.exception())
+            logger.error("WebUI 运行失败", exc_info=task.exception())
 
     async def close(self):
-        if self.server:
-            self.server.should_exit = True
-        if self.task:
-            try:
-                await asyncio.wait_for(asyncio.shield(self.task), 8)
-            except TimeoutError:
-                self.task.cancel()
-                await asyncio.gather(self.task, return_exceptions=True)
+        task, server = self.task, self.server
+        if task is None:
+            return
+        if server is not None:
+            server.should_exit = True
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=self.STOP_TIMEOUT)
+        except TimeoutError:
+            logger.warning("WebUI 在 %s 秒内未能正常退出，将取消服务任务", self.STOP_TIMEOUT)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        except asyncio.CancelledError:
+            # A cancelled Uvicorn child is not cancellation of the shutdown caller.
+            # Preserve caller cancellation, but do not let an already-cancelled
+            # child prevent the remaining Runtime resources from being closed.
+            if not task.cancelled():
+                raise
+            logger.debug("WebUI 服务任务已提前取消")
+        finally:
+            # Do not drop references if the shutdown caller itself was cancelled.
+            if task.done():
+                self.task = None
+                self.server = None
