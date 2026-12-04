@@ -422,12 +422,16 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
         control_option_fields = {"http_timeout", "worldstate_ttl", "market_ttl", "wiki_ttl", "wiki_interval"}
         control_updates = {key: value for key, value in fields.items() if key in control_option_fields}
         current = runtime.config.model_dump()
+        changed_fields = set()
         for key, value in fields.items():
             if key in control_option_fields and key in {"wiki_ttl", "wiki_interval"}:
                 continue
             if key == "worldstate_proxy" and value == "":
                 value = None
-            current[aliases[key]] = value
+            field_name = aliases[key]
+            if current[field_name] != value:
+                changed_fields.add(key)
+            current[field_name] = value
         updated = RuntimeConfig.model_validate(current)
         runtime.config_revision = await asyncio.to_thread(
             grq.write_setting, "app_config", updated.persisted(), runtime.config_revision
@@ -440,7 +444,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             await control.update_async(control_settings.model_dump(), control.revision)
         runtime.apply_runtime_config()
         restart_fields = {"worldstate_proxy", "theme", "render_concurrency", "admin_host", "admin_port"}
-        return {"ok": True, "restart_required": sorted(restart_fields.intersection(fields))}
+        return {"ok": True, "restart_required": sorted(restart_fields.intersection(changed_fields))}
 
     @app.get("/api/overview", dependencies=auth)
     async def overview():
