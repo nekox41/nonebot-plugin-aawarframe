@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +10,7 @@ from nonebot_plugin_aawarframe.admin import server as admin_module
 class FakeUvicornServer:
     instances = []
     start_error = None
+    observed_context = None
 
     def __init__(self, config):
         self.config = config
@@ -20,17 +22,21 @@ class FakeUvicornServer:
     async def serve(self):
         if type(self).start_error:
             raise type(self).start_error
+        if type(self).observed_context is not None:
+            type(self).observed_context.append(test_context.get())
         self.started = True
-        await self.stopped.wait()
+        while not self.should_exit:
+            await asyncio.sleep(0.001)
 
-    async def stop(self):
-        self.stopped.set()
+
+test_context = contextvars.ContextVar('test_context', default='empty-context')
 
 
 @pytest.fixture
 def fake_server(monkeypatch):
     FakeUvicornServer.instances.clear()
     FakeUvicornServer.start_error = None
+    FakeUvicornServer.observed_context = []
     monkeypatch.setattr(admin_module, "EmbeddedServer", FakeUvicornServer)
     return FakeUvicornServer
 
@@ -45,7 +51,9 @@ def runtime_config(tmp_path, host="127.0.0.1"):
 
 async def test_admin_server_waits_for_uvicorn_start_and_closes_cleanly(tmp_path, fake_server):
     admin = admin_module.AdminServer(SimpleNamespace(grq=object()), runtime_config(tmp_path))
+    test_context.set('nonebot-context')
     await admin.start()
+    assert FakeUvicornServer.observed_context == ['empty-context']
     assert admin.task is not None
     assert admin.server.started is True
     assert not (tmp_path / "admin" / "password").exists()
