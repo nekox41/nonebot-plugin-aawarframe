@@ -139,7 +139,8 @@ const configFields = {
   'cfg-riven-threshold': 'riven_passive_threshold',
   'cfg-riven-cooldown': 'riven_passive_cooldown',
   'cfg-admin-host': 'admin_host',
-  'cfg-admin-port': 'admin_port'
+  'cfg-admin-port': 'admin_port',
+  'cfg-ocr-python': 'ocr_python'
 };
 async function loadControl() {
   const data = await api('control');
@@ -190,6 +191,7 @@ $('save-control').addEventListener('click', saveControl);
 async function loadSettings() {
   try {
     const [data] = await Promise.all([api('config'), loadControl()]);
+    $('cfg-data-dir').value = data.values.data_dir || '';
     for (const [id, key] of Object.entries(configFields)) {
       const field = $(id), value = data.values[key];
       if (field.type === 'checkbox') field.checked = Boolean(value);

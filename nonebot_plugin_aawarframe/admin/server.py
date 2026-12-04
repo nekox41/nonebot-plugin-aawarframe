@@ -43,6 +43,7 @@ class RuntimeConfigInput(BaseModel):
     riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
     admin_host: str | None = Field(default=None, min_length=1, max_length=255)
     admin_port: int | None = Field(default=None, ge=1024, le=65535)
+    ocr_python: str | None = Field(default=None, max_length=1024)
     wiki_ttl: float | None = Field(default=None, ge=0, le=3600)
     wiki_interval: float | None = Field(default=None, ge=1, le=60)
 
@@ -396,6 +397,8 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
                 "admin_host": config.aawarframe_admin_host,
                 "admin_port": config.aawarframe_admin_port,
+                "ocr_python": config.aawarframe_ocr_python or "",
+                "data_dir": str(config.aawarframe_cache_dir),
                 "wiki_ttl": getattr(options, "wiki_ttl", 300),
                 "wiki_interval": getattr(options, "wiki_interval", 1),
             },
@@ -418,6 +421,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             "riven_passive_cooldown": "aawarframe_riven_passive_cooldown",
             "admin_host": "aawarframe_admin_host",
             "admin_port": "aawarframe_admin_port",
+            "ocr_python": "aawarframe_ocr_python",
         }
         control_option_fields = {"http_timeout", "worldstate_ttl", "market_ttl", "wiki_ttl", "wiki_interval"}
         control_updates = {key: value for key, value in fields.items() if key in control_option_fields}
@@ -447,7 +451,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             control_settings = control.settings.model_copy(update={"options": options})
             await control.update_async(control_settings.model_dump(), control.revision)
         runtime.apply_runtime_config()
-        restart_fields = {"worldstate_proxy", "theme", "render_concurrency", "admin_host", "admin_port"}
+        restart_fields = {"worldstate_proxy", "theme", "render_concurrency", "admin_host", "admin_port", "ocr_python"}
         return {"ok": True, "restart_required": sorted(restart_fields.intersection(changed_fields))}
 
     @app.get("/api/overview", dependencies=auth)
