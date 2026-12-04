@@ -69,10 +69,10 @@ async def test_runtime_config_api_marks_restart_required(client):
     async with http:
         response = await http.put("/api/config", json={
             "worldstate_proxy": "http://proxy.example:8080",
-            "admin_port": 9443,
+            "render_concurrency": 1,
         })
         assert response.status_code == 200
-        assert set(response.json()["restart_required"]) == {"worldstate_proxy", "admin_port"}
+        assert set(response.json()["restart_required"]) == {"worldstate_proxy", "render_concurrency"}
 
 
 async def test_runtime_config_api_rejects_unknown_fields(client):
@@ -93,7 +93,7 @@ async def test_webui_api_is_accessible_without_password():
         assert page.status_code == 200
         assert "管理口令" not in page.text
         assert config.status_code == 200
-        assert config.json()["values"]["admin_port"] == 8443
+        assert "admin_port" not in config.json()["values"]
 
 
 async def test_qq_group_switch_api_persists_only_known_groups():
