@@ -137,7 +137,6 @@ const configFields = {
   'cfg-riven-cooldown': 'riven_passive_cooldown',
   'cfg-admin-host': 'admin_host',
   'cfg-admin-port': 'admin_port',
-  'cfg-ocr-python': 'ocr_python'
 };
 async function loadSubscriptions() {
   try {
