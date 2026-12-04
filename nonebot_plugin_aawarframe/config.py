@@ -92,6 +92,8 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
     if first_import:
         settings = RuntimeConfig.from_legacy(legacy)
         registry.write_setting("app_config", settings.persisted(), revision)
+        # Publish the one-time path pointer only after the SQLite migration is durable.
+        settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
     else:
         settings = RuntimeConfig.model_validate(raw)
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
