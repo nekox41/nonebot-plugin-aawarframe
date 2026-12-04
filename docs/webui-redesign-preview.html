@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aa Warframe · Control Center Preview</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6fa;--panel:#fff;--ink:#182235;--muted:#7b8799;--line:#e8edf3;--blue:#5577ee;--blue-soft:#edf1ff;--green:#22a477;--orange:#e8a34b;--shadow:0 14px 38px #263b5c0d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,"Segoe UI","Microsoft YaHei",sans-serif}
+button,input{font:inherit}button{cursor:pointer}.shell{min-height:100vh;display:grid;grid-template-columns:248px 1fr}
+aside{background:#fff;border-right:1px solid var(--line);padding:25px 17px;display:flex;flex-direction:column;gap:28px}
+.brand{display:flex;align-items:center;gap:11px;padding:0 8px}.logo{width:39px;height:39px;border-radius:13px;background:linear-gradient(135deg,#6888ff,#5362d8);display:grid;place-items:center;color:white;font-weight:800;font-size:18px;box-shadow:0 6px 16px #6177e744}.brand strong{display:block;font-size:15px;letter-spacing:.1px}.brand small{color:#9aa5b5;font-size:9px;letter-spacing:1.4px}
+.group-label{font-size:10px;letter-spacing:1.5px;color:#a2adbc;padding:0 12px;margin:4px 0 8px;font-weight:700}.nav{display:grid;gap:5px}.nav button{border:0;background:transparent;color:#68768b;text-align:left;padding:11px 13px;border-radius:11px;display:flex;align-items:center;gap:12px}.nav button.active{background:var(--blue-soft);color:#4d68dc;font-weight:700}.ico{width:19px;text-align:center;font-size:16px}.nav .count{margin-left:auto;font-size:11px;background:#f0f3f8;padding:2px 7px;border-radius:20px;color:#7e8ba0}.side-bottom{margin-top:auto;background:#f7f9fc;border:1px solid var(--line);border-radius:13px;padding:13px}.online{display:flex;align-items:center;gap:8px;font-weight:650;font-size:12px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px #22a47718}.side-bottom small{display:block;color:var(--muted);font-size:11px;margin:6px 0 0 15px}
+main{min-width:0;padding:27px clamp(20px,4vw,55px) 50px;max-width:1600px;width:100%;margin:auto}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:30px}.crumb{font-size:12px;color:#9aa5b5}.top-right{display:flex;align-items:center;gap:13px}.pill{border:1px solid var(--line);border-radius:30px;padding:7px 11px;color:#64728a;background:#fff;font-size:11px}.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#e8edff;color:#5168d5;font-weight:700}
+.heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:23px}.eyebrow{font-size:10px;letter-spacing:1.6px;color:#8b99ad;font-weight:700;margin:0 0 8px}.heading h1{font-size:27px;letter-spacing:-.7px;margin:0}.sub{color:var(--muted);margin:7px 0 0;font-size:13px}.btn{border:1px solid var(--line);background:#fff;color:#536176;border-radius:10px;padding:9px 14px;font-weight:600}.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 5px 13px #5577ee30}
+.grid{display:grid;gap:16px}.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:19px;box-shadow:var(--shadow)}.stat-top{display:flex;justify-content:space-between;color:#7e8ba0;font-size:12px}.stat-icon{width:30px;height:30px;border-radius:10px;background:#f1f4ff;color:#5d75e3;display:grid;place-items:center}.stat-value{font-size:27px;font-weight:750;letter-spacing:-.8px;margin:12px 0 4px}.stat-note{font-size:11px;color:#9aa5b5}.good{color:var(--green)}
+.columns{grid-template-columns:1.35fr .9fr}.card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px}.card-head h2{font-size:15px;margin:0}.card-head small{color:#9aa5b5}.rows{display:grid;gap:0}.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #f0f2f6}.row:first-child{border-top:0}.tile{width:36px;height:36px;border-radius:11px;background:#f2f5ff;color:#6378dd;display:grid;place-items:center;font-weight:700}.row-main{flex:1;min-width:0}.row-main strong{display:block;font-size:12px}.row-main small{color:#96a1b0;font-size:11px}.tag{font-size:10px;padding:4px 8px;border-radius:20px;background:#eaf8f2;color:#22966e;white-space:nowrap}.tag.gray{background:#f1f3f6;color:#7f8b9d}.tag.orange{background:#fff5e8;color:#c18a3b}
+.activity{display:grid;gap:13px}.activity-item{display:flex;gap:10px;align-items:flex-start}.activity-mark{width:8px;height:8px;border-radius:50%;background:#7b91f2;margin:5px 0 0 2px;box-shadow:0 0 0 4px #edf1ff}.activity-item strong{font-size:12px;display:block}.activity-item small{font-size:11px;color:#9aa5b5}
+.quick{grid-template-columns:repeat(3,1fr);margin-top:17px}.quick button{border:1px solid var(--line);background:#fff;border-radius:13px;padding:15px;text-align:left;color:var(--ink)}.quick b{display:block;font-size:12px;margin-bottom:5px}.quick small{color:var(--muted);font-size:11px}
+.footer{margin-top:22px;color:#a3adba;font-size:10px;text-align:right}
+@media(max-width:1050px){.shell{grid-template-columns:210px 1fr}.stats{grid-template-columns:repeat(2,1fr)}.columns{grid-template-columns:1fr}}
+@media(max-width:680px){.shell{grid-template-columns:1fr}aside{padding:13px;gap:12px;border-right:0;border-bottom:1px solid var(--line)}.brand{padding:0 4px}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;padding:9px}.group-label,.side-bottom{display:none}main{padding:20px 15px}.heading{align-items:flex-start;flex-direction:column}.stats{gap:9px}.card{padding:15px}.quick{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside>
+ <div class="brand"><div class="logo">Aa</div><div><strong>Aa Warframe</strong><small>CONTROL CENTER</small></div></div>
+ <div><div class="group-label">WORKSPACE</div><nav class="nav">
+  <button class="active"><span class="ico">⌂</span>总览</button>
+  <button><span class="ico">▦</span>QQ 群管理 <span class="count">12</span></button>
+  <button><span class="ico">◷</span>订阅管理 <span class="count">4</span></button>
+ </nav></div>
+ <div><div class="group-label">CONFIGURATION</div><nav class="nav">
+  <button><span class="ico">⚙</span>功能设置</button>
+  <button><span class="ico">▧</span>渲染与模板</button>
+  <button><span class="ico">◎</span>OCR 模型</button>
+  <button><span class="ico">⇧</span>版本与更新</button>
+ </nav></div>
+ <div class="side-bottom"><div class="online"><i class="dot"></i>插件运行正常</div><small>WebUI 服务已连接 · 安全会话</small></div>
+</aside>
+<main>
+ <div class="top"><div class="crumb">控制中心　/　总览</div><div class="top-right"><span class="pill">● 实时连接</span><div class="avatar">A</div></div></div>
+ <div class="heading"><div><p class="eyebrow">YOUR WORKSPACE</p><h1>早上好，管理员</h1><p class="sub">这里可以管理 Aa Warframe 的运行状态、群组、订阅与全部配置。</p></div><button class="btn primary">＋ 添加 QQ 群</button></div>
+ <section class="grid stats">
+  <article class="card"><div class="stat-top"><span>已连接 QQ 群</span><span class="stat-icon">▦</span></div><div class="stat-value">12</div><div class="stat-note"><span class="good">↑ 2</span> 个群正在活跃</div></article>
+  <article class="card"><div class="stat-top"><span>生效中的订阅</span><span class="stat-icon">◷</span></div><div class="stat-value">38</div><div class="stat-note">覆盖 <b>4</b> 个订阅模块</div></article>
+  <article class="card"><div class="stat-top"><span>插件版本</span><span class="stat-icon">⇧</span></div><div class="stat-value">0.24.13</div><div class="stat-note"><span class="good">✓ 已是最新版本</span></div></article>
+  <article class="card"><div class="stat-top"><span>OCR 模型</span><span class="stat-icon">◎</span></div><div class="stat-value">Ready</div><div class="stat-note">检测 / 识别模型均已加载</div></article>
+ </section>
+ <section class="grid columns">
+  <article class="card"><div class="card-head"><h2>常用管理入口</h2><small>QUICK ACCESS</small></div><div class="rows">
+   <div class="row"><div class="tile">群</div><div class="row-main"><strong>QQ 群与访问规则</strong><small>管理群列表、白名单、黑名单和群级权限</small></div><span class="tag">12 个群</span></div>
+   <div class="row"><div class="tile">订</div><div class="row-main"><strong>订阅中心</strong><small>查看每个群已订阅的模块，快速启用或取消</small></div><span class="tag">38 项生效</span></div>
+   <div class="row"><div class="tile">模</div><div class="row-main"><strong>渲染模板</strong><small>所见即所得预览，选择模板无需进入多层设置</small></div><span class="tag gray">18 个模板</span></div>
+   <div class="row"><div class="tile">OCR</div><div class="row-main"><strong>OCR 模型管理</strong><small>模型状态、版本、路径、校验与切换</small></div><span class="tag orange">检查更新</span></div>
+  </div></article>
+  <article class="card"><div class="card-head"><h2>最近动态</h2><small>ACTIVITY</small></div><div class="activity">
+   <div class="activity-item"><i class="activity-mark"></i><div><strong>订阅规则已更新</strong><small>群 123456789 · 虚空裂缝 · 2 分钟前</small></div></div>
+   <div class="activity-item"><i class="activity-mark"></i><div><strong>OCR 模型检查完成</strong><small>检测模型与识别模型正常 · 18 分钟前</small></div></div>
+   <div class="activity-item"><i class="activity-mark"></i><div><strong>新群加入管理列表</strong><small>群 987654321 · 1 小时前</small></div></div>
+   <div class="activity-item"><i class="activity-mark"></i><div><strong>配置已自动保存</strong><small>渲染设置 · 今天 09:12</small></div></div>
+  </div></article>
+ </section>
+ <section class="grid quick">
+  <button><b>＋ 添加群组</b><small>搜索群号并设置访问策略</small></button>
+  <button><b>◷ 配置订阅</b><small>选择模块、群组和推送目标</small></button>
+  <button><b>▧ 调整模板</b><small>预览并一键应用渲染样式</small></button>
+ </section>
+ <div class="footer">AA WARFRAME · WEBUI REDESIGN CONCEPT</div>
+</main>
+</div>
+</body></html>
