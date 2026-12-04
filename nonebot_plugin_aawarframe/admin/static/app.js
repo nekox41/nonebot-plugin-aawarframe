@@ -100,7 +100,6 @@ const configFields = {
   'cfg-riven-passive': 'riven_passive',
   'cfg-riven-threshold': 'riven_passive_threshold',
   'cfg-riven-cooldown': 'riven_passive_cooldown',
-  'cfg-admin-port': 'admin_port',
 };
 async function loadSubscriptions() {
   try {
