@@ -31,7 +31,7 @@ async def test_admin_subscription_list_and_delete():
     runtime = SimpleNamespace(grq=SimpleNamespace(), subscriptions=SimpleNamespace(store=store))
     app = create_app(runtime)
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="https://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
     ) as client:
         response = await client.get("/api/subscriptions")
         assert response.status_code == 200
