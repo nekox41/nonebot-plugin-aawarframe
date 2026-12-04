@@ -504,7 +504,7 @@ def create_app(
                 release = response.json()
                 latest = str(release.get("tag_name") or "").strip()
                 def version_key(value):
-                    match = re.match(r"^v?(\\d+(?:\\.\\d+)*)", value)
+                    match = re.match(r"^v?(\d+(?:\.\d+)*)", value)
                     return tuple(int(part) for part in match.group(1).split(".")) if match else None
                 current_key, latest_key = version_key(installed), version_key(latest)
                 newer = None
