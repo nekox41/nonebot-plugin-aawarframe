@@ -94,19 +94,17 @@ def test_json_mappings_and_queries_use_no_sql(grq):
     }
 
 
-async def test_alias_api_and_removed_admin_endpoints(grq):
+async def test_alias_api_is_accessible_without_login_and_removed_admin_endpoints(grq):
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(
-            app=create_app(SimpleNamespace(grq=grq), "long-test-password-12345")
+            app=create_app(SimpleNamespace(grq=grq))
         ),
-        base_url="https://test",
+        base_url="http://127.0.0.1",
     ) as client:
-        assert (await client.get("/api/aliases")).status_code == 401
         favicon = await client.get("/favicon.svg")
         assert favicon.status_code == 200
         assert favicon.headers["content-type"].startswith("image/svg+xml")
         assert "<svg" in favicon.text and "Aa Warframe" in favicon.text
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
         result = (await client.get("/api/items", params={"q": "伯斯顿"})).json()
         assert any(r["id"] == BURSTON for r in result["items"])
         payload = {"item_id": BURSTON, "alias": "页面选择物品别名"}
@@ -202,11 +200,9 @@ async def test_preview_api_uses_fixed_card_and_returns_three_render_stages(grq, 
     renderer.render = AsyncMock(return_value=[b"webp-preview"])
     app = create_app(
         SimpleNamespace(grq=grq, renderer=renderer),
-        "long-test-password-12345",
         tmp_path / "admin" / "overrides",
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         response = await client.post("/api/previews", json={"template": "sortie"})
         assert response.status_code == 200
         data = response.json()
@@ -227,11 +223,9 @@ async def test_editor_persists_complete_html_template_overrides(grq, tmp_path):
     renderer = CardRenderer()
     app = create_app(
         SimpleNamespace(grq=grq, renderer=renderer),
-        "long-test-password-12345",
         tmp_path / "admin-overrides",
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://test") as client:
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         files = (await client.get("/api/editor/files")).json()["items"]
         assert any(item["name"] == "html/card.html" for item in files)
         assert not any(item["kind"] == "css" for item in files)
@@ -267,9 +261,8 @@ async def test_html_template_versions_can_be_selected_and_deleted(grq, tmp_path)
 
     renderer = CardRenderer()
     override_dir = tmp_path / "admin" / "overrides"
-    app = create_app(SimpleNamespace(grq=grq, renderer=renderer), "long-test-password-12345", override_dir)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
+    app = create_app(SimpleNamespace(grq=grq, renderer=renderer), override_dir)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         schema = await client.get("/api/editor/schema", params={"feature": "cycles"})
         assert schema.status_code == 200
         assert schema.json()["data_source"] == "rendering/preview_data.py"
@@ -315,7 +308,7 @@ async def test_html_template_versions_can_be_selected_and_deleted(grq, tmp_path)
         assert rejected_css.status_code == 422
 
     restored_renderer = CardRenderer()
-    create_app(SimpleNamespace(grq=grq, renderer=restored_renderer), "long-test-password-12345", override_dir)
+    create_app(SimpleNamespace(grq=grq, renderer=restored_renderer), override_dir)
     assert not restored_renderer.template_selections
     await restored_renderer.close()
     await renderer.close()
@@ -328,7 +321,6 @@ async def test_editor_creates_only_standalone_html_files(grq, tmp_path):
     override_dir = tmp_path / "admin-overrides"
     app = create_app(
         SimpleNamespace(grq=grq, renderer=renderer),
-        "long-test-password-12345",
         override_dir,
     )
     html_content = (
@@ -337,9 +329,8 @@ async def test_editor_creates_only_standalone_html_files(grq, tmp_path):
         "<body><h1>{{ card.title }}</h1></body></html>"
     )
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
     ) as client:
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
 
         created_html = await client.post(
             "/api/editor/files",
@@ -391,20 +382,21 @@ async def test_admin_server_uses_plain_http(grq, tmp_path, monkeypatch):
         def __init__(self, config):
             self.config = config
             self.should_exit = False
+            self.started = False
 
         async def serve(self):
+            self.started = True
             while not self.should_exit:
                 await asyncio.sleep(0)
 
     monkeypatch.setattr(admin_module, "EmbeddedServer", DummyServer)
     config = SimpleNamespace(
         aawarframe_cache_dir=tmp_path,
-        aawarframe_admin_password=None,
         aawarframe_admin_host="127.0.0.1",
         aawarframe_admin_port=8087,
     )
     admin = AdminServer(SimpleNamespace(grq=grq, renderer=None), config)
-    admin.start()
+    await admin.start()
     assert admin.server.config.ssl_certfile is None
     assert admin.server.config.ssl_keyfile is None
     await admin.close()
