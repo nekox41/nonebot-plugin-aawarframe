@@ -66,10 +66,14 @@ def resolve_data_dir(legacy_dir: Path) -> Path:
         try:
             value = json.loads(pointer.read_text(encoding="utf-8"))
             configured = value.get("data_dir")
-            if isinstance(configured, str) and configured:
-                return Path(configured).expanduser().resolve()
-        except (OSError, ValueError, AttributeError):
-            pass
+            if not isinstance(configured, str) or not configured:
+                raise ValueError("缺少 data_dir")
+            selected = Path(configured).expanduser().resolve()
+        except (OSError, ValueError, AttributeError) as exc:
+            raise RuntimeError("数据目录定位文件损坏，已停止启动以避免创建空白数据目录。") from exc
+        if not selected.is_dir():
+            raise RuntimeError(f"已配置的数据目录不存在：{selected}")
+        return selected
 
     selected = Path(legacy_dir).expanduser().resolve()
     pointer.parent.mkdir(parents=True, exist_ok=True)
