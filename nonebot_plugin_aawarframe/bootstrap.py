@@ -6,8 +6,8 @@ import asyncio
 import logging
 from pathlib import Path
 
-import httpx
 import anyio
+import httpx
 from nonebot import get_driver
 
 from .admin.control import Control

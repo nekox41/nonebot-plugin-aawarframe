@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from nonebot_plugin_aawarframe.config import RuntimeConfig, load_runtime_config
 
 
