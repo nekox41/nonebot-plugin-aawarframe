@@ -30,6 +30,20 @@ logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 
 
+class RuntimeConfigInput(BaseModel):
+    http_timeout: float | None = Field(default=None, gt=0, le=60)
+    worldstate_proxy: str | None = Field(default=None, max_length=2048)
+    worldstate_ttl: float | None = Field(default=None, gt=0, le=180)
+    market_ttl: float | None = Field(default=None, gt=0, le=90)
+    theme: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]+$")
+    render_concurrency: int | None = Field(default=None, ge=1, le=2)
+    riven_passive: bool | None = None
+    riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
+    riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
+    admin_host: str | None = Field(default=None, min_length=1, max_length=255)
+    admin_port: int | None = Field(default=None, ge=1024, le=65535)
+
+
 class GroupInput(BaseModel):
     bot_id: str
     group_id: str
@@ -343,6 +357,56 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
         await asyncio.to_thread(runtime.arbitration.save_node, **payload.model_dump())
         runtime.renderer.cache.entries.clear()
         return {"ok": True}
+
+    @app.get("/api/config", dependencies=auth)
+    async def get_config():
+        config = runtime.config
+        return {
+            "revision": runtime.config_revision,
+            "values": {
+                "http_timeout": config.aawarframe_http_timeout,
+                "worldstate_proxy": str(config.aawarframe_worldstate_proxy) if config.aawarframe_worldstate_proxy else "",
+                "worldstate_ttl": config.aawarframe_worldstate_ttl,
+                "market_ttl": config.aawarframe_market_ttl,
+                "theme": config.aawarframe_theme,
+                "render_concurrency": config.aawarframe_render_concurrency,
+                "riven_passive": config.aawarframe_riven_passive,
+                "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
+                "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
+                "admin_host": config.aawarframe_admin_host,
+                "admin_port": config.aawarframe_admin_port,
+            },
+        }
+
+    @app.put("/api/config", dependencies=auth)
+    async def save_config(payload: RuntimeConfigInput):
+        from ..config import RuntimeConfig
+
+        fields = payload.model_dump(exclude_unset=True)
+        aliases = {
+            "http_timeout": "aawarframe_http_timeout",
+            "worldstate_proxy": "aawarframe_worldstate_proxy",
+            "worldstate_ttl": "aawarframe_worldstate_ttl",
+            "market_ttl": "aawarframe_market_ttl",
+            "theme": "aawarframe_theme",
+            "render_concurrency": "aawarframe_render_concurrency",
+            "riven_passive": "aawarframe_riven_passive",
+            "riven_passive_threshold": "aawarframe_riven_passive_threshold",
+            "riven_passive_cooldown": "aawarframe_riven_passive_cooldown",
+            "admin_host": "aawarframe_admin_host",
+            "admin_port": "aawarframe_admin_port",
+        }
+        current = runtime.config.model_dump()
+        for key, value in fields.items():
+            current[aliases[key]] = value or None if key == "worldstate_proxy" and value == "" else value
+        updated = RuntimeConfig.model_validate(current)
+        runtime.config_revision = await asyncio.to_thread(
+            grq.write_setting, "app_config", updated.persisted(), runtime.config_revision
+        )
+        runtime.config = updated
+        runtime.apply_runtime_config()
+        restart_fields = {"worldstate_proxy", "theme", "render_concurrency", "admin_host", "admin_port"}
+        return {"ok": True, "restart_required": sorted(restart_fields.intersection(fields))}
 
     @app.get("/api/overview", dependencies=auth)
     async def overview():

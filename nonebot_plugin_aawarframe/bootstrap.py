@@ -41,6 +41,7 @@ from .subscriptions import SubscriptionService
 class Runtime:
     def __init__(self, config: Config, grq: GameResourceQuery | None = None):
         self.config = config
+        self.config_revision = self.grq.read_setting("app_config", config.persisted())[1] if grq else 0
         ensure_offline(config.aawarframe_cache_dir)
         self.grq = grq or GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
         configure_grq(self.grq)
@@ -103,6 +104,14 @@ class Runtime:
         self.riven_market_provider.cache.ttl = options.market_ttl
         self.wiki_provider.cache.ttl = options.wiki_ttl
         self.wiki_http.interval = options.wiki_interval
+
+    def apply_runtime_config(self):
+        config = self.config
+        for http in {self.http, self.world_http, self.wiki_http}:
+            http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
+        self.world_provider.cache.ttl = config.aawarframe_worldstate_ttl
+        self.market_provider.cache.ttl = config.aawarframe_market_ttl
+        self.riven_market_provider.cache.ttl = config.aawarframe_market_ttl
 
     def start(self) -> None:
         if self.admin and self.admin.task is None:
