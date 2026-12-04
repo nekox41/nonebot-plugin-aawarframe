@@ -432,10 +432,11 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             grq.write_setting, "app_config", updated.persisted(), runtime.config_revision
         )
         runtime.config = updated
-        if control_updates:
-            options = runtime.control.settings.options.model_copy(update=control_updates)
-            control_settings = runtime.control.settings.model_copy(update={"options": options})
-            await runtime.control.update_async(control_settings.model_dump(), runtime.control.revision)
+        control = getattr(runtime, "control", None)
+        if control and control_updates:
+            options = control.settings.options.model_copy(update=control_updates)
+            control_settings = control.settings.model_copy(update={"options": options})
+            await control.update_async(control_settings.model_dump(), control.revision)
         runtime.apply_runtime_config()
         restart_fields = {"worldstate_proxy", "theme", "render_concurrency", "admin_host", "admin_port"}
         return {"ok": True, "restart_required": sorted(restart_fields.intersection(fields))}
