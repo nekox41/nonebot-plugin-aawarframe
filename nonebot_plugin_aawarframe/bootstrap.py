@@ -174,7 +174,8 @@ def get_runtime() -> Runtime:
             legacy = Config(aawarframe_cache_dir=data_dir)
         else:
             legacy = get_plugin_config(Config)
-            data_dir = resolve_data_dir(legacy.aawarframe_cache_dir)
+            data_dir = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
+            data_dir.mkdir(parents=True, exist_ok=True)
             legacy.aawarframe_cache_dir = data_dir
         ensure_offline(data_dir)
         grq = GameResourceQuery(data_dir / "registry.sqlite3")

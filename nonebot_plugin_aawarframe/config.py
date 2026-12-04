@@ -52,7 +52,7 @@ class RuntimeConfig(BaseModel):
     def from_legacy(cls, legacy: Config) -> "RuntimeConfig":
         values = legacy.model_dump()
         values["aawarframe_admin_enabled"] = True
-        values["aawarframe_cache_dir"] = resolve_data_dir(legacy.aawarframe_cache_dir)
+        values["aawarframe_cache_dir"] = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
         return cls.model_validate(values)
 
     def persisted(self) -> dict:
