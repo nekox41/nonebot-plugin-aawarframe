@@ -224,14 +224,14 @@ class CardRenderer:
     def template_source(self, card: Card) -> str:
         template = self._template_name(card)
         source, _, _ = self.environment.loader.get_source(self.environment, template)
-        return source
+        return source.replace("default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'none'; img-src data:")
 
     def html(self, card: Card, page: int | None = None, total: int | None = None) -> str:
         template = self._template_name(card)
         document = self.environment.get_template(template).render(
             **self.template_context(card, page, total)
         )
-        return document
+        return document.replace("default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'none'; img-src data:")
 
     def _deadlines(self, card: Card) -> list[tuple[str, datetime]]:
         deadlines: list[tuple[str, datetime]] = []
@@ -396,6 +396,7 @@ class CardRenderer:
         from nonebot_plugin_htmlrender import get_default_application
 
         async with get_default_application().extensions.playwright.page() as page:
+            await page.set_default_timeout(8_000)
             await page.set_viewport_size({"width": 2000, "height": 2000})
             await page.set_content(document, wait_until="domcontentloaded")
             await page.evaluate("document.fonts.ready")
