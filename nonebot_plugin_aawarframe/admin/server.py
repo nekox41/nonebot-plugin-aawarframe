@@ -36,7 +36,6 @@ class RuntimeConfigInput(BaseModel):
     worldstate_proxy: str | None = Field(default=None, max_length=2048)
     worldstate_ttl: float | None = Field(default=None, gt=0, le=180)
     market_ttl: float | None = Field(default=None, gt=0, le=90)
-    theme: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]+$")
     render_concurrency: int | None = Field(default=None, ge=1, le=2)
     riven_passive: bool | None = None
     riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
@@ -393,7 +392,6 @@ def create_app(
                 "worldstate_proxy": str(config.aawarframe_worldstate_proxy) if config.aawarframe_worldstate_proxy else "",
                 "worldstate_ttl": config.aawarframe_worldstate_ttl,
                 "market_ttl": config.aawarframe_market_ttl,
-                "theme": config.aawarframe_theme,
                 "render_concurrency": config.aawarframe_render_concurrency,
                 "riven_passive": config.aawarframe_riven_passive,
                 "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
@@ -417,7 +415,6 @@ def create_app(
             "worldstate_proxy": "aawarframe_worldstate_proxy",
             "worldstate_ttl": "aawarframe_worldstate_ttl",
             "market_ttl": "aawarframe_market_ttl",
-            "theme": "aawarframe_theme",
             "render_concurrency": "aawarframe_render_concurrency",
             "riven_passive": "aawarframe_riven_passive",
             "riven_passive_threshold": "aawarframe_riven_passive_threshold",
@@ -454,7 +451,7 @@ def create_app(
             control_settings = control.settings.model_copy(update={"options": options})
             await control.update_async(control_settings.model_dump(), control.revision)
         runtime.apply_runtime_config()
-        restart_fields = {"worldstate_proxy", "theme", "render_concurrency", "admin_host", "admin_port", "ocr_python"}
+        restart_fields = {"worldstate_proxy", "render_concurrency", "admin_host", "admin_port", "ocr_python"}
         return {"ok": True, "restart_required": sorted(restart_fields.intersection(changed_fields))}
 
     @app.get("/api/overview", dependencies=auth)
@@ -786,7 +783,7 @@ def create_app(
             temporary.chmod(0o600)
             temporary.replace(target)
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "name": relative, "revision": _file_revision(payload.content)}
 
         @app.post("/api/editor/versions", dependencies=auth)
@@ -820,7 +817,7 @@ def create_app(
             temporary.chmod(0o600)
             temporary.replace(target)
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             relative = target.relative_to(override_dir).as_posix()
             return {"ok": True, "name": relative, "revision": _file_revision(payload.content)}
 

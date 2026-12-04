@@ -55,7 +55,6 @@ class CardRenderer:
     ):
         self.template_override_dir: Path | None = None
         self.template_selections: dict[str, str] = {}
-        self.theme = theme if theme.endswith(".css") else theme + ".css"
         self.environment = Environment(
             loader=FileSystemLoader(ROOT / "html"),
             autoescape=select_autoescape(default=True),

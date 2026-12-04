@@ -16,7 +16,6 @@ class Config(BaseModel):
     aawarframe_http_timeout: float = Field(default=12, gt=0, le=60)
     aawarframe_worldstate_ttl: float = Field(default=45, gt=0, le=180)
     aawarframe_market_ttl: float = Field(default=30, gt=0, le=90)
-    aawarframe_theme: str = Field(default="default", pattern=r"^[a-zA-Z0-9_-]+$")
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
