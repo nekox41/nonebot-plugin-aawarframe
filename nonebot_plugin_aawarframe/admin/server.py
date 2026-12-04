@@ -377,16 +377,6 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
         revision = await runtime.control.update_async(payload.settings, payload.revision)
         return {"ok": True, "revision": revision}
 
-    @app.get("/api/control", dependencies=auth)
-    async def get_control():
-        control = runtime.control
-        return {"revision": control.revision, "settings": control.settings.model_dump()}
-
-    @app.put("/api/control", dependencies=auth)
-    async def save_control(payload: ControlUpdateInput):
-        revision = await runtime.control.update_async(payload.settings, payload.revision)
-        return {"ok": True, "revision": revision}
-
     @app.get("/api/config", dependencies=auth)
     async def get_config():
         config = runtime.config
