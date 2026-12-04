@@ -143,13 +143,12 @@ def _feature_ids() -> set[str]:
     return {item[0] for item in PREVIEW_CATALOG}
 
 
-def _rendering_roots():
-    root = Path(__file__).parents[1] / "rendering"
-    return root / "html", root / "css"
+def _rendering_root() -> Path:
+    return Path(__file__).parents[1] / "rendering" / "html"
 
 
 def _editor_paths(name: str, override_dir: Path):
-    html_root, css_root = _rendering_roots()
+    html_root = _rendering_root()
     if name.startswith("html/"):
         relative = name.removeprefix("html/")
         if relative in EDITOR_TEMPLATES:
@@ -170,7 +169,7 @@ def _editor_paths(name: str, override_dir: Path):
 
 
 def _html_options(override_dir: Path) -> list[dict[str, str]]:
-    html_root, _ = _rendering_roots()
+    html_root = _rendering_root()
     names = {path.name for path in html_root.glob("*.html") if path.is_file()}
     custom_root = override_dir / "html"
     if custom_root.exists():
@@ -620,7 +619,7 @@ def create_app(
                     if isinstance(templates, dict):
                         selections["templates"] = templates
             except (OSError, ValueError):
-                logger.warning("管理台 HTML/CSS 选择配置无法读取，将使用默认配置。")
+                logger.warning("管理台模板选择配置无法读取，将使用默认配置。")
         html_names = {item["id"] for item in _html_options(override_dir)}
         selections["templates"] = {
             feature: value for feature, value in selections["templates"].items()
