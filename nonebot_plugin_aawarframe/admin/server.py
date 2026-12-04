@@ -21,7 +21,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from jinja2 import TemplateSyntaxError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..models.common import Card
 from ..rendering.preview_data import get_preview_card
@@ -31,6 +31,7 @@ STATIC = Path(__file__).parent / "static"
 
 
 class RuntimeConfigInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     http_timeout: float | None = Field(default=None, gt=0, le=60)
     worldstate_proxy: str | None = Field(default=None, max_length=2048)
     worldstate_ttl: float | None = Field(default=None, gt=0, le=180)
@@ -398,7 +399,9 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
         }
         current = runtime.config.model_dump()
         for key, value in fields.items():
-            current[aliases[key]] = value or None if key == "worldstate_proxy" and value == "" else value
+            if key == "worldstate_proxy" and value == "":
+                value = None
+            current[aliases[key]] = value
         updated = RuntimeConfig.model_validate(current)
         runtime.config_revision = await asyncio.to_thread(
             grq.write_setting, "app_config", updated.persisted(), runtime.config_revision

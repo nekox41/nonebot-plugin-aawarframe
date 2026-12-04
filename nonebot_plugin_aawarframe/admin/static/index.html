@@ -61,7 +61,7 @@
       <section id="dashboard-view" class="page-view"><div class="page-heading"><h1>首页</h1><button id="refresh-dashboard" class="button secondary">刷新</button></div><div class="stat-grid redesign-stats"><article class="stat-card"><div class="stat-top">QQ 群数量</div><strong id="group-count">—</strong></article><article class="stat-card"><div class="stat-top">插件版本</div><strong id="plugin-version">—</strong></article><article class="stat-card"><div class="stat-top">OCR 模型状态</div><strong id="ocr-state">—</strong></article></div><button class="button secondary" data-view="groups">QQ群配置</button><p id="dashboard-error" class="error"></p></section>
 <section id="groups-view" class="page-view" hidden><div class="page-heading"><h1>QQ群配置</h1></div><section class="surface-card"><input id="group-search" type="search" placeholder="搜索群标识"><div class="table-wrap"><table class="data-table"><thead><tr><th>QQ 群</th><th>群消息</th></tr></thead><tbody id="group-list"></tbody></table></div><p id="groups-error" class="error"></p></section></section>
 <section id="settings-view" class="page-view" hidden>
-  <div class="page-heading"><h1>功能设置</h1><button id="save-settings" class="button primary">保存设置</button></div>
+  <div class="page-heading"><h1>功能设置</h1><button id="save-settings" class="button primary" type="submit" form="settings-form">保存设置</button></div>
   <form id="settings-form" class="settings-grid">
     <section class="surface-card settings-card"><h2>网络与缓存</h2>
       <label>HTTP 请求超时（秒）<input id="cfg-http-timeout" type="number" min="1" max="60" step="1" required></label>
