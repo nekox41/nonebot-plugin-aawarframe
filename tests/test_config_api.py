@@ -110,7 +110,7 @@ async def test_qq_group_switch_api_persists_only_known_groups():
     )
     app = create_app(runtime)
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="https://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
     ) as client:
         listed = await client.get("/api/groups")
         assert listed.status_code == 200
@@ -165,7 +165,7 @@ async def test_latest_release_api_compares_versions_and_caches(monkeypatch):
         transport=httpx.ASGITransport(app=create_app(
             SimpleNamespace(grq=SimpleNamespace())
         )),
-        base_url="https://test",
+        base_url="http://127.0.0.1",
     )
     monkeypatch.setattr(httpx, "AsyncClient", FakeGithubClient)
     async with real_client as client:
