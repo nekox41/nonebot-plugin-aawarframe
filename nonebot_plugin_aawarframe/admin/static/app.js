@@ -8,7 +8,6 @@ const node = (tag, text, className) => {
   return element;
 };
 
-let token = sessionStorage.getItem('aawarframe-token') || '';
 let selectedItem = null;
 let aliases = [];
 let searchTimer = null;
@@ -32,26 +31,14 @@ function toast(message) {
   toastTimer = setTimeout(() => target.classList.remove('show'), 2600);
 }
 
-function expireSession() {
-  token = '';
-  sessionStorage.removeItem('aawarframe-token');
-  $('console').hidden = true;
-  $('login').hidden = false;
-  $('password').value = '';
-}
-
 async function api(path, method = 'GET', body) {
-  const headers = { Authorization: 'Bearer ' + token };
+  const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch('/api/' + path, {
     method, headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store'
   });
-  if (response.status === 401) {
-    expireSession();
-    throw new Error('登录已失效，请重新输入管理口令。');
-  }
   let data = {};
   try { data = await response.json(); } catch (_) { /* keep a useful fallback */ }
   if (!response.ok) {
@@ -90,34 +77,12 @@ function openView(view) {
   if (view === 'editor') loadEditorFiles();
 }
 
-async function enter() {
-  await api('session');
-  sessionStorage.setItem('aawarframe-token', token);
-  $('login').hidden = true;
+function enter() {
   $('console').hidden = false;
   openView('dashboard');
 }
 
-$('login-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  token = $('password').value;
-  $('login-error').textContent = '';
-  const submit = $('login-form').querySelector('button[type="submit"]');
-  submit.disabled = true;
-  try {
-    await enter();
-    $('password').value = '';
-  } catch (error) {
-    showError('login-error', error);
-  } finally {
-    submit.disabled = false;
-  }
-});
-
-$('logout').addEventListener('click', () => {
-  expireSession();
-  toast('已退出管理台。');
-});
+enter();
 
 for (const button of document.querySelectorAll('[data-view]')) {
   button.addEventListener('click', () => openView(button.dataset.view));
@@ -135,7 +100,6 @@ const configFields = {
   'cfg-riven-passive': 'riven_passive',
   'cfg-riven-threshold': 'riven_passive_threshold',
   'cfg-riven-cooldown': 'riven_passive_cooldown',
-  'cfg-admin-host': 'admin_host',
   'cfg-admin-port': 'admin_port',
 };
 async function loadSubscriptions() {
@@ -216,19 +180,6 @@ async function loadSettings() {
     $('settings-error').textContent = '';
   } catch (error) { showError('settings-error', error); }
 }
-$('change-admin-password').addEventListener('click', async () => {
-  const value = $('cfg-admin-password').value;
-  if (value.length < 16) { $('password-error').textContent = '管理口令至少需要 16 个字符。'; return; }
-  const button = $('change-admin-password'); button.disabled = true;
-  try {
-    await api('admin/password', 'PUT', {password:value});
-    token = value; sessionStorage.setItem('aawarframe-token', token);
-    $('cfg-admin-password').value = ''; $('password-error').textContent = '';
-    toast('管理口令已更新');
-  } catch (error) { showError('password-error', error); }
-  finally { button.disabled = false; }
-});
-
 $('settings-form').addEventListener('submit', async event => {
   event.preventDefault();
   const payload = {};
@@ -817,10 +768,3 @@ $('editor-save').addEventListener('click', saveEditorFile);
 $('editor-reset').addEventListener('click', resetEditorFile);
 $('editor-delete').addEventListener('click', deleteEditorFile);
 
-/* Restore an existing session when the page is reopened. */
-if (token) {
-  enter().catch(error => {
-    showError('login-error', error);
-    if (token) expireSession();
-  });
-}
