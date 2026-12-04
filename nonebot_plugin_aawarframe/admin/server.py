@@ -483,7 +483,7 @@ def create_app(
             )
             try:
                 output, _ = await asyncio.wait_for(worker.communicate(), timeout=5)
-            except TimeoutError:
+            except asyncio.TimeoutError:
                 worker.kill()
                 await worker.wait()
                 output = b""
