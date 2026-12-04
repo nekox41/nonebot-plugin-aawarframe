@@ -871,7 +871,7 @@ class AdminServer:
             with os.fdopen(fd, "w") as stream:
                 stream.write(token + "\n")
         token_file.chmod(0o600)
-        token = token_file.read_text().strip()
+        token = token_file.read_text().rstrip("\\r\\n")
         if len(token) < 16:
             raise ValueError("管理口令至少需要 16 个字符")
         app = create_app(self.runtime, token, directory / "overrides")
