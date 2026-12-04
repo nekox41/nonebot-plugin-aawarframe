@@ -4,13 +4,14 @@
 
 import asyncio
 import logging
+from pathlib import Path
 
 import httpx
 from nonebot import get_driver, get_plugin_config
 
 from .admin.control import Control
 from .admin.server import AdminServer
-from .config import Config
+from .config import Config, RuntimeConfig, load_runtime_config, resolve_data_dir
 from .grq import GameResourceQuery, configure_grq
 from .infrastructure.http import HttpClient
 from .infrastructure.images import ItemImages
@@ -39,10 +40,13 @@ from .subscriptions import SubscriptionService
 
 
 class Runtime:
-    def __init__(self, config: Config):
+    def __init__(self, config: Config | RuntimeConfig, grq: GameResourceQuery | None = None):
+        if not isinstance(config, RuntimeConfig):
+            config = RuntimeConfig.model_validate(config.model_dump())
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
-        self.grq = GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
+        self.grq = grq or GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
+        self.config_revision = self.grq.read_setting("app_config", config.persisted())[1]
         configure_grq(self.grq)
         self.arbitration = ArbitrationService(self.grq, config.aawarframe_cache_dir)
         self.control = Control(
@@ -52,6 +56,17 @@ class Runtime:
                 "worldstate_ttl": config.aawarframe_worldstate_ttl,
                 "market_ttl": config.aawarframe_market_ttl,
             },
+        )
+        # The existing Control options are the established source of truth for
+        # HTTP/cache timing; mirror them into the unified config record.
+        for field, value in (
+            ("aawarframe_http_timeout", self.control.settings.options.http_timeout),
+            ("aawarframe_worldstate_ttl", self.control.settings.options.worldstate_ttl),
+            ("aawarframe_market_ttl", self.control.settings.options.market_ttl),
+        ):
+            setattr(self.config, field, value)
+        self.config_revision = self.grq.write_setting(
+            "app_config", self.config.persisted(), self.config_revision
         )
         self.admin = AdminServer(self, config) if config.aawarframe_admin_enabled else None
         self.http = HttpClient(config.aawarframe_http_timeout)
@@ -86,7 +101,7 @@ class Runtime:
         self.wiki_http = WikiHttpClient(config.aawarframe_http_timeout)
         self.wiki_provider = WikiProvider(self.wiki_http)
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
-        self.renderer = CardRenderer(config.aawarframe_render_concurrency, config.aawarframe_theme)
+        self.renderer = CardRenderer(config.aawarframe_render_concurrency)
         self.subscriptions = SubscriptionService(
             config.aawarframe_cache_dir, self.world_provider,
             arbitration=self.arbitration, market=self.market,
@@ -103,6 +118,14 @@ class Runtime:
         self.riven_market_provider.cache.ttl = options.market_ttl
         self.wiki_provider.cache.ttl = options.wiki_ttl
         self.wiki_http.interval = options.wiki_interval
+
+    def apply_runtime_config(self):
+        config = self.config
+        for http in {self.http, self.world_http, self.wiki_http}:
+            http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
+        self.world_provider.cache.ttl = config.aawarframe_worldstate_ttl
+        self.market_provider.cache.ttl = config.aawarframe_market_ttl
+        self.riven_market_provider.cache.ttl = config.aawarframe_market_ttl
 
     def start(self) -> None:
         if self.admin and self.admin.task is None:
@@ -144,7 +167,20 @@ _runtime: Runtime | None = None
 def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
-        _runtime = Runtime(get_plugin_config(Config))
+        pointer = Path("data/aawarframe/bootstrap.json")
+        if pointer.is_file():
+            # Once the bootstrap pointer exists, do not read plugin environment config.
+            data_dir = resolve_data_dir(Path("data/aawarframe"))
+            legacy = Config(aawarframe_cache_dir=data_dir)
+        else:
+            legacy = get_plugin_config(Config)
+            data_dir = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
+            data_dir.mkdir(parents=True, exist_ok=True)
+            legacy.aawarframe_cache_dir = data_dir
+        ensure_offline(data_dir)
+        grq = GameResourceQuery(data_dir / "registry.sqlite3")
+        settings = load_runtime_config(grq, legacy)
+        _runtime = Runtime(settings, grq)
     return _runtime
 
 

@@ -129,6 +129,7 @@ DEFAULT_COMMANDS = [
 class Control:
     def __init__(self, registry: GameResourceQuery, options=None):
         self.registry = registry
+        self.groups, self.groups_revision = registry.read_setting('qq_groups', {})
         default = Settings(
             commands=[Command(feature=f, name=n, aliases=sorted(a)) for n, a, f in DEFAULT_COMMANDS]
         )
@@ -150,6 +151,22 @@ class Control:
             registry.write_setting("command_scheme", 2, revision)
         self.apply = None
         self._compile()
+
+    def observe_group(self, bot_id, group_id):
+        if not group_id or not group_id.startswith("qq-group:"):
+            return
+        key = f"{bot_id}/{group_id}"
+        if key not in self.groups:
+            self.set_group(bot_id, group_id, True)
+
+    def group_enabled(self, bot_id, group_id):
+        return self.groups.get(f"{bot_id}/{group_id}", True)
+
+    def set_group(self, bot_id, group_id, enabled):
+        key = f"{bot_id}/{group_id}"
+        updated = {**self.groups, key: enabled}
+        self.groups_revision = self.registry.write_setting("qq_groups", updated, self.groups_revision)
+        self.groups = updated
 
     def _compile(self):
         self.routes = tuple(

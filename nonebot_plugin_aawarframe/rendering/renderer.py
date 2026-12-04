@@ -21,7 +21,7 @@ from .charts import trend_chart
 from .viewmodels import paginate
 
 ROOT = Path(__file__).parent
-RENDER_CACHE_VERSION = 5
+RENDER_CACHE_VERSION = 6
 VOLATILE_FIELDS = {
     "fetched_at",
     "render_cache_until",
@@ -48,14 +48,12 @@ class CardRenderer:
     def __init__(
         self,
         concurrency: int = 2,
-        theme: str = "default",
         *,
         now_provider: Callable[[], datetime] = utcnow,
         cache_clock: Callable[[], float] = monotonic,
     ):
         self.template_override_dir: Path | None = None
         self.template_selections: dict[str, str] = {}
-        self.theme = theme if theme.endswith(".css") else theme + ".css"
         self.environment = Environment(
             loader=FileSystemLoader(ROOT / "html"),
             autoescape=select_autoescape(default=True),
@@ -64,7 +62,6 @@ class CardRenderer:
         self.environment.filters["beijing"] = lambda value: value.astimezone(
             timezone(timedelta(hours=8))
         )
-        self._load_css()
         self.asset_fingerprint = self._asset_fingerprint()
         self.now_provider = now_provider
         self.semaphore = asyncio.Semaphore(concurrency)
@@ -75,38 +72,20 @@ class CardRenderer:
         self.max_concurrent_renders = 0
         self.render_durations: deque[float] = deque(maxlen=512)
 
-    def _load_css(self) -> None:
-        name = Path(self.theme).name
-        if not name.endswith(".css"):
-            raise ValueError("CSS 主题必须是 .css 文件")
-        package_css = ROOT / "css" / name
-        override_css = self.template_override_dir / "css" / name if self.template_override_dir else None
-        selected = override_css if override_css and override_css.is_file() else package_css
-        root = (self.template_override_dir / "css").resolve() if override_css and selected == override_css else (ROOT / "css").resolve()
-        if not selected.resolve().is_relative_to(root) or not selected.is_file():
-            raise ValueError("未知卡片主题：" + name)
-        self.css = selected.read_text(encoding="utf-8")
-
     def configure_admin_overrides(self, directory: Path) -> None:
-        """Enable persisted HTML/CSS overrides and invalidate render caches."""
+        """Enable persisted standalone HTML template overrides and invalidate render caches."""
         self.template_override_dir = Path(directory)
         html_dir = self.template_override_dir / "html"
         self.environment.loader = ChoiceLoader(
             [FileSystemLoader(html_dir), FileSystemLoader(ROOT / "html")]
         )
         self.environment.cache.clear()
-        self._load_css()
         self.asset_fingerprint = self._asset_fingerprint()
         self.cache.entries.clear()
         self.page_cache.entries.clear()
 
-    def configure_admin_selections(
-        self, templates: dict[str, str] | None = None, theme: str | None = None
-    ) -> None:
+    def configure_admin_selections(self, templates: dict[str, str] | None = None) -> None:
         self.template_selections = dict(templates or {})
-        if theme:
-            self.theme = Path(theme).name
-            self._load_css()
         self.environment.cache.clear()
         self.asset_fingerprint = self._asset_fingerprint()
         self.cache.entries.clear()
@@ -115,10 +94,8 @@ class CardRenderer:
     def _asset_fingerprint(self) -> str:
         digest = sha256()
         digest.update(str(RENDER_CACHE_VERSION).encode())
-        digest.update(self.theme.encode())
-        digest.update(self.css.encode())
         digest.update(json.dumps(
-            {"templates": self.template_selections, "theme": self.theme},
+            {"templates": self.template_selections},
             ensure_ascii=False, sort_keys=True,
         ).encode("utf-8"))
         roots = [ROOT / "html"]
@@ -127,15 +104,6 @@ class CardRenderer:
         for root in roots:
             if root.exists():
                 for path in sorted(root.rglob("*.html")):
-                    if path.is_file():
-                        digest.update(path.relative_to(root).as_posix().encode())
-                        digest.update(path.read_bytes())
-        css_roots = [ROOT / "css"]
-        if self.template_override_dir:
-            css_roots.insert(0, self.template_override_dir / "css")
-        for root in css_roots:
-            if root.exists():
-                for path in sorted(root.rglob("*.css")):
                     if path.is_file():
                         digest.update(path.relative_to(root).as_posix().encode())
                         digest.update(path.read_bytes())
@@ -428,6 +396,7 @@ class CardRenderer:
         from nonebot_plugin_htmlrender import get_default_application
 
         async with get_default_application().extensions.playwright.page() as page:
+            await page.set_default_timeout(8_000)
             await page.set_viewport_size({"width": 2000, "height": 2000})
             await page.set_content(document, wait_until="domcontentloaded")
             await page.evaluate("document.fonts.ready")

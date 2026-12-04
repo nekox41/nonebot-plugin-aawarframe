@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import secrets
+import sys
 from collections import OrderedDict, deque
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,13 +22,49 @@ import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from jinja2 import TemplateSyntaxError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..models.common import Card
 from ..rendering.preview_data import get_preview_card
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
+
+
+class RuntimeConfigInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    http_timeout: float | None = Field(default=None, gt=0, le=60)
+    worldstate_proxy: str | None = Field(default=None, max_length=2048)
+    worldstate_ttl: float | None = Field(default=None, gt=0, le=180)
+    market_ttl: float | None = Field(default=None, gt=0, le=90)
+    render_concurrency: int | None = Field(default=None, ge=1, le=2)
+    riven_passive: bool | None = None
+    riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
+    riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
+    admin_host: str | None = Field(default=None, min_length=1, max_length=255)
+    admin_port: int | None = Field(default=None, ge=1024, le=65535)
+    wiki_ttl: float | None = Field(default=None, ge=0, le=3600)
+    wiki_interval: float | None = Field(default=None, ge=1, le=60)
+
+
+class ControlUpdateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=0)
+    settings: dict
+
+
+class PasswordInput(BaseModel):
+    password: str = Field(min_length=16, max_length=256)
+
+
+class SubscriptionDeleteInput(BaseModel):
+    subscription_id: int = Field(gt=0)
+
+
+class GroupInput(BaseModel):
+    bot_id: str
+    group_id: str
+    enabled: bool
 
 
 class AliasInput(BaseModel):
@@ -48,7 +85,7 @@ class EditorInput(BaseModel):
 
 
 class EditorCreateInput(BaseModel):
-    kind: Literal["html", "css"]
+    kind: Literal["html"]
     name: str = Field(min_length=1, max_length=80)
     content: str = Field(max_length=1_000_000)
 
@@ -60,11 +97,10 @@ class PreviewInput(BaseModel):
 class PreviewSelectionInput(BaseModel):
     feature: str = Field(min_length=1, max_length=80)
     html_template: str = Field(min_length=1, max_length=240)
-    theme: str = Field(min_length=1, max_length=120)
 
 
 class EditorVersionInput(BaseModel):
-    kind: Literal["html", "css"]
+    kind: Literal["html"]
     feature: str = Field(default="global", min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=80)
     content: str = Field(max_length=1_000_000)
@@ -77,8 +113,6 @@ EDITOR_TEMPLATES = {
     "riven_analysis.html", "riven_market.html", "riven_values.html", "trend.html",
     "void_trader.html", "weekly.html",
 }
-EDITOR_CSS = {"default.css"}
-LEGACY_CSS_FRAGMENTS = {"base.css", "trader.css", "riven_values.css", "riven_market.css", "trend.css", "relics.css", "riven_analysis.css"}
 PREVIEW_CATALOG = [
     ("card", "通用信息卡片", "card.html", "基础信息、表格和说明"),
     ("cycles", "环境周期", "card.html", "地球、夜灵平原等周期状态"),
@@ -109,13 +143,12 @@ def _feature_ids() -> set[str]:
     return {item[0] for item in PREVIEW_CATALOG}
 
 
-def _rendering_roots():
-    root = Path(__file__).parents[1] / "rendering"
-    return root / "html", root / "css"
+def _rendering_root() -> Path:
+    return Path(__file__).parents[1] / "rendering" / "html"
 
 
 def _editor_paths(name: str, override_dir: Path):
-    html_root, css_root = _rendering_roots()
+    html_root = _rendering_root()
     if name.startswith("html/"):
         relative = name.removeprefix("html/")
         if relative in EDITOR_TEMPLATES:
@@ -132,31 +165,15 @@ def _editor_paths(name: str, override_dir: Path):
             path = override_dir / "html" / relative
             if path.is_file():
                 return path, path
-    if name.startswith("css/"):
-        relative = name.removeprefix("css/")
-        if re.fullmatch(r"[\w-]+\.css", relative):
-            package = css_root / relative
-            custom = override_dir / "css" / relative
-            if package.is_file() or custom.is_file():
-                return (package if package.is_file() else custom), custom
-    raise HTTPException(404, "找不到此 HTML 模板或 CSS 主题")
+    raise HTTPException(404, "找不到此 HTML 模板")
 
 
 def _html_options(override_dir: Path) -> list[dict[str, str]]:
-    html_root, _ = _rendering_roots()
+    html_root = _rendering_root()
     names = {path.name for path in html_root.glob("*.html") if path.is_file()}
     custom_root = override_dir / "html"
     if custom_root.exists():
         names.update(path.relative_to(custom_root).as_posix() for path in custom_root.rglob("*.html") if path.is_file())
-    return [{"id": name, "title": name} for name in sorted(names)]
-
-
-def _theme_options(override_dir: Path) -> list[dict[str, str]]:
-    _, css_root = _rendering_roots()
-    names = {path.name for path in css_root.glob("*.css") if path.is_file()}
-    custom_root = override_dir / "css"
-    if custom_root.exists():
-        names.update(path.name for path in custom_root.glob("*.css") if path.is_file() and path.name not in LEGACY_CSS_FRAGMENTS)
     return [{"id": name, "title": name} for name in sorted(names)]
 
 
@@ -198,9 +215,11 @@ def _sample_fields(card: Card, renderer) -> list[dict[str, str]]:
         visit(key if key != "card" else "card", value)
     return fields
 
-def create_app(runtime, token: str, override_dir: Path | None = None):
+def create_app(
+    runtime, token: str, override_dir: Path | None = None, token_file: Path | None = None
+):
     grq = runtime.grq
-    digest = hashlib.sha256(token.encode()).digest()
+    token_state = {"digest": hashlib.sha256(token.encode()).digest()}
     failures = OrderedDict()
 
     async def authenticate(request: Request):
@@ -216,7 +235,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             raise HTTPException(429, "登录尝试过多，请一分钟后重试")
         value = request.headers.get("authorization", "")
         supplied = value[7:] if value.startswith("Bearer ") else ""
-        if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), digest):
+        if not hmac.compare_digest(hashlib.sha256(supplied.encode()).digest(), token_state["digest"]):
             attempts.append(now)
             raise HTTPException(401, "登录口令不正确")
         failures.pop(address, None)
@@ -275,7 +294,19 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
         return FileResponse(STATIC / "style.css", media_type="text/css")
 
     auth = [Depends(authenticate)]
-    selections = {"templates": {}, "theme": "default.css"}
+    selections = {"templates": {}}
+
+    @app.put("/api/admin/password", dependencies=auth)
+    async def change_admin_password(payload: PasswordInput):
+        if token_file is None:
+            raise HTTPException(503, "当前管理台未配置口令文件")
+        token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        temporary = token_file.with_name(token_file.name + ".tmp")
+        temporary.write_text(payload.password + "\n", encoding="utf-8")
+        temporary.chmod(0o600)
+        temporary.replace(token_file)
+        token_state["digest"] = hashlib.sha256(payload.password.encode()).digest()
+        return {"ok": True}
 
     @app.get("/api/session", dependencies=auth)
     async def session():
@@ -336,6 +367,239 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
     async def save_arbitration(payload: ArbitrationInput):
         await asyncio.to_thread(runtime.arbitration.save_node, **payload.model_dump())
         runtime.renderer.cache.entries.clear()
+        return {"ok": True}
+
+    @app.get("/api/control", dependencies=auth)
+    async def get_control():
+        control = runtime.control
+        return {"revision": control.revision, "settings": control.settings.model_dump()}
+
+    @app.put("/api/control", dependencies=auth)
+    async def save_control(payload: ControlUpdateInput):
+        revision = await runtime.control.update_async(payload.settings, payload.revision)
+        return {"ok": True, "revision": revision}
+
+    @app.get("/api/config", dependencies=auth)
+    async def get_config():
+        config = runtime.config
+        control = getattr(runtime, "control", None)
+        options = getattr(getattr(control, "settings", None), "options", None)
+        return {
+            "revision": runtime.config_revision,
+            "values": {
+                "http_timeout": config.aawarframe_http_timeout,
+                "worldstate_proxy": str(config.aawarframe_worldstate_proxy) if config.aawarframe_worldstate_proxy else "",
+                "worldstate_ttl": config.aawarframe_worldstate_ttl,
+                "market_ttl": config.aawarframe_market_ttl,
+                "render_concurrency": config.aawarframe_render_concurrency,
+                "riven_passive": config.aawarframe_riven_passive,
+                "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
+                "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
+                "admin_host": config.aawarframe_admin_host,
+                "admin_port": config.aawarframe_admin_port,
+                "data_dir": str(config.aawarframe_cache_dir),
+                "wiki_ttl": getattr(options, "wiki_ttl", 300),
+                "wiki_interval": getattr(options, "wiki_interval", 1),
+            },
+        }
+
+    @app.put("/api/config", dependencies=auth)
+    async def save_config(payload: RuntimeConfigInput):
+        from ..config import RuntimeConfig
+
+        fields = payload.model_dump(exclude_unset=True)
+        aliases = {
+            "http_timeout": "aawarframe_http_timeout",
+            "worldstate_proxy": "aawarframe_worldstate_proxy",
+            "worldstate_ttl": "aawarframe_worldstate_ttl",
+            "market_ttl": "aawarframe_market_ttl",
+            "render_concurrency": "aawarframe_render_concurrency",
+            "riven_passive": "aawarframe_riven_passive",
+            "riven_passive_threshold": "aawarframe_riven_passive_threshold",
+            "riven_passive_cooldown": "aawarframe_riven_passive_cooldown",
+            "admin_host": "aawarframe_admin_host",
+            "admin_port": "aawarframe_admin_port",
+        }
+        control_option_fields = {"http_timeout", "worldstate_ttl", "market_ttl", "wiki_ttl", "wiki_interval"}
+        control_updates = {key: value for key, value in fields.items() if key in control_option_fields}
+        current = runtime.config.model_dump()
+        changed_fields = set()
+        for key, value in fields.items():
+            if key in control_option_fields and key in {"wiki_ttl", "wiki_interval"}:
+                continue
+            if key == "worldstate_proxy" and value == "":
+                value = None
+            field_name = aliases[key]
+            if current[field_name] != value:
+                changed_fields.add(key)
+            current[field_name] = value
+        updated = RuntimeConfig.model_validate(current)
+        changed_fields = {
+            key for key, field_name in aliases.items()
+            if getattr(runtime.config, field_name) != getattr(updated, field_name)
+        }
+        runtime.config_revision = await asyncio.to_thread(
+            grq.write_setting, "app_config", updated.persisted(), runtime.config_revision
+        )
+        runtime.config = updated
+        control = getattr(runtime, "control", None)
+        if control and control_updates:
+            options = control.settings.options.model_copy(update=control_updates)
+            control_settings = control.settings.model_copy(update={"options": options})
+            await control.update_async(control_settings.model_dump(), control.revision)
+        runtime.apply_runtime_config()
+        restart_fields = {"worldstate_proxy", "render_concurrency", "admin_host", "admin_port"}
+        return {"ok": True, "restart_required": sorted(restart_fields.intersection(changed_fields))}
+
+    @app.get("/api/overview", dependencies=auth)
+    async def overview():
+        from importlib.metadata import version, PackageNotFoundError
+        try:
+            installed = version("nonebot-plugin-aawarframe")
+        except PackageNotFoundError:
+            installed = "开发版本"
+        process = getattr(getattr(runtime, "ocr", None), "process", None)
+        groups = getattr(getattr(runtime, "control", None), "groups", {})
+        return {"groups": len(groups), "version": installed,
+                "ocr_running": process is not None and process.returncode is None}
+
+    @app.get("/api/ocr/status", dependencies=auth)
+    async def ocr_status():
+        process = getattr(getattr(runtime, "ocr", None), "process", None)
+        config = getattr(runtime, "config", None)
+        interpreter = getattr(config, "aawarframe_ocr_python", None) or sys.executable
+        dependency_check = (
+            "import importlib.util, json; "
+            "print(json.dumps({name: importlib.util.find_spec(name) is not None "
+            "for name in ('PIL', 'cv2', 'numpy', 'rapidocr', 'onnxruntime')}))"
+        )
+        dependencies = None
+        interpreter_available = False
+        try:
+            worker = await asyncio.create_subprocess_exec(
+                interpreter, "-I", "-c", dependency_check,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            try:
+                output, _ = await asyncio.wait_for(worker.communicate(), timeout=5)
+            except asyncio.TimeoutError:
+                worker.kill()
+                await worker.wait()
+                output = b""
+            if worker.returncode == 0:
+                dependencies = json.loads(output.decode("utf-8"))
+                interpreter_available = True
+        except (OSError, ValueError, TypeError):
+            pass
+        models = Path(__file__).parents[1] / "assets" / "ocr"
+        return {
+            "ocr_running": process is not None and process.returncode is None,
+            "ocr_interpreter_available": interpreter_available,
+            "ocr_dependencies": dependencies,
+            "models": [
+                {"name": name, "exists": (models / name).is_file()}
+                for name in ("det.onnx", "rec.onnx", "warframe_riven_dict.txt")
+            ],
+        }
+
+    @app.get("/api/updates", dependencies=auth)
+    async def check_updates():
+        from importlib.metadata import version, PackageNotFoundError
+
+        try:
+            installed = version("nonebot-plugin-aawarframe")
+        except PackageNotFoundError:
+            installed = "开发版本"
+
+        cache = getattr(app.state, "release_cache", None)
+        now = monotonic()
+        if cache and now - cache["checked_at"] < 900:
+            return {**cache["value"], "installed_version": installed}
+
+        import httpx
+
+        try:
+            async with httpx.AsyncClient(
+                timeout=8.0,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": "nonebot-plugin-aawarframe",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+            ) as client:
+                response = await client.get(
+                    "https://api.github.com/repos/nekox41/nonebot-plugin-aawarframe/releases/latest"
+                )
+            if response.status_code == 404:
+                value = {
+                    "installed_version": installed, "latest_version": None,
+                    "update_available": None, "release_url": None,
+                    "published_at": None, "release_notes": "",
+                }
+            else:
+                response.raise_for_status()
+                release = response.json()
+                if not isinstance(release, dict):
+                    raise ValueError("GitHub Release 响应格式无效")
+                latest = str(release.get("tag_name") or "").strip()
+                def version_key(value):
+                    match = re.match(r"^v?(\d+(?:\.\d+)*)", value)
+                    return tuple(int(part) for part in match.group(1).split(".")) if match else None
+                current_key, latest_key = version_key(installed), version_key(latest)
+                newer = None
+                if current_key is not None and latest_key is not None:
+                    width = max(len(current_key), len(latest_key))
+                    newer = (latest_key + (0,) * (width - len(latest_key))) > (
+                        current_key + (0,) * (width - len(current_key))
+                    )
+                value = {
+                    "installed_version": installed,
+                    "latest_version": latest or None,
+                    "update_available": newer,
+                    "release_url": release.get("html_url"),
+                    "published_at": release.get("published_at"),
+                    "release_notes": str(release.get("body") or "")[:3000],
+                }
+            app.state.release_cache = {"checked_at": now, "value": value}
+            return value
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+            logger.warning("检查 GitHub Release 失败：%s", exc)
+            raise HTTPException(502, "暂时无法获取 GitHub Release 信息，请稍后重试。") from exc
+
+    @app.get("/api/subscriptions", dependencies=auth)
+    async def subscriptions():
+        store = runtime.subscriptions.store
+        items = await asyncio.to_thread(store.all_active)
+        return {"items": [
+            {"id": item.id, "number": item.number, "bot_id": item.bot_id,
+             "group_id": item.group_id, "user_id": item.user_id, "kind": item.kind,
+             "label": item.label, "created_at": item.created_at.isoformat()}
+            for item in items
+        ]}
+
+    @app.delete("/api/subscriptions", dependencies=auth)
+    async def delete_subscription(payload: SubscriptionDeleteInput):
+        store = runtime.subscriptions.store
+        items = await asyncio.to_thread(store.all_active)
+        target = next((item for item in items if item.id == payload.subscription_id), None)
+        if target is None:
+            raise HTTPException(404, "订阅记录不存在")
+        removed = await asyncio.to_thread(
+            store.remove, target.id, target.bot_id, target.group_id, target.user_id
+        )
+        return {"ok": removed}
+
+    @app.get("/api/groups", dependencies=auth)
+    async def groups():
+        return {"items": [{"bot_id": key.split("/", 1)[0], "group_id": key.split("/", 1)[1], "enabled": enabled}
+                          for key, enabled in sorted(runtime.control.groups.items())]}
+
+    @app.put("/api/groups", dependencies=auth)
+    async def update_group(payload: GroupInput):
+        if f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
+            raise HTTPException(404, "未知群组")
+        runtime.control.set_group(payload.bot_id, payload.group_id, payload.enabled)
         return {"ok": True}
 
     @app.get("/api/status", dependencies=auth)
@@ -405,10 +669,6 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             {"id": path.name, "title": path.name}
             for path in sorted((Path(__file__).parents[1] / "rendering" / "html").glob("*.html"))
         ]
-        theme_options = _theme_options(override_dir) if override_dir is not None else [
-            {"id": path.name, "title": path.name}
-            for path in sorted((Path(__file__).parents[1] / "rendering" / "css").glob("*.css"))
-        ]
         items = []
         for key, title, template, description in PREVIEW_CATALOG:
             items.append({
@@ -419,8 +679,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 "selected_template": selections["templates"].get(key, template),
                 "has_data": True,
             })
-        return {"items": items, "html_options": html_options, "theme_options": theme_options,
-                "selected_theme": selections["theme"]}
+        return {"items": items, "html_options": html_options}
 
     @app.post("/api/previews", dependencies=auth)
     async def render_preview(payload: PreviewInput):
@@ -442,7 +701,6 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
         return {
             "template": payload.template,
             "html_template": renderer._template_name(card),
-            "theme": renderer.theme,
             "raw_template": raw_template,
             "rendered_html": rendered_html,
             "images": [base64.b64encode(image).decode("ascii") for image in images],
@@ -459,23 +717,16 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                     templates = loaded.get("templates")
                     if isinstance(templates, dict):
                         selections["templates"] = templates
-                    if isinstance(loaded.get("theme"), str):
-                        selections["theme"] = loaded["theme"]
             except (OSError, ValueError):
-                logger.warning("管理台 HTML/CSS 选择配置无法读取，将使用默认配置。")
+                logger.warning("管理台模板选择配置无法读取，将使用默认配置。")
         html_names = {item["id"] for item in _html_options(override_dir)}
-        theme_names = {item["id"] for item in _theme_options(override_dir)}
         selections["templates"] = {
             feature: value for feature, value in selections["templates"].items()
             if feature in _feature_ids() and isinstance(value, str) and value in html_names
         }
-        if selections["theme"] not in theme_names:
-            selections["theme"] = "default.css"
         if getattr(runtime, "renderer", None):
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(
-                selections["templates"], selections["theme"]
-            )
+            runtime.renderer.configure_admin_selections(selections["templates"])
 
         def persist_selections():
             temporary = selection_file.with_name(selection_file.name + ".tmp")
@@ -493,14 +744,11 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 raise HTTPException(404, "找不到此预览功能")
             if payload.html_template not in {item["id"] for item in _html_options(override_dir)}:
                 raise HTTPException(404, "找不到所选 HTML 模板")
-            if payload.theme not in {item["id"] for item in _theme_options(override_dir)}:
-                raise HTTPException(404, "找不到所选 CSS 主题")
             selections["templates"][payload.feature] = payload.html_template
-            selections["theme"] = payload.theme
             persist_selections()
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "feature": payload.feature,
-                    "html_template": payload.html_template, "theme": payload.theme}
+                    "html_template": payload.html_template}
 
         @app.get("/api/editor/schema", dependencies=auth)
         async def editor_schema(feature: str):
@@ -522,12 +770,6 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 content = override.read_text(encoding="utf-8") if override.is_file() else source.read_text(encoding="utf-8")
                 result.append({"name": relative, "kind": "html",
                                "overridden": override.is_file(), "revision": _file_revision(content)})
-            for name in sorted(EDITOR_CSS):
-                relative = "css/" + name
-                source, override = _editor_paths(relative, override_dir)
-                content = override.read_text(encoding="utf-8") if override.is_file() else source.read_text(encoding="utf-8")
-                result.append({"name": relative, "kind": "css",
-                               "overridden": override.is_file(), "revision": _file_revision(content)})
             custom_html = override_dir / "html" / "versions"
             if custom_html.is_dir():
                 for path in sorted(custom_html.rglob("*.html")):
@@ -546,16 +788,6 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                         result.append({
                             "name": "html/custom/" + path.name,
                             "kind": "html", "overridden": True, "custom": True,
-                            "revision": _file_revision(content),
-                        })
-            custom_css = override_dir / "css"
-            if custom_css.is_dir():
-                for path in sorted(custom_css.glob("*.css")):
-                    if path.is_file() and path.name not in EDITOR_CSS and path.name not in LEGACY_CSS_FRAGMENTS:
-                        content = path.read_text(encoding="utf-8")
-                        result.append({
-                            "name": "css/" + path.name, "kind": "css",
-                            "overridden": True, "theme": True,
                             "revision": _file_revision(content),
                         })
             return {"items": result}
@@ -592,7 +824,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             temporary.chmod(0o600)
             temporary.replace(override)
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "revision": _file_revision(payload.content), "overridden": True}
 
         @app.delete("/api/editor/file", dependencies=auth)
@@ -608,22 +840,18 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                         selections["templates"].pop(feature, None)
             elif override.exists():
                 override.unlink()
-                if name.startswith("css/") and selections["theme"] == override.name:
-                    selections["theme"] = "default.css"
             else:
                 raise HTTPException(409, "内置文件不能直接删除；只能删除自定义版本或恢复本地覆盖。")
             persist_selections()
-            # 先切换到仍然存在的全局主题，再重载文件系统，避免已删除主题触发加载异常。
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "deleted": True, "selections": selections}
 
         @app.post("/api/editor/files", dependencies=auth)
         async def create_editor_file(payload: EditorCreateInput):
             if "\x00" in payload.content:
                 raise HTTPException(400, "文件内容包含无效字符")
-            extension = ".html" if payload.kind == "html" else ".css"
+            extension = ".html"
             raw_name = payload.name.strip()
             if raw_name.casefold().endswith(extension):
                 raw_name = raw_name[:-len(extension)]
@@ -643,10 +871,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 directory = override_dir / "html" / "custom"
                 relative = "html/custom/" + filename
             else:
-                if filename in EDITOR_CSS or filename in LEGACY_CSS_FRAGMENTS:
-                    raise HTTPException(409, "该文件名为内置主题或保留文件名，请使用其他名称。")
-                directory = override_dir / "css"
-                relative = "css/" + filename
+                raise HTTPException(422, "仅支持创建独立 HTML 模板。")
             target = directory / filename
             if target.exists():
                 raise HTTPException(409, "同名文件已存在，请更换文件名。")
@@ -656,7 +881,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             temporary.chmod(0o600)
             temporary.replace(target)
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "name": relative, "revision": _file_revision(payload.content)}
 
         @app.post("/api/editor/versions", dependencies=auth)
@@ -678,8 +903,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 directory = override_dir / "html" / "versions" / payload.feature
                 extension = "html"
             else:
-                directory = override_dir / "css"
-                extension = "css"
+                raise HTTPException(422, "仅支持保存 HTML 模板版本。")
             directory.mkdir(parents=True, exist_ok=True)
             target = directory / f"{slug}.{extension}"
             suffix = 2
@@ -691,7 +915,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
             temporary.chmod(0o600)
             temporary.replace(target)
             runtime.renderer.configure_admin_overrides(override_dir)
-            runtime.renderer.configure_admin_selections(selections["templates"], selections["theme"])
+            runtime.renderer.configure_admin_selections(selections["templates"])
             relative = target.relative_to(override_dir).as_posix()
             return {"ok": True, "name": relative, "revision": _file_revision(payload.content)}
 
@@ -716,18 +940,22 @@ class AdminServer:
         directory = config.aawarframe_cache_dir / "admin"
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         token_file = directory / "password"
-        if config.aawarframe_admin_password:
-            token = config.aawarframe_admin_password.get_secret_value()
-        else:
-            if not token_file.exists():
-                fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(fd, "w") as stream:
-                    stream.write(secrets.token_urlsafe(32) + "\n")
-            token_file.chmod(0o600)
-            token = token_file.read_text().strip()
+        # Import a legacy password once, then keep the active credential on disk.
+        # New installations receive a random token; no environment value is needed later.
+        if not token_file.exists():
+            token = (
+                config.aawarframe_admin_password.get_secret_value()
+                if config.aawarframe_admin_password
+                else secrets.token_urlsafe(32)
+            )
+            fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as stream:
+                stream.write(token + "\n")
+        token_file.chmod(0o600)
+        token = token_file.read_text().rstrip("\r\n")
         if len(token) < 16:
             raise ValueError("管理口令至少需要 16 个字符")
-        app = create_app(self.runtime, token, directory / "overrides")
+        app = create_app(self.runtime, token, directory / "overrides", token_file)
         self.server = EmbeddedServer(
             uvicorn.Config(
                 app,

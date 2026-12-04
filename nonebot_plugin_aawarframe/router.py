@@ -146,10 +146,23 @@ def convert(message: Message, kind: str):
     raise ValueError("不支持的适配器")
 
 async def reply(bot: Bot, event: Event, message: Message):
+    bot_id, group_id, _ = session(bot, event)
+    if not group_allowed(bot_id, group_id):
+        return
     for page in convert(message, protocol(bot)):
+        if not group_allowed(bot_id, group_id):
+            return
         await bot.send(event, page)
 
+def group_allowed(bot_id, group_id):
+    if not group_id or not group_id.startswith("qq-group:"):
+        return True
+    return get_runtime().control.group_enabled(bot_id, group_id)
+
+
 async def deliver(bot: Bot, item):
+    if not group_allowed(str(bot.self_id), item.group_id):
+        return
     result = await get_runtime().subscriptions.prepare_delivery(item, datetime.now(timezone.utc))
     pages = convert(result, protocol(bot))
     if protocol(bot) == "onebot":
@@ -159,6 +172,8 @@ async def deliver(bot: Bot, item):
         target = item.group_id
         if target.startswith("qq-group:"):
             for page in pages:
+                if not group_allowed(str(bot.self_id), target):
+                    return
                 await bot.send_to_group(group_openid=target[len("qq-group:"):], message=page)
         elif target.startswith("qq-channel:"):
             for page in pages:
@@ -197,6 +212,10 @@ def setup():
             return False
         bot_id, group_id, user_id = session(bot, event)
         try:
+            if group_id and group_id.startswith("qq-group:"):
+                get_runtime().control.observe_group(bot_id, group_id)
+            if not group_allowed(bot_id, group_id):
+                return False
             route = get_runtime().control.route(
                 event.get_plaintext().lstrip(),
                 set(get_driver().config.command_start),
@@ -235,11 +254,13 @@ def setup():
                 )
             await reply(bot, event, message)
         except ValueError as exc:
-            await bot.send(event, str(exc))
+            if group_allowed(bot_id, group_id):
+                await bot.send(event, str(exc))
         except Exception:
             logger.exception("Warframe 命令执行或发送失败")
             try:
-                await bot.send(event, "查询暂不可用，请稍后重试。")
+                if group_allowed(bot_id, group_id):
+                    await bot.send(event, "查询暂不可用，请稍后重试。")
             except Exception:
                 logger.warning("文本回退失败", exc_info=True)
         await matcher.finish()
@@ -250,7 +271,9 @@ def setup():
         if not any(item.type == "image" for item in event.get_message()):
             return False
         bot_id, group_id, user_id = session(bot, event)
-        if user_id == bot_id:
+        if group_id and group_id.startswith("qq-group:"):
+            get_runtime().control.observe_group(bot_id, group_id)
+        if user_id == bot_id or not group_allowed(bot_id, group_id):
             return False
         runtime = get_runtime()
         config = getattr(runtime, "config", None)

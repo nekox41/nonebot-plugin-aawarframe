@@ -17,10 +17,9 @@ let pendingDelete = null;
 let previewItems = [];
 let selectedPreview = null;
 let htmlOptions = [];
-let themeOptions = [];
-let selectedTheme = 'default.css';
 let editorFiles = [];
 let selectedFile = null;
+let controlState = null;
 let editorRevision = '';
 let editorOriginal = '';
 let toastTimer = null;
@@ -81,6 +80,10 @@ function openView(view) {
     button.classList.toggle('active', button.dataset.view === view);
   }
   if (view === 'dashboard') loadDashboard();
+  if (view === 'groups') loadGroups();
+  if (view === 'settings') loadSettings();
+  if (view === 'ocr') loadOCR();
+  if (view === 'updates') loadUpdates();
   if (view === 'aliases') loadAliases();
   if (view === 'arbitration') loadArbitration();
   if (view === 'previews') loadPreviews();
@@ -120,64 +123,188 @@ for (const button of document.querySelectorAll('[data-view]')) {
   button.addEventListener('click', () => openView(button.dataset.view));
 }
 
-/* Dashboard */
-async function loadDashboard() {
-  $('dashboard-error').textContent = '';
+/* Runtime settings */
+const configFields = {
+  'cfg-http-timeout': 'http_timeout',
+  'cfg-worldstate-proxy': 'worldstate_proxy',
+  'cfg-worldstate-ttl': 'worldstate_ttl',
+  'cfg-market-ttl': 'market_ttl',
+  'cfg-wiki-ttl': 'wiki_ttl',
+  'cfg-wiki-interval': 'wiki_interval',
+  'cfg-render-concurrency': 'render_concurrency',
+  'cfg-riven-passive': 'riven_passive',
+  'cfg-riven-threshold': 'riven_passive_threshold',
+  'cfg-riven-cooldown': 'riven_passive_cooldown',
+  'cfg-admin-host': 'admin_host',
+  'cfg-admin-port': 'admin_port',
+};
+async function loadSubscriptions() {
   try {
-    const data = await api('status');
-    $('connection-label').textContent = '服务正常';
-    $('stat-resources').textContent = Number(data.resource_count || 0).toLocaleString('zh-CN');
-    $('stat-aliases').textContent = Number(data.alias_count || 0).toLocaleString('zh-CN');
-    $('stat-subscriptions').textContent = Number(data.subscription_count || 0).toLocaleString('zh-CN');
-    $('stat-commands').textContent = Number(data.enabled_command_count || 0).toLocaleString('zh-CN');
-    $('stat-command-detail').textContent = (data.enabled_command_count || 0) + ' / ' + (data.command_count || 0) + ' 项命令已启用';
-    $('bot-count').textContent = (data.bot_count || 0) + ' 个 Bot';
-    $('resource-total').textContent = Number(data.resource_count || 0).toLocaleString('zh-CN') + ' 项';
-
-    const protocols = $('protocol-list');
-    protocols.replaceChildren();
-    if (!data.protocols || !data.protocols.length) {
-      protocols.append(node('p', '暂未检测到已注册的协议适配器。', 'empty'));
-    } else {
-      for (const protocol of data.protocols) {
-        const card = node('div', undefined, 'protocol-card');
-        card.append(node('span', protocol.name.toLowerCase().includes('qq') ? 'Q' : protocol.name.toLowerCase().includes('onebot') ? 'O' : 'P', 'protocol-symbol'));
-        const details = node('div');
-        details.append(node('strong', protocol.name));
-        details.append(node('small', (protocol.bots || 0) + ' 个在线 Bot'));
-        card.append(details);
-        protocols.append(card);
-      }
+    const data = await api('subscriptions');
+    const body = $('subscription-list'); body.replaceChildren();
+    for (const item of data.items) {
+      const row = node('tr');
+      row.append(node('td', item.group_id), node('td', item.user_id),
+        node('td', item.kind), node('td', item.label),
+        node('td', new Date(item.created_at).toLocaleString()));
+      const action = node('td');
+      const remove = node('button', '取消', 'button subtle');
+      remove.type = 'button';
+      remove.onclick = async () => {
+        remove.disabled = true;
+        try { await api('subscriptions', 'DELETE', {subscription_id:item.id}); await loadSubscriptions(); toast('订阅已取消'); }
+        catch (error) { showError('subscriptions-error', error); remove.disabled = false; }
+      };
+      action.append(remove); row.append(action); body.append(row);
     }
+    if (!data.items.length) { const row=node('tr'),cell=node('td','暂无订阅记录','empty');cell.colSpan=6;row.append(cell);body.append(row); }
+    $('subscriptions-error').textContent = '';
+  } catch (error) { showError('subscriptions-error', error); }
+}
+$('refresh-subscriptions').addEventListener('click', loadSubscriptions);
 
-    const metrics = data.renderer || {};
-    $('metric-render-count').textContent = Number(metrics.render_count || 0).toLocaleString('zh-CN');
-    $('metric-hit-rate').textContent = (Number(metrics.cache_hit_rate || 0) * 100).toFixed(1) + '%';
-    $('metric-average').textContent = formatDuration(metrics.average_render_seconds);
-    $('metric-p95').textContent = formatDuration(metrics.p95_render_seconds);
-
-    const body = $('resource-list');
-    body.replaceChildren();
-    if (!data.resources || !data.resources.length) {
-      const row = node('tr'); const cell = node('td', '没有可展示的资源索引。', 'empty');
-      cell.colSpan = 4; row.append(cell); body.append(row);
-    } else {
-      for (const resource of data.resources) {
-        const row = node('tr');
-        row.append(node('td', resource.title || resource.name));
-        row.append(node('td', Number(resource.count || 0).toLocaleString('zh-CN')));
-        row.append(node('td', Number(resource.enabled || 0).toLocaleString('zh-CN')));
-        const status = node('td');
-        const tag = node('span', undefined, 'state-tag');
-        tag.append(node('i')); tag.append(document.createTextNode('已加载'));
-        status.append(tag); row.append(status); body.append(row);
-      }
-    }
-  } catch (error) {
-    $('connection-label').textContent = '连接异常';
-    showError('dashboard-error', error);
+async function loadControl() {
+  const data = await api('control');
+  controlState = data;
+  const list = $('command-list');
+  list.replaceChildren();
+  for (const command of data.settings.commands) {
+    const row = node('div', undefined, 'command-setting-row');
+    const enabled = node('input'); enabled.type = 'checkbox'; enabled.checked = command.enabled;
+    enabled.dataset.field = 'enabled';
+    const toggle = node('label', undefined, 'command-enabled'); toggle.append(enabled, document.createTextNode('启用'));
+    const name = node('input'); name.value = command.name; name.maxLength = 40; name.dataset.field = 'name'; name.setAttribute('aria-label', command.feature + ' 命令名称');
+    const aliases = node('input'); aliases.value = (command.aliases || []).join(', '); aliases.dataset.field = 'aliases'; aliases.setAttribute('aria-label', command.feature + ' 命令别名');
+    const prefix = node('select'); prefix.dataset.field = 'prefix';
+    for (const value of ['nonebot', 'optional', 'none']) { const option = node('option', value); option.value = value; prefix.append(option); }
+    prefix.value = command.prefix;
+    row.dataset.feature = command.feature;
+    row.append(toggle, node('code', command.feature), name, aliases, prefix);
+    list.append(row);
   }
 }
+async function saveControl() {
+  if (!controlState) return;
+  const settings = structuredClone(controlState.settings);
+  settings.commands = settings.commands.map(command => {
+    const row = [...$('command-list').children].find(x => x.dataset.feature === command.feature);
+    if (!row) return command;
+    const value = field => row.querySelector('[data-field="' + field + '"]');
+    return {...command, enabled:value('enabled').checked, name:value('name').value.trim(),
+      aliases:value('aliases').value.split(',').map(x=>x.trim()).filter(Boolean), prefix:value('prefix').value};
+  });
+  const button = $('save-control'); button.disabled = true;
+  try {
+    const result = await api('control', 'PUT', {revision:controlState.revision, settings});
+    controlState.settings = settings; controlState.revision = result.revision;
+    $('control-error').textContent = ''; toast('命令配置已保存');
+  } catch (error) { showError('control-error', error); }
+  finally { button.disabled = false; }
+}
+$('save-control').addEventListener('click', saveControl);
+
+async function loadSettings() {
+  try {
+    const [data] = await Promise.all([api('config'), loadControl(), loadSubscriptions()]);
+    $('cfg-data-dir').value = data.values.data_dir || '';
+    for (const [id, key] of Object.entries(configFields)) {
+      const field = $(id), value = data.values[key];
+      if (field.type === 'checkbox') field.checked = Boolean(value);
+      else field.value = value ?? '';
+    }
+    $('settings-status').textContent = '配置已加载';
+    $('settings-error').textContent = '';
+  } catch (error) { showError('settings-error', error); }
+}
+$('change-admin-password').addEventListener('click', async () => {
+  const value = $('cfg-admin-password').value;
+  if (value.length < 16) { $('password-error').textContent = '管理口令至少需要 16 个字符。'; return; }
+  const button = $('change-admin-password'); button.disabled = true;
+  try {
+    await api('admin/password', 'PUT', {password:value});
+    token = value; sessionStorage.setItem('aawarframe-token', token);
+    $('cfg-admin-password').value = ''; $('password-error').textContent = '';
+    toast('管理口令已更新');
+  } catch (error) { showError('password-error', error); }
+  finally { button.disabled = false; }
+});
+
+$('settings-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const payload = {};
+  for (const [id, key] of Object.entries(configFields)) {
+    const field = $(id);
+    payload[key] = field.type === 'checkbox' ? field.checked :
+      field.type === 'number' ? Number(field.value) : field.value;
+  }
+  const button = $('save-settings');
+  button.disabled = true;
+  try {
+    const result = await api('config', 'PUT', payload);
+    const restart = result.restart_required || [];
+    $('settings-status').textContent = restart.length
+      ? '已保存；部分设置需要重启后生效'
+      : '已保存并立即生效';
+    $('settings-error').textContent = '';
+    toast(restart.length ? '设置已保存，部分设置需要重启' : '设置已保存');
+  } catch (error) { showError('settings-error', error); }
+  finally { button.disabled = false; }
+});
+
+/* Dashboard */
+async function loadDashboard() {
+  try { const d = await api('overview'); $('group-count').textContent=d.groups; $('plugin-version').textContent=d.version; $('ocr-state').textContent=d.ocr_running?'运行中':'未启动'; $('dashboard-error').textContent=''; } catch(e){showError('dashboard-error',e);}
+}
+let qqGroups=[];
+async function loadGroups(){try{qqGroups=(await api('groups')).items; drawGroups(); $('groups-error').textContent='';}catch(e){showError('groups-error',e);}}
+function drawGroups(){const q=$('group-search').value.toLowerCase(); const body=$('group-list');body.replaceChildren(); for(const g of qqGroups.filter(g=>g.group_id.toLowerCase().includes(q))){const tr=node('tr'), cell=node('td',g.group_id), action=node('td'), b=node('button',undefined,'group-switch');b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-label',g.group_id);b.setAttribute('aria-checked',String(g.enabled));b.onclick=async()=>{b.disabled=true;try{await api('groups','PUT',{bot_id:g.bot_id,group_id:g.group_id,enabled:!g.enabled});g.enabled=!g.enabled;b.setAttribute('aria-checked',String(g.enabled));toast('已保存');}catch(e){showError('groups-error',e);}finally{b.disabled=false;}};action.append(b);tr.append(cell,action);body.append(tr);} if(!body.children.length){const tr=node('tr'),td=node('td','暂无群组','empty');td.colSpan=2;tr.append(td);body.append(tr);}}
+$('group-search').addEventListener('input',drawGroups);
+async function loadOCR() {
+  try {
+    const data = await api('ocr/status');
+    const rows = [
+      node('p', '运行状态：' + (data.ocr_running ? '运行中' : '未启动')),
+      node('p', 'Python 解释器：' + (data.ocr_interpreter_available ? '可用' : '不可用或检查超时')),
+      node('p', '依赖状态：' + (data.ocr_dependencies
+        ? (Object.values(data.ocr_dependencies).every(Boolean) ? '完整' : '存在缺失')
+        : '无法检查')),
+    ];
+    for (const [name, available] of Object.entries(data.ocr_dependencies || {})) {
+      rows.push(node('p', name + ' · ' + (available ? '已安装' : '缺失')));
+    }
+    for (const model of data.models) {
+      rows.push(node('p', model.name + ' · ' + (model.exists ? '文件就绪' : '缺失')));
+    }
+    $('ocr-files').replaceChildren(...rows);
+  } catch (error) { showError('ocr-error', error); }
+}
+async function loadUpdates() {
+  const button = $('check-updates');
+  button.disabled = true;
+  $('updates-error').textContent = '';
+  $('update-status').textContent = '正在检查 GitHub 最新 Release…';
+  try {
+    const data = await api('updates');
+    $('installed-version').textContent = data.installed_version;
+    $('latest-version').textContent = data.latest_version || '暂无正式 Release';
+    $('update-status').textContent = data.update_available === true
+      ? '发现新版本，建议查看更新说明。'
+      : data.update_available === false
+        ? '当前已是最新版本。'
+        : '无法自动比较版本，请查看 Release 页面。';
+    $('release-published').textContent = data.published_at
+      ? '发布时间：' + new Date(data.published_at).toLocaleString()
+      : '';
+    $('release-link').href = data.release_url || 'https://github.com/nekox41/nonebot-plugin-aawarframe/releases';
+    $('release-notes').textContent = data.release_notes || '';
+  } catch (error) {
+    $('update-status').textContent = '版本检查失败。';
+    showError('updates-error', error);
+  } finally {
+    button.disabled = false;
+  }
+}
+$('check-updates').addEventListener('click', loadUpdates);
 $('refresh-dashboard').addEventListener('click', loadDashboard);
 
 /* Resource aliases */
@@ -371,7 +498,7 @@ function drawArbitration() {
 }
 $('arbitration-filter').addEventListener('input', drawArbitration);
 
-/* Render previews: one HTML binding per feature, one global CSS theme. */
+/* Render previews: each feature uses one self-contained HTML template. */
 function fillSelect(select, options, selected) {
   select.replaceChildren();
   for (const item of options) {
@@ -387,10 +514,7 @@ async function loadPreviews() {
     const data = await api('previews');
     previewItems = data.items || [];
     htmlOptions = data.html_options || [];
-    themeOptions = data.theme_options || [];
-    selectedTheme = data.selected_theme || 'default.css';
     $('preview-count').textContent = previewItems.length + ' 项';
-    fillSelect($('preview-theme-select'), themeOptions, selectedTheme);
     drawPreviewList();
     const current = selectedPreview && previewItems.find(item => item.id === selectedPreview.id);
     const next = current || previewItems[0];
@@ -423,7 +547,7 @@ async function renderPreview(id, targetImage, errorId) {
     const result = await api('previews', 'POST', { template: id });
     $('preview-raw-template').textContent = result.raw_template || '';
     $('preview-rendered-html').textContent = result.rendered_html || '';
-    $('preview-template-meta').textContent = 'HTML：' + result.html_template + ' · CSS：' + result.theme;
+    $('preview-template-meta').textContent = '完整模板：' + result.html_template;
     const source = 'data:' + (result.media_type || 'image/webp') + ';base64,' + result.images[0];
     targetImage.src = source;
     targetImage.hidden = false;
@@ -438,9 +562,8 @@ async function selectPreview(id) {
   drawPreviewList();
   if (!selectedPreview) return;
   $('preview-title').textContent = selectedPreview.title;
-  $('preview-description').textContent = selectedPreview.description + ' · 功能绑定独立 HTML，所有功能共享全局 CSS。';
+  $('preview-description').textContent = selectedPreview.description;
   fillSelect($('preview-template-select'), htmlOptions, selectedPreview.selected_template || selectedPreview.template);
-  fillSelect($('preview-theme-select'), themeOptions, selectedTheme);
   $('preview-image').hidden = true;
   $('preview-image-wrap').querySelector('.preview-placeholder').hidden = false;
   $('save-preview-selection').disabled = false;
@@ -449,7 +572,7 @@ async function selectPreview(id) {
   $('preview-empty-message').textContent = '正在使用固定数据生成原始模板、填充后的 HTML 和最终图片…';
   const success = await renderPreview(id, $('preview-image'), 'preview-error');
   if (success) $('preview-image-wrap').querySelector('.preview-placeholder').hidden = true;
-  else $('preview-empty-message').textContent = '固定预览数据渲染失败，请检查 HTML 模板或 CSS 主题。';
+  else $('preview-empty-message').textContent = '固定预览数据渲染失败，请检查 HTML 模板。';
 }
 async function applyPreviewSelection() {
   if (!selectedPreview) return;
@@ -458,17 +581,12 @@ async function applyPreviewSelection() {
   $('preview-error').textContent = '';
   try {
     const htmlTemplate = $('preview-template-select').value;
-    const theme = $('preview-theme-select').value;
     await api('previews/selection', 'PUT', {
       feature: selectedPreview.id,
-      html_template: htmlTemplate,
-      theme
+      html_template: htmlTemplate
     });
     selectedPreview.selected_template = htmlTemplate;
-    selectedTheme = theme;
-    for (const item of previewItems) item.selected_theme = theme;
-    fillSelect($('preview-theme-select'), themeOptions, selectedTheme);
-    toast('已更新当前功能的 HTML 绑定和全局 CSS 主题。');
+    toast('已应用当前功能模板。');
     const success = await renderPreview(selectedPreview.id, $('preview-image'), 'preview-error');
     if (success) $('preview-image-wrap').querySelector('.preview-placeholder').hidden = true;
     drawPreviewList();
@@ -482,7 +600,7 @@ $('preview-filter').addEventListener('input', drawPreviewList);
 $('refresh-preview').addEventListener('click', loadPreviews);
 $('save-preview-selection').addEventListener('click', applyPreviewSelection);
 
-/* Template editor: manage HTML and CSS files only. Bindings and theme selection live in previews. */
+/* Template editor: each HTML file owns its markup, styles and optional scripts. */
 let editorMode = 'idle';
 let selectedKind = null;
 
@@ -511,25 +629,20 @@ async function loadEditorFiles() {
 
 function drawEditorFiles() {
   const key = $('editor-filter').value.trim().toLocaleLowerCase();
-  const drawGroup = (kind, targetId, countId) => {
-    const list = $(targetId);
-    list.replaceChildren();
-    const all = editorFiles.filter(item => item.kind === kind);
-    const rows = all.filter(item => item.name.toLocaleLowerCase().includes(key));
-    $(countId).textContent = all.length + ' 个文件';
-    for (const item of rows) {
-      const button = node('button', undefined, 'editor-file-option' + (selectedFile === item.name ? ' active' : ''));
-      button.type = 'button';
-      button.append(node('span', kind === 'html' ? 'HTML' : 'CSS', 'file-type'));
-      button.append(node('span', item.name.replace(/^(html|css)\//, ''), 'editor-file-name'));
-      if (item.overridden) button.append(node('i', undefined, 'override-dot'));
-      button.addEventListener('click', () => selectEditorFile(item.name));
-      list.append(button);
-    }
-    if (!rows.length) list.append(node('p', key ? '没有匹配的文件。' : '暂无文件。', 'empty'));
-  };
-  drawGroup('html', 'editor-html-list', 'editor-html-count');
-  drawGroup('css', 'editor-css-list', 'editor-css-count');
+  const list = $('editor-html-list');
+  list.replaceChildren();
+  const rows = editorFiles.filter(item => item.name.toLocaleLowerCase().includes(key));
+  $('editor-html-count').textContent = editorFiles.length + ' 个文件';
+  for (const item of rows) {
+    const button = node('button', undefined, 'editor-file-option' + (selectedFile === item.name ? ' active' : ''));
+    button.type = 'button';
+    button.append(node('span', 'HTML', 'file-type'));
+    button.append(node('span', item.name.replace(/^html\//, ''), 'editor-file-name'));
+    if (item.overridden) button.append(node('i', undefined, 'override-dot'));
+    button.addEventListener('click', () => selectEditorFile(item.name));
+    list.append(button);
+  }
+  if (!rows.length) list.append(node('p', key ? '没有匹配的模板。' : '暂无模板。', 'empty'));
 }
 
 function clearEditorSelection() {
@@ -558,13 +671,13 @@ function updateEditorState() {
     : Boolean(selectedFile && dirty);
   $('editor-save').disabled = !canSave;
   $('editor-save').textContent = isNew ? '创建并保存' : '保存修改';
-  $('editor-reset').hidden = isNew || !file || !file.overridden || file.custom || file.version || file.theme;
+  $('editor-reset').hidden = isNew || !file || !file.overridden || file.custom || file.version;
   $('editor-reset').disabled = $('editor-reset').hidden;
-  $('editor-delete').hidden = isNew || !file || !(file.custom || file.version || file.theme);
+  $('editor-delete').hidden = isNew || !file || !(file.custom || file.version);
   $('editor-delete').disabled = $('editor-delete').hidden;
   $('editor-new-file-row').hidden = !isNew;
   if (isNew) {
-    $('editor-file-status').textContent = selectedKind === 'html' ? '新建 HTML 模板' : '新建 CSS 主题';
+    $('editor-file-status').textContent = '新建独立 HTML 模板';
   } else if (selectedFile) {
     $('editor-file-status').textContent = dirty
       ? '有未保存修改'
@@ -583,7 +696,7 @@ async function selectEditorFile(name) {
   try {
     const data = await api('editor/file?' + new URLSearchParams({ name }));
     selectedFile = name;
-    selectedKind = name.startsWith('css/') ? 'css' : 'html';
+    selectedKind = 'html';
     editorMode = 'edit';
     editorRevision = data.revision;
     editorOriginal = data.content;
@@ -600,25 +713,21 @@ async function selectEditorFile(name) {
   }
 }
 
-function startNewEditorFile(kind) {
+function startNewEditorFile() {
   if ((editorMode === 'new' || selectedFile) && editorHasUnsavedChanges()) {
     if (!window.confirm('当前文件有未保存修改，确定放弃并新建文件吗？')) return;
   }
   selectedFile = null;
-  selectedKind = kind;
+  selectedKind = 'html';
   editorMode = 'new';
   editorRevision = '';
-  editorOriginal = kind === 'html'
-    ? '<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width,initial-scale=1">\n  <title>{{ card.title }}</title>\n</head>\n<body>\n  <main>\n    <h1>{{ card.title }}</h1>\n  </main>\n</body>\n</html>\n'
-    : '/* Aa Warframe custom theme */\n';
-  $('editor-file-name').textContent = kind === 'html' ? '新建 HTML 模板' : '新建 CSS 主题';
+  editorOriginal = '<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width,initial-scale=1">\n  <title>{{ card.title }}</title>\n  <style>\n    /* CSS styles for this feature */\n  </style>\n</head>\n<body>\n  <main>\n    <h1>{{ card.title }}</h1>\n  </main>\n  <script>\n    // Optional feature-specific JavaScript\n  </script>\n</body>\n</html>\n';
+  $('editor-file-name').textContent = '新建独立 HTML 模板';
   $('editor-content').disabled = false;
   $('editor-content').value = editorOriginal;
   $('editor-new-name').value = '';
   $('editor-new-file-row').hidden = false;
-  $('editor-new-file-hint').textContent = kind === 'html'
-    ? '保存时会自动添加 .html 扩展名；新模板不需要预先绑定功能。'
-    : '保存时会自动添加 .css 扩展名；主题启用与切换请在渲染预览中完成。';
+  $('editor-new-file-hint').textContent = '保存时会自动添加 .html 扩展名；样式和脚本直接写在模板文件中。';
   $('editor-message').textContent = '';
   $('editor-error').textContent = '';
   drawEditorFiles();
@@ -630,7 +739,6 @@ $('editor-content').addEventListener('input', updateEditorState);
 $('editor-filter').addEventListener('input', drawEditorFiles);
 $('editor-new-name').addEventListener('input', updateEditorState);
 $('editor-new-html').addEventListener('click', () => startNewEditorFile('html'));
-$('editor-new-css').addEventListener('click', () => startNewEditorFile('css'));
 
 async function saveEditorFile() {
   const button = $('editor-save');
@@ -676,7 +784,7 @@ async function saveEditorFile() {
 
 async function resetEditorFile() {
   const file = editorFiles.find(item => item.name === selectedFile);
-  if (!selectedFile || !file || !file.overridden || file.custom || file.version || file.theme) return;
+  if (!selectedFile || !file || !file.overridden || file.custom || file.version) return;
   if (!window.confirm('恢复这个文件的安装包内置版本？本地覆盖将被删除。')) return;
   $('editor-reset').disabled = true;
   try {
@@ -693,7 +801,7 @@ async function resetEditorFile() {
 
 async function deleteEditorFile() {
   const file = editorFiles.find(item => item.name === selectedFile);
-  if (!file || !(file.custom || file.version || file.theme)) return;
+  if (!file || !(file.custom || file.version)) return;
   if (!window.confirm('确定删除自定义文件「' + selectedFile + '」？如果预览中正在使用它，对应选择会自动恢复默认。')) return;
   try {
     await api('editor/file?' + new URLSearchParams({ name: selectedFile }), 'DELETE');
