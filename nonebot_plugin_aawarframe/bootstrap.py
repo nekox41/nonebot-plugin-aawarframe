@@ -69,7 +69,7 @@ class Runtime:
         self.config_revision = self.grq.write_setting(
             "app_config", self.config.persisted(), self.config_revision
         )
-        self.admin = AdminServer(self, config) if config.aawarframe_admin_enabled else None
+        self.admin = AdminServer(self, config)
         self.http = HttpClient(config.aawarframe_http_timeout)
         self.world_http = (
             HttpClient(
