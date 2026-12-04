@@ -209,6 +209,14 @@ def setup() -> None:
 
     @driver.on_startup
     async def startup():
+        # Fail before constructing Runtime resources if the configured driver
+        # cannot host the required WebUI.
+        if getattr(driver, "type", None) != "fastapi":
+            raise RuntimeError(
+                "AaWarframe WebUI 需要 NoneBot FastAPI Driver。"
+                "请执行 nb driver install fastapi，并设置 "
+                "DRIVER=~fastapi+~httpx+~websockets。"
+            )
         # Runtime.__init__ synchronously restores the verified packaged snapshot;
         # startup must not perform any network acquisition.
         await get_runtime().start()
