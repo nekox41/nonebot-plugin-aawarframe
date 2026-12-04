@@ -56,7 +56,21 @@ nonebot.load_plugin("nonebot_plugin_aawarframe")
 
 ## WebUI
 
-插件启动后会自动启动本机 WebUI。默认访问地址为 `http://127.0.0.1:8443`，无需口令。服务仅监听本机回环地址；远程访问请使用 SSH 本地端口转发，不要将端口转发到公网。
+WebUI 使用 NoneBot2 的 FastAPI Driver，与 NoneBot 共用同一个 HTTP 服务，不会额外启动 Uvicorn 或占用独立端口。请在 NoneBot 项目虚拟环境中安装驱动器：
+
+```bash
+nb driver install fastapi
+```
+
+然后在 NoneBot 的环境配置（`.env`）中启用 FastAPI，并保留原有的 HTTPX、WebSocket 客户端能力：
+
+```dotenv
+DRIVER=~fastapi+~httpx+~websockets
+```
+
+如果你的项目不使用其中某个客户端能力，可以按实际需要删去对应的 `+~httpx` 或 `+~websockets`。注意，安装驱动器不会自动修改 `DRIVER` 配置；修改后需要重启 NoneBot。
+
+WebUI 地址为 `http://127.0.0.1:8080/aawarframe/`（默认 NoneBot 端口为 8080）。如果 NoneBot 的 `PORT` 不同，请使用相同端口。WebUI 不需要口令，仅允许本机连接；远程访问请使用 SSH 本地端口转发，不要将其直接暴露到公网。
 
 ## 图片渲染
 
