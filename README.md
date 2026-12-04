@@ -16,6 +16,8 @@
 
 支持 QQ 官方机器人和 OneBot V11。查询结果会整理成图片卡片，尽量让信息一眼就能看清。
 
+WebUI 使用 NoneBot2 FastAPI Driver，与机器人共用 HTTP 服务。安装和 Driver 配置请参阅[安装指南](docs/installation.md#通过-pypi-安装)。
+
 ## 能做什么
 
 - 查看世界状态、裂缝、赏金和每周轮换
