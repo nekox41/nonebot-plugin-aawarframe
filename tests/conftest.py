@@ -9,7 +9,7 @@ from pathlib import Path
 import nonebot
 import pytest
 
-nonebot.init(driver="~none", render={"provider": "playwright", "startup": "off"})
+nonebot.init(driver="~fastapi", render={"provider": "playwright", "startup": "off"})
 assert nonebot.load_plugin("nonebot_plugin_aawarframe") is not None
 
 # The production wheel ships an offline archive, not unpacked JSON files.
