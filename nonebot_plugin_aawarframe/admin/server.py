@@ -984,6 +984,15 @@ class AdminServer:
             logger.warning("WebUI 在 %s 秒内未能正常退出，将取消服务任务", self.STOP_TIMEOUT)
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+        except asyncio.CancelledError:
+            # A cancelled Uvicorn child is not cancellation of the shutdown caller.
+            # Preserve caller cancellation, but do not let an already-cancelled
+            # child prevent the remaining Runtime resources from being closed.
+            if not task.cancelled():
+                raise
+            logger.debug("WebUI 服务任务已提前取消")
         finally:
-            self.task = None
-            self.server = None
+            # Do not drop references if the shutdown caller itself was cancelled.
+            if task.done():
+                self.task = None
+                self.server = None
