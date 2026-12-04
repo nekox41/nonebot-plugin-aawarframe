@@ -39,9 +39,10 @@ def test_legacy_config_is_imported_once_and_secret_is_not_persisted(tmp_path, mo
     assert migrated.aawarframe_riven_passive is True
     assert migrated.aawarframe_admin_enabled is True
     assert "aawarframe_admin_password" not in registry.values["app_config"][0]
-    assert json.loads(Path("data/aawarframe/bootstrap.json").read_text())["data_dir"] == str(
-        (tmp_path / "custom-data").resolve()
-    )
+    stored_path = json.loads(Path("data/aawarframe/bootstrap.json").read_text())["data_dir"]
+    assert (Path(stored_path) if Path(stored_path).is_absolute() else Path.cwd() / stored_path).resolve() == (
+        tmp_path / "custom-data"
+    ).resolve()
 
     password_file = tmp_path / "custom-data" / "admin" / "password"
     assert password_file.read_text().strip() == "legacy-admin-password-123"
@@ -57,3 +58,22 @@ def test_legacy_config_is_imported_once_and_secret_is_not_persisted(tmp_path, mo
 def test_runtime_config_validates_persisted_values():
     config = RuntimeConfig.model_validate({"aawarframe_http_timeout": 18})
     assert config.aawarframe_http_timeout == 18
+
+
+def test_relative_data_directory_pointer_survives_deployment_move(tmp_path, monkeypatch):
+    from nonebot_plugin_aawarframe.config import resolve_data_dir
+
+    old_root = tmp_path / "old-root"
+    old_root.mkdir()
+    monkeypatch.chdir(old_root)
+    original = resolve_data_dir(Path("custom-data"))
+    (original / "sentinel.txt").write_text("preserve", encoding="utf-8")
+
+    monkeypatch.chdir(tmp_path)
+    new_root = tmp_path / "new-root"
+    old_root.rename(new_root)
+    monkeypatch.chdir(new_root)
+
+    restored = resolve_data_dir(Path("data/aawarframe"))
+    assert restored == (new_root / "custom-data").resolve()
+    assert (restored / "sentinel.txt").read_text(encoding="utf-8") == "preserve"
