@@ -1,4 +1,4 @@
-# 作用：提供仅监听本机回环地址的 HTTP 管理 API 和网页管理台。
+# 作用：提供挂载在 NoneBot FastAPI Driver 上的本机管理 API 和网页管理台。
 # 编写日期：2026-11-13
 # 作者：Aameow
 
@@ -287,7 +287,7 @@ def create_app(runtime, override_dir: Path | None = None):
     async def stylesheet():
         return FileResponse(STATIC / "style.css", media_type="text/css")
 
-    # The service binds exclusively to loopback, so browser access has no login gate.
+    # The middleware enforces loopback-only access, so no login gate is required.
     auth = []
     selections = {"templates": {}}
 
