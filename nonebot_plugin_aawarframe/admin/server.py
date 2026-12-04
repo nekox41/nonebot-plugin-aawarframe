@@ -323,7 +323,7 @@ def create_app(
             raise HTTPException(503, "当前管理台未配置口令文件")
         token_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         temporary = token_file.with_name(token_file.name + ".tmp")
-        temporary.write_text(payload.password + "\\n", encoding="utf-8")
+        temporary.write_text(payload.password + "\n", encoding="utf-8")
         temporary.chmod(0o600)
         temporary.replace(token_file)
         token_state["digest"] = hashlib.sha256(payload.password.encode()).digest()
