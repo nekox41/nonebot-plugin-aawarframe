@@ -109,7 +109,17 @@
   </section>
 </section>
 <section id="ocr-view" class="page-view" hidden><div class="page-heading"><h1>OCR 模型</h1></div><section class="surface-card"><div id="ocr-files"></div><p id="ocr-error" class="error"></p></section></section>
-<section id="updates-view" class="page-view" hidden><div class="page-heading"><h1>版本与更新</h1></div><section class="surface-card"><h2 id="installed-version">—</h2><a href="https://github.com/nekox41/nonebot-plugin-aawarframe/releases" target="_blank" rel="noopener noreferrer">查看 Release</a><p id="updates-error" class="error"></p></section></section>
+<section id="updates-view" class="page-view" hidden><div class="page-heading"><h1>版本与更新</h1><button id="check-updates" class="button secondary">检查更新</button></div>
+  <section class="surface-card settings-card">
+    <h2>当前安装版本：<span id="installed-version">—</span></h2>
+    <p id="update-status" class="settings-hint">尚未检查最新版本。</p>
+    <p>最新 Release：<strong id="latest-version">—</strong></p>
+    <p id="release-published" class="settings-hint"></p>
+    <a id="release-link" href="https://github.com/nekox41/nonebot-plugin-aawarframe/releases" target="_blank" rel="noopener noreferrer">查看 Release 与更新说明</a>
+    <p id="release-notes" class="settings-hint"></p>
+    <p class="settings-hint">此页面仅检查版本并查看更新说明；插件更新请通过你的 NoneBot 部署方式完成。</p>
+    <p id="updates-error" class="error" role="alert"></p>
+  </section></section>
 <section id="previews-view" class="page-view" hidden>
         <div class="page-heading">
           <div><p class="eyebrow">RENDER LAB / 02</p><h1>渲染与模板</h1></div>

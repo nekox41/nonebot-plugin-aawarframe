@@ -267,7 +267,33 @@ async function loadGroups(){try{qqGroups=(await api('groups')).items; drawGroups
 function drawGroups(){const q=$('group-search').value.toLowerCase(); const body=$('group-list');body.replaceChildren(); for(const g of qqGroups.filter(g=>g.group_id.toLowerCase().includes(q))){const tr=node('tr'), cell=node('td',g.group_id), action=node('td'), b=node('button',undefined,'group-switch');b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-label',g.group_id);b.setAttribute('aria-checked',String(g.enabled));b.onclick=async()=>{b.disabled=true;try{await api('groups','PUT',{bot_id:g.bot_id,group_id:g.group_id,enabled:!g.enabled});g.enabled=!g.enabled;b.setAttribute('aria-checked',String(g.enabled));toast('已保存');}catch(e){showError('groups-error',e);}finally{b.disabled=false;}};action.append(b);tr.append(cell,action);body.append(tr);} if(!body.children.length){const tr=node('tr'),td=node('td','暂无群组','empty');td.colSpan=2;tr.append(td);body.append(tr);}}
 $('group-search').addEventListener('input',drawGroups);
 async function loadOCR(){try{const d=await api('overview');$('ocr-files').replaceChildren(...d.models.map(m=>node('p',m.name+' · '+(m.exists?'文件就绪':'缺失'))));}catch(e){showError('ocr-error',e);}}
-async function loadUpdates(){try{$('installed-version').textContent=(await api('overview')).version;}catch(e){showError('updates-error',e);}}
+async function loadUpdates() {
+  const button = $('check-updates');
+  button.disabled = true;
+  $('updates-error').textContent = '';
+  $('update-status').textContent = '正在检查 GitHub 最新 Release…';
+  try {
+    const data = await api('updates');
+    $('installed-version').textContent = data.installed_version;
+    $('latest-version').textContent = data.latest_version || '暂无正式 Release';
+    $('update-status').textContent = data.update_available === true
+      ? '发现新版本，建议查看更新说明。'
+      : data.update_available === false
+        ? '当前已是最新版本。'
+        : '无法自动比较版本，请查看 Release 页面。';
+    $('release-published').textContent = data.published_at
+      ? '发布时间：' + new Date(data.published_at).toLocaleString()
+      : '';
+    $('release-link').href = data.release_url || 'https://github.com/nekox41/nonebot-plugin-aawarframe/releases';
+    $('release-notes').textContent = data.release_notes || '';
+  } catch (error) {
+    $('update-status').textContent = '版本检查失败。';
+    showError('updates-error', error);
+  } finally {
+    button.disabled = false;
+  }
+}
+$('check-updates').addEventListener('click', loadUpdates);
 $('refresh-dashboard').addEventListener('click', loadDashboard);
 
 /* Resource aliases */
