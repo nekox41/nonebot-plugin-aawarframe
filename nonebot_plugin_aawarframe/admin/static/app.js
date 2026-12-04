@@ -130,6 +130,8 @@ const configFields = {
   'cfg-worldstate-proxy': 'worldstate_proxy',
   'cfg-worldstate-ttl': 'worldstate_ttl',
   'cfg-market-ttl': 'market_ttl',
+  'cfg-wiki-ttl': 'wiki_ttl',
+  'cfg-wiki-interval': 'wiki_interval',
   'cfg-theme': 'theme',
   'cfg-render-concurrency': 'render_concurrency',
   'cfg-riven-passive': 'riven_passive',
