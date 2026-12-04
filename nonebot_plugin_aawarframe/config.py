@@ -101,19 +101,31 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
     if first_import:
         settings = RuntimeConfig.from_legacy(legacy)
         registry.write_setting("app_config", settings.persisted(), revision)
-        # Publish the one-time path pointer only after the SQLite migration is durable.
-        settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
+
+        # Persist the legacy credential before publishing the bootstrap pointer.
+        # A crash during first migration must not strand an existing admin password.
+        pointer = Path("data/aawarframe/bootstrap.json")
+        data_dir = (
+            resolve_data_dir(settings.aawarframe_cache_dir)
+            if pointer.is_file()
+            else Path(settings.aawarframe_cache_dir).expanduser().resolve()
+        )
+        password_file = data_dir / "admin" / "password"
+        if legacy.aawarframe_admin_password and not password_file.exists():
+            password_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            temporary = password_file.with_suffix(".tmp")
+            temporary.write_text(
+                legacy.aawarframe_admin_password.get_secret_value() + "\n",
+                encoding="utf-8",
+            )
+            os.chmod(temporary, 0o600)
+            temporary.replace(password_file)
+        settings.aawarframe_cache_dir = resolve_data_dir(data_dir)
     else:
         settings = RuntimeConfig.model_validate(raw)
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
 
     password_file = settings.aawarframe_cache_dir / "admin" / "password"
-    if first_import and legacy.aawarframe_admin_password:
-        password_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        temporary = password_file.with_suffix(".tmp")
-        temporary.write_text(legacy.aawarframe_admin_password.get_secret_value() + "\n", encoding="utf-8")
-        os.chmod(temporary, 0o600)
-        temporary.replace(password_file)
-    elif not password_file.exists() and legacy.aawarframe_admin_password:
+    if not password_file.exists() and legacy.aawarframe_admin_password:
         settings.aawarframe_admin_password = legacy.aawarframe_admin_password
     return settings
