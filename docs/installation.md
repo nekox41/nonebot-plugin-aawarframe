@@ -2,6 +2,30 @@
 
 插件需要 Python 3.12 和 NoneBot2。根据机器人使用的协议，选择对应的安装方式即可。
 
+**WebUI 必须使用 NoneBot2 FastAPI Driver。** 插件依赖会安装 FastAPI Driver 所需的 Python 包，但不会自动修改你的 NoneBot Driver 配置。
+
+如果尚未安装驱动器，可在 NoneBot 项目虚拟环境中执行：
+
+```bash
+nb driver install fastapi
+```
+
+也可以执行：
+
+```bash
+pip install "nonebot2[fastapi]"
+```
+
+然后在项目的 `.env` 中设置：
+
+```dotenv
+DRIVER=~fastapi+~httpx+~websockets
+```
+
+如果你原来使用 `DRIVER=~httpx+~websockets`，请将其替换为上面的配置。不要只追加 `~fastapi` 到末尾：FastAPI 必须作为服务端主驱动器，httpx 和 websockets 作为客户端混入驱动器。
+
+修改后需要完全重启 NoneBot。插件启动时会检查当前 Driver；如果不是 FastAPI Driver，会给出明确错误和安装提示。
+
 ## 通过 PyPI 安装
 
 QQ 官方机器人：
@@ -56,7 +80,7 @@ nonebot.load_plugin("nonebot_plugin_aawarframe")
 
 ## WebUI
 
-插件启动后会自动启动本机 WebUI。默认访问地址为 `http://127.0.0.1:8443`，无需口令。服务仅监听本机回环地址；远程访问请使用 SSH 本地端口转发，不要将端口转发到公网。
+WebUI 挂载在 NoneBot FastAPI Driver 的同一个 HTTP 服务中，与机器人共用 `HOST` 和 `PORT`，不再单独监听 8443。默认访问地址为 `http://127.0.0.1:8080`（如修改了 NoneBot 的 `HOST` / `PORT`，请使用对应地址）。WebUI 无需口令，但会同时校验 Host 和连接来源，只允许本机访问；远程访问请使用 SSH 本地端口转发，不要将服务暴露到公网。
 
 ## 图片渲染
 
