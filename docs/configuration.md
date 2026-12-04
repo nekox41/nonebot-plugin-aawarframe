@@ -10,11 +10,15 @@
 
 ## WebUI 访问
 
-NoneBot 启动时会同步等待 WebUI 完成监听，默认地址为：
+WebUI 挂载在 NoneBot FastAPI Driver 的 HTTP 应用中，与机器人共用 `HOST` 和 `PORT`，不再单独启动 Uvicorn 或监听 8443。默认访问地址为 `http://127.0.0.1:8080`。WebUI 不需要口令，但会校验 Host 和连接来源，仅允许本机访问。需要远程管理时，请使用 SSH 本地端口转发。
 
-`http://127.0.0.1:8443`
+必须安装并启用 FastAPI Driver：
 
-WebUI 不需要口令，浏览器输入地址即可访问。为避免未授权访问，服务固定监听本机回环地址，不支持直接暴露到公网。需要远程管理时，请使用 SSH 本地端口转发。
+```dotenv
+DRIVER=~fastapi+~httpx+~websockets
+```
+
+如果当前配置为 `DRIVER=~httpx+~websockets`，请替换为上面的配置。安装方式见[安装指南](installation.md#通过-pypi-安装)。
 
 在「功能设置」中修改网络、缓存、渲染、紫卡识别、命令和其他插件选项。部分设置需要重启后生效，界面会明确标记。QQ 群消息开关独立位于「QQ群配置」。
 
