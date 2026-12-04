@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 from pydantic import SecretStr
 
@@ -44,12 +43,15 @@ def test_legacy_config_is_imported_once_and_secret_is_not_persisted(tmp_path, mo
         (tmp_path / "custom-data").resolve()
     )
 
+    password_file = tmp_path / "custom-data" / "admin" / "password"
+    assert password_file.read_text().strip() == "legacy-admin-password-123"
+
     # Later environment values must not overwrite the persisted WebUI configuration.
     changed_environment = Config(aawarframe_http_timeout=55)
     restored = load_runtime_config(registry, changed_environment)
     assert restored.aawarframe_http_timeout == 21
     assert restored.aawarframe_cache_dir == (tmp_path / "custom-data").resolve()
-    assert restored.aawarframe_admin_password.get_secret_value() == "legacy-admin-password-123"
+    assert password_file.read_text().strip() == "legacy-admin-password-123"
 
 
 def test_runtime_config_validates_persisted_values():

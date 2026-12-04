@@ -85,7 +85,8 @@ def resolve_data_dir(legacy_dir: Path) -> Path:
 def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
     """Load persisted config or perform an idempotent one-time legacy import."""
     raw, revision = registry.read_setting("app_config", None)
-    if raw is None:
+    first_import = raw is None
+    if first_import:
         settings = RuntimeConfig.from_legacy(legacy)
         registry.write_setting("app_config", settings.persisted(), revision)
     else:
@@ -93,6 +94,12 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
 
     password_file = settings.aawarframe_cache_dir / "admin" / "password"
-    if not password_file.exists() and legacy.aawarframe_admin_password:
+    if first_import and legacy.aawarframe_admin_password:
+        password_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        temporary = password_file.with_suffix(".tmp")
+        temporary.write_text(legacy.aawarframe_admin_password.get_secret_value() + "\\n", encoding="utf-8")
+        os.chmod(temporary, 0o600)
+        temporary.replace(password_file)
+    elif not password_file.exists() and legacy.aawarframe_admin_password:
         settings.aawarframe_admin_password = legacy.aawarframe_admin_password
     return settings
