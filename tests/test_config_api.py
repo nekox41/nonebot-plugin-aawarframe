@@ -1,4 +1,3 @@
-from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -107,7 +106,7 @@ async def test_admin_password_can_be_rotated_and_is_persisted(tmp_path):
             "/api/admin/password", json={"password": "replacement-password-456"}
         )
         assert changed.status_code == 200
-        assert token_file.read_text().rstrip("\\r\\n") == "replacement-password-456"
+        assert token_file.read_text().rstrip("\r\n") == "replacement-password-456"
 
         old_session = await client.get("/api/session")
         assert old_session.status_code == 401
