@@ -503,6 +503,70 @@ def create_app(
             ],
         }
 
+    @app.get("/api/updates", dependencies=auth)
+    async def check_updates():
+        from importlib.metadata import version, PackageNotFoundError
+
+        try:
+            installed = version("nonebot-plugin-aawarframe")
+        except PackageNotFoundError:
+            installed = "开发版本"
+
+        cache = getattr(app.state, "release_cache", None)
+        now = monotonic()
+        if cache and now - cache["checked_at"] < 900:
+            return {**cache["value"], "installed_version": installed}
+
+        import httpx
+
+        try:
+            async with httpx.AsyncClient(
+                timeout=8.0,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": "nonebot-plugin-aawarframe",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+            ) as client:
+                response = await client.get(
+                    "https://api.github.com/repos/nekox41/nonebot-plugin-aawarframe/releases/latest"
+                )
+            if response.status_code == 404:
+                value = {
+                    "installed_version": installed, "latest_version": None,
+                    "update_available": None, "release_url": None,
+                    "published_at": None, "release_notes": "",
+                }
+            else:
+                response.raise_for_status()
+                release = response.json()
+                if not isinstance(release, dict):
+                    raise ValueError("GitHub Release 响应格式无效")
+                latest = str(release.get("tag_name") or "").strip()
+                def version_key(value):
+                    match = re.match(r"^v?(\d+(?:\.\d+)*)", value)
+                    return tuple(int(part) for part in match.group(1).split(".")) if match else None
+                current_key, latest_key = version_key(installed), version_key(latest)
+                newer = None
+                if current_key is not None and latest_key is not None:
+                    width = max(len(current_key), len(latest_key))
+                    newer = (latest_key + (0,) * (width - len(latest_key))) > (
+                        current_key + (0,) * (width - len(current_key))
+                    )
+                value = {
+                    "installed_version": installed,
+                    "latest_version": latest or None,
+                    "update_available": newer,
+                    "release_url": release.get("html_url"),
+                    "published_at": release.get("published_at"),
+                    "release_notes": str(release.get("body") or "")[:3000],
+                }
+            app.state.release_cache = {"checked_at": now, "value": value}
+            return value
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+            logger.warning("检查 GitHub Release 失败：%s", exc)
+            raise HTTPException(502, "暂时无法获取 GitHub Release 信息，请稍后重试。") from exc
+
     @app.get("/api/subscriptions", dependencies=auth)
     async def subscriptions():
         store = runtime.subscriptions.store
