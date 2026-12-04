@@ -33,7 +33,7 @@ class Runtime:
 @pytest.fixture
 def client():
     runtime = Runtime()
-    app = create_app(runtime, "long-test-password-12345")
+    app = create_app(runtime)
     transport = httpx.ASGITransport(app=app)
     return runtime, httpx.AsyncClient(transport=transport, base_url="https://test")
 
@@ -41,7 +41,6 @@ def client():
 async def test_runtime_config_api_persists_and_applies(client):
     runtime, http = client
     async with http:
-        http.headers["Authorization"] = "Bearer long-test-password-12345"
         initial = await http.get("/api/config")
         assert initial.status_code == 200
         assert initial.json()["values"]["http_timeout"] == 12
@@ -115,7 +114,6 @@ async def test_qq_group_switch_api_persists_only_known_groups():
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="https://test"
     ) as client:
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
         listed = await client.get("/api/groups")
         assert listed.status_code == 200
         assert listed.json()["items"] == [{
