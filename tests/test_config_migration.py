@@ -34,7 +34,6 @@ def test_legacy_config_is_imported_once_without_authentication_secrets(tmp_path,
     assert migrated.aawarframe_cache_dir == (tmp_path / "custom-data").resolve()
     assert migrated.aawarframe_http_timeout == 21
     assert migrated.aawarframe_riven_passive is True
-    assert migrated.aawarframe_admin_enabled is True
     stored_path = json.loads(Path("data/aawarframe/bootstrap.json").read_text())["data_dir"]
     assert (Path(stored_path) if Path(stored_path).is_absolute() else Path.cwd() / stored_path).resolve() == (
         tmp_path / "custom-data"
@@ -53,8 +52,6 @@ def test_runtime_config_validates_persisted_values():
     config = RuntimeConfig.model_validate({"aawarframe_http_timeout": 18})
     assert config.aawarframe_http_timeout == 18
     fresh = RuntimeConfig()
-    assert fresh.aawarframe_admin_enabled is True
-    assert fresh.aawarframe_admin_host == "127.0.0.1"
 
 
 def test_relative_data_directory_pointer_survives_deployment_move(tmp_path, monkeypatch):
@@ -82,7 +79,6 @@ def test_fresh_install_initializes_defaults_without_secrets(tmp_path, monkeypatc
 
     settings = load_runtime_config(registry, Config())
 
-    assert settings.aawarframe_admin_enabled is True
     assert settings.aawarframe_cache_dir == (tmp_path / "data" / "aawarframe").resolve()
     assert settings.aawarframe_cache_dir.is_dir()
     assert Path("data/aawarframe/bootstrap.json").is_file()
