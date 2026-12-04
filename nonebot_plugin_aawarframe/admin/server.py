@@ -54,6 +54,10 @@ class ControlUpdateInput(BaseModel):
     settings: dict
 
 
+class SubscriptionDeleteInput(BaseModel):
+    subscription_id: int = Field(gt=0)
+
+
 class GroupInput(BaseModel):
     bot_id: str
     group_id: str
@@ -468,6 +472,29 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 "ocr_running": process is not None and process.returncode is None,
                 "models": [{"name": name, "exists": (models / name).is_file()}
                            for name in ("det.onnx", "rec.onnx", "warframe_riven_dict.txt")]}
+
+    @app.get("/api/subscriptions", dependencies=auth)
+    async def subscriptions():
+        store = runtime.subscriptions.store
+        items = await asyncio.to_thread(store.all_active)
+        return {"items": [
+            {"id": item.id, "number": item.number, "bot_id": item.bot_id,
+             "group_id": item.group_id, "user_id": item.user_id, "kind": item.kind,
+             "label": item.label, "created_at": item.created_at.isoformat()}
+            for item in items
+        ]}
+
+    @app.delete("/api/subscriptions", dependencies=auth)
+    async def delete_subscription(payload: SubscriptionDeleteInput):
+        store = runtime.subscriptions.store
+        items = await asyncio.to_thread(store.all_active)
+        target = next((item for item in items if item.id == payload.subscription_id), None)
+        if target is None:
+            raise HTTPException(404, "订阅记录不存在")
+        removed = await asyncio.to_thread(
+            store.remove, target.id, target.bot_id, target.group_id, target.user_id
+        )
+        return {"ok": removed}
 
     @app.get("/api/groups", dependencies=auth)
     async def groups():

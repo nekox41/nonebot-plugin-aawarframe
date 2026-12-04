@@ -142,6 +142,31 @@ const configFields = {
   'cfg-admin-port': 'admin_port',
   'cfg-ocr-python': 'ocr_python'
 };
+async function loadSubscriptions() {
+  try {
+    const data = await api('subscriptions');
+    const body = $('subscription-list'); body.replaceChildren();
+    for (const item of data.items) {
+      const row = node('tr');
+      row.append(node('td', item.group_id), node('td', item.user_id),
+        node('td', item.kind), node('td', item.label),
+        node('td', new Date(item.created_at).toLocaleString()));
+      const action = node('td');
+      const remove = node('button', '取消', 'button subtle');
+      remove.type = 'button';
+      remove.onclick = async () => {
+        remove.disabled = true;
+        try { await api('subscriptions', 'DELETE', {subscription_id:item.id}); await loadSubscriptions(); toast('订阅已取消'); }
+        catch (error) { showError('subscriptions-error', error); remove.disabled = false; }
+      };
+      action.append(remove); row.append(action); body.append(row);
+    }
+    if (!data.items.length) { const row=node('tr'),cell=node('td','暂无订阅记录','empty');cell.colSpan=6;row.append(cell);body.append(row); }
+    $('subscriptions-error').textContent = '';
+  } catch (error) { showError('subscriptions-error', error); }
+}
+$('refresh-subscriptions').addEventListener('click', loadSubscriptions);
+
 async function loadControl() {
   const data = await api('control');
   controlState = data;
@@ -190,7 +215,7 @@ $('save-control').addEventListener('click', saveControl);
 
 async function loadSettings() {
   try {
-    const [data] = await Promise.all([api('config'), loadControl()]);
+    const [data] = await Promise.all([api('config'), loadControl(), loadSubscriptions()]);
     $('cfg-data-dir').value = data.values.data_dir || '';
     for (const [id, key] of Object.entries(configFields)) {
       const field = $(id), value = data.values[key];
