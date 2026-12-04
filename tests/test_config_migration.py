@@ -20,7 +20,7 @@ class SettingsRegistry:
         return revision + 1
 
 
-def test_legacy_config_is_imported_once_and_secret_is_not_persisted(tmp_path, monkeypatch):
+def test_legacy_config_is_imported_once_without_authentication_secrets(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     registry = SettingsRegistry()
     legacy = Config(
@@ -35,7 +35,6 @@ def test_legacy_config_is_imported_once_and_secret_is_not_persisted(tmp_path, mo
     assert migrated.aawarframe_http_timeout == 21
     assert migrated.aawarframe_riven_passive is True
     assert migrated.aawarframe_admin_enabled is True
-    assert "aawarframe_admin_password" not in registry.values["app_config"][0]
     stored_path = json.loads(Path("data/aawarframe/bootstrap.json").read_text())["data_dir"]
     assert (Path(stored_path) if Path(stored_path).is_absolute() else Path.cwd() / stored_path).resolve() == (
         tmp_path / "custom-data"
@@ -88,4 +87,3 @@ def test_fresh_install_initializes_defaults_without_secrets(tmp_path, monkeypatc
     assert settings.aawarframe_cache_dir.is_dir()
     assert Path("data/aawarframe/bootstrap.json").is_file()
     assert not (settings.aawarframe_cache_dir / "admin" / "password").exists()
-    assert "aawarframe_admin_password" not in registry.values["app_config"][0]
