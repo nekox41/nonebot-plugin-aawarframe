@@ -380,7 +380,8 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
     @app.get("/api/config", dependencies=auth)
     async def get_config():
         config = runtime.config
-        options = runtime.control.settings.options
+        control = getattr(runtime, "control", None)
+        options = getattr(getattr(control, "settings", None), "options", None)
         return {
             "revision": runtime.config_revision,
             "values": {
@@ -395,8 +396,8 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
                 "admin_host": config.aawarframe_admin_host,
                 "admin_port": config.aawarframe_admin_port,
-                "wiki_ttl": options.wiki_ttl,
-                "wiki_interval": options.wiki_interval,
+                "wiki_ttl": getattr(options, "wiki_ttl", 300),
+                "wiki_interval": getattr(options, "wiki_interval", 1),
             },
         }
 
