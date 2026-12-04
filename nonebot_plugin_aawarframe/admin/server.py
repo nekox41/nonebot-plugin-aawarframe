@@ -749,15 +749,19 @@ class AdminServer:
         directory = config.aawarframe_cache_dir / "admin"
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         token_file = directory / "password"
-        if config.aawarframe_admin_password:
-            token = config.aawarframe_admin_password.get_secret_value()
-        else:
-            if not token_file.exists():
-                fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(fd, "w") as stream:
-                    stream.write(secrets.token_urlsafe(32) + "\n")
-            token_file.chmod(0o600)
-            token = token_file.read_text().strip()
+        # Import a legacy password once, then keep the active credential on disk.
+        # New installations receive a random token; no environment value is needed later.
+        if not token_file.exists():
+            token = (
+                config.aawarframe_admin_password.get_secret_value()
+                if config.aawarframe_admin_password
+                else secrets.token_urlsafe(32)
+            )
+            fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as stream:
+                stream.write(token + "\n")
+        token_file.chmod(0o600)
+        token = token_file.read_text().strip()
         if len(token) < 16:
             raise ValueError("管理口令至少需要 16 个字符")
         app = create_app(self.runtime, token, directory / "overrides")

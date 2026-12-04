@@ -10,7 +10,7 @@ from nonebot import get_driver, get_plugin_config
 
 from .admin.control import Control
 from .admin.server import AdminServer
-from .config import Config
+from .config import Config, load_runtime_config, resolve_data_dir
 from .grq import GameResourceQuery, configure_grq
 from .infrastructure.http import HttpClient
 from .infrastructure.images import ItemImages
@@ -39,10 +39,10 @@ from .subscriptions import SubscriptionService
 
 
 class Runtime:
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, grq: GameResourceQuery | None = None):
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
-        self.grq = GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
+        self.grq = grq or GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
         configure_grq(self.grq)
         self.arbitration = ArbitrationService(self.grq, config.aawarframe_cache_dir)
         self.control = Control(
@@ -144,7 +144,15 @@ _runtime: Runtime | None = None
 def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
-        _runtime = Runtime(get_plugin_config(Config))
+        legacy = get_plugin_config(Config)
+        # Legacy environment values are imported once. The bootstrap pointer keeps
+        # custom data directories discoverable after users remove their old .env entries.
+        data_dir = resolve_data_dir(legacy.aawarframe_cache_dir)
+        legacy.aawarframe_cache_dir = data_dir
+        ensure_offline(data_dir)
+        grq = GameResourceQuery(data_dir / "registry.sqlite3")
+        settings = load_runtime_config(grq, legacy)
+        _runtime = Runtime(settings, grq)
     return _runtime
 
 

@@ -1,13 +1,16 @@
-# Desc: 实现 nonebot_plugin_aawarframe 层的 config 功能。
-# Date: 2026-11-15
-# Author: Aameow
+# Desc: 定义旧版环境变量配置及 WebUI 持久化运行配置。
+# 旧版 Config 仅用于首次启动迁移；运行期配置以 registry.sqlite3 的 app_config 为准。
 
+import json
+import os
 from pathlib import Path
 
 from pydantic import AnyHttpUrl, BaseModel, Field, SecretStr
 
 
 class Config(BaseModel):
+    """Legacy NoneBot plugin config. Kept only to import existing deployments once."""
+
     aawarframe_cache_dir: Path = Path("data/aawarframe")
     aawarframe_worldstate_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
     aawarframe_http_timeout: float = Field(default=12, gt=0, le=60)
@@ -15,13 +18,81 @@ class Config(BaseModel):
     aawarframe_market_ttl: float = Field(default=30, gt=0, le=90)
     aawarframe_theme: str = Field(default="default", pattern=r"^[a-zA-Z0-9_-]+$")
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
-
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
     aawarframe_riven_passive_cooldown: float = Field(default=60.0, ge=0.0, le=3600.0)
-
     aawarframe_admin_enabled: bool = False
     aawarframe_admin_host: str = "127.0.0.1"
     aawarframe_admin_port: int = Field(default=8443, ge=1024, le=65535)
     aawarframe_admin_password: SecretStr | None = Field(default=None, repr=False)
+
+
+class RuntimeConfig(BaseModel):
+    """Authoritative runtime configuration, stored in the plugin SQLite settings table."""
+
+    aawarframe_cache_dir: Path = Path("data/aawarframe")
+    aawarframe_worldstate_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
+    aawarframe_http_timeout: float = Field(default=12, gt=0, le=60)
+    aawarframe_worldstate_ttl: float = Field(default=45, gt=0, le=180)
+    aawarframe_market_ttl: float = Field(default=30, gt=0, le=90)
+    aawarframe_theme: str = Field(default="default", pattern=r"^[a-zA-Z0-9_-]+$")
+    aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
+    aawarframe_ocr_python: str | None = None
+    aawarframe_riven_passive: bool = False
+    aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
+    aawarframe_riven_passive_cooldown: float = Field(default=60.0, ge=0.0, le=3600.0)
+    aawarframe_admin_enabled: bool = True
+    aawarframe_admin_host: str = "127.0.0.1"
+    aawarframe_admin_port: int = Field(default=8443, ge=1024, le=65535)
+    # The secret is kept in admin/password, never in the SQLite config row.
+    aawarframe_admin_password: SecretStr | None = Field(default=None, repr=False)
+
+    @classmethod
+    def from_legacy(cls, legacy: Config) -> "RuntimeConfig":
+        values = legacy.model_dump()
+        values["aawarframe_admin_enabled"] = True
+        values["aawarframe_cache_dir"] = resolve_data_dir(legacy.aawarframe_cache_dir)
+        return cls.model_validate(values)
+
+    def persisted(self) -> dict:
+        return self.model_dump(mode="json", exclude={"aawarframe_admin_password"})
+
+
+def resolve_data_dir(legacy_dir: Path) -> Path:
+    """Resolve data directory from a one-time pointer, preserving custom legacy paths."""
+    pointer = Path("data/aawarframe/bootstrap.json")
+    if pointer.is_file():
+        try:
+            value = json.loads(pointer.read_text(encoding="utf-8"))
+            configured = value.get("data_dir")
+            if isinstance(configured, str) and configured:
+                return Path(configured).expanduser().resolve()
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    selected = Path(legacy_dir).expanduser().resolve()
+    pointer.parent.mkdir(parents=True, exist_ok=True)
+    temporary = pointer.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps({"data_dir": str(selected)}, ensure_ascii=False), encoding="utf-8"
+    )
+    os.chmod(temporary, 0o600)
+    temporary.replace(pointer)
+    return selected
+
+
+def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
+    """Load persisted config or perform an idempotent one-time legacy import."""
+    raw, revision = registry.read_setting("app_config", None)
+    if raw is None:
+        settings = RuntimeConfig.from_legacy(legacy)
+        registry.write_setting("app_config", settings.persisted(), revision)
+    else:
+        settings = RuntimeConfig.model_validate(raw)
+        settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
+
+    password_file = settings.aawarframe_cache_dir / "admin" / "password"
+    if not password_file.exists() and legacy.aawarframe_admin_password:
+        settings.aawarframe_admin_password = legacy.aawarframe_admin_password
+    return settings
