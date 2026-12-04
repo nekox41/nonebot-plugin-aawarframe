@@ -32,6 +32,15 @@ def test_legacy_config_is_imported_once_and_secret_is_not_persisted(tmp_path, mo
         aawarframe_admin_password=SecretStr("legacy-admin-password-123"),
     )
 
+    import nonebot_plugin_aawarframe.config as config_module
+    resolve_data_dir = config_module.resolve_data_dir
+    password_file = tmp_path / "custom-data" / "admin" / "password"
+
+    def verify_password_precedes_pointer(path):
+        assert password_file.read_text().strip() == "legacy-admin-password-123"
+        return resolve_data_dir(path)
+
+    monkeypatch.setattr(config_module, "resolve_data_dir", verify_password_precedes_pointer)
     migrated = load_runtime_config(registry, legacy)
 
     assert migrated.aawarframe_cache_dir == (tmp_path / "custom-data").resolve()
