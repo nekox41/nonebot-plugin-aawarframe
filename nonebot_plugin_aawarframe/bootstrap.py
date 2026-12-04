@@ -10,7 +10,7 @@ from nonebot import get_driver, get_plugin_config
 
 from .admin.control import Control
 from .admin.server import AdminServer
-from .config import Config, load_runtime_config, resolve_data_dir
+from .config import Config, RuntimeConfig, load_runtime_config, resolve_data_dir
 from .grq import GameResourceQuery, configure_grq
 from .infrastructure.http import HttpClient
 from .infrastructure.images import ItemImages
@@ -39,7 +39,9 @@ from .subscriptions import SubscriptionService
 
 
 class Runtime:
-    def __init__(self, config: Config, grq: GameResourceQuery | None = None):
+    def __init__(self, config: Config | RuntimeConfig, grq: GameResourceQuery | None = None):
+        if not isinstance(config, RuntimeConfig):
+            config = RuntimeConfig.model_validate(config.model_dump())
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
         self.grq = grq or GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
