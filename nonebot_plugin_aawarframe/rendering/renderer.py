@@ -48,7 +48,6 @@ class CardRenderer:
     def __init__(
         self,
         concurrency: int = 2,
-        theme: str = "default",
         *,
         now_provider: Callable[[], datetime] = utcnow,
         cache_clock: Callable[[], float] = monotonic,
