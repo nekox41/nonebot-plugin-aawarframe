@@ -78,7 +78,6 @@ async def test_runtime_config_api_marks_restart_required(client):
 async def test_runtime_config_api_rejects_unknown_fields(client):
     _, http = client
     async with http:
-        http.headers["Authorization"] = "Bearer long-test-password-12345"
         response = await http.put("/api/config", json={"unknown": True})
         assert response.status_code == 422
 
