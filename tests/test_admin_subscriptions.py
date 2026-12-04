@@ -28,7 +28,7 @@ class FakeStore:
 
 async def test_admin_subscription_list_and_delete():
     store = FakeStore()
-    runtime = SimpleNamespace(subscriptions=SimpleNamespace(store=store))
+    runtime = SimpleNamespace(grq=SimpleNamespace(), subscriptions=SimpleNamespace(store=store))
     app = create_app(runtime, "long-test-password-12345")
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="https://test"
