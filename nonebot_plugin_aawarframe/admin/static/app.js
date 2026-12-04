@@ -17,8 +17,6 @@ let pendingDelete = null;
 let previewItems = [];
 let selectedPreview = null;
 let htmlOptions = [];
-let themeOptions = [];
-let selectedTheme = 'default.css';
 let editorFiles = [];
 let selectedFile = null;
 let controlState = null;
@@ -133,7 +131,6 @@ const configFields = {
   'cfg-market-ttl': 'market_ttl',
   'cfg-wiki-ttl': 'wiki_ttl',
   'cfg-wiki-interval': 'wiki_interval',
-  'cfg-theme': 'theme',
   'cfg-render-concurrency': 'render_concurrency',
   'cfg-riven-passive': 'riven_passive',
   'cfg-riven-threshold': 'riven_passive_threshold',
@@ -464,7 +461,7 @@ function drawArbitration() {
 }
 $('arbitration-filter').addEventListener('input', drawArbitration);
 
-/* Render previews: one HTML binding per feature, one global CSS theme. */
+/* Render previews: each feature uses one self-contained HTML template. */
 function fillSelect(select, options, selected) {
   select.replaceChildren();
   for (const item of options) {
@@ -480,10 +477,7 @@ async function loadPreviews() {
     const data = await api('previews');
     previewItems = data.items || [];
     htmlOptions = data.html_options || [];
-    themeOptions = data.theme_options || [];
-    selectedTheme = data.selected_theme || 'default.css';
     $('preview-count').textContent = previewItems.length + ' 项';
-    fillSelect($('preview-theme-select'), themeOptions, selectedTheme);
     drawPreviewList();
     const current = selectedPreview && previewItems.find(item => item.id === selectedPreview.id);
     const next = current || previewItems[0];
@@ -516,7 +510,7 @@ async function renderPreview(id, targetImage, errorId) {
     const result = await api('previews', 'POST', { template: id });
     $('preview-raw-template').textContent = result.raw_template || '';
     $('preview-rendered-html').textContent = result.rendered_html || '';
-    $('preview-template-meta').textContent = 'HTML：' + result.html_template + ' · CSS：' + result.theme;
+    $('preview-template-meta').textContent = '完整模板：' + result.html_template;
     const source = 'data:' + (result.media_type || 'image/webp') + ';base64,' + result.images[0];
     targetImage.src = source;
     targetImage.hidden = false;
@@ -531,9 +525,8 @@ async function selectPreview(id) {
   drawPreviewList();
   if (!selectedPreview) return;
   $('preview-title').textContent = selectedPreview.title;
-  $('preview-description').textContent = selectedPreview.description + ' · 功能绑定独立 HTML，所有功能共享全局 CSS。';
+  $('preview-description').textContent = selectedPreview.description;
   fillSelect($('preview-template-select'), htmlOptions, selectedPreview.selected_template || selectedPreview.template);
-  fillSelect($('preview-theme-select'), themeOptions, selectedTheme);
   $('preview-image').hidden = true;
   $('preview-image-wrap').querySelector('.preview-placeholder').hidden = false;
   $('save-preview-selection').disabled = false;
@@ -542,7 +535,7 @@ async function selectPreview(id) {
   $('preview-empty-message').textContent = '正在使用固定数据生成原始模板、填充后的 HTML 和最终图片…';
   const success = await renderPreview(id, $('preview-image'), 'preview-error');
   if (success) $('preview-image-wrap').querySelector('.preview-placeholder').hidden = true;
-  else $('preview-empty-message').textContent = '固定预览数据渲染失败，请检查 HTML 模板或 CSS 主题。';
+  else $('preview-empty-message').textContent = '固定预览数据渲染失败，请检查 HTML 模板。';
 }
 async function applyPreviewSelection() {
   if (!selectedPreview) return;
@@ -551,17 +544,12 @@ async function applyPreviewSelection() {
   $('preview-error').textContent = '';
   try {
     const htmlTemplate = $('preview-template-select').value;
-    const theme = $('preview-theme-select').value;
     await api('previews/selection', 'PUT', {
       feature: selectedPreview.id,
-      html_template: htmlTemplate,
-      theme
+      html_template: htmlTemplate
     });
     selectedPreview.selected_template = htmlTemplate;
-    selectedTheme = theme;
-    for (const item of previewItems) item.selected_theme = theme;
-    fillSelect($('preview-theme-select'), themeOptions, selectedTheme);
-    toast('已更新当前功能的 HTML 绑定和全局 CSS 主题。');
+    toast('已应用当前功能模板。');
     const success = await renderPreview(selectedPreview.id, $('preview-image'), 'preview-error');
     if (success) $('preview-image-wrap').querySelector('.preview-placeholder').hidden = true;
     drawPreviewList();
@@ -575,7 +563,7 @@ $('preview-filter').addEventListener('input', drawPreviewList);
 $('refresh-preview').addEventListener('click', loadPreviews);
 $('save-preview-selection').addEventListener('click', applyPreviewSelection);
 
-/* Template editor: manage HTML and CSS files only. Bindings and theme selection live in previews. */
+/* Template editor: each HTML file owns its markup, styles and optional scripts. */
 let editorMode = 'idle';
 let selectedKind = null;
 
@@ -604,25 +592,20 @@ async function loadEditorFiles() {
 
 function drawEditorFiles() {
   const key = $('editor-filter').value.trim().toLocaleLowerCase();
-  const drawGroup = (kind, targetId, countId) => {
-    const list = $(targetId);
-    list.replaceChildren();
-    const all = editorFiles.filter(item => item.kind === kind);
-    const rows = all.filter(item => item.name.toLocaleLowerCase().includes(key));
-    $(countId).textContent = all.length + ' 个文件';
-    for (const item of rows) {
-      const button = node('button', undefined, 'editor-file-option' + (selectedFile === item.name ? ' active' : ''));
-      button.type = 'button';
-      button.append(node('span', kind === 'html' ? 'HTML' : 'CSS', 'file-type'));
-      button.append(node('span', item.name.replace(/^(html|css)\//, ''), 'editor-file-name'));
-      if (item.overridden) button.append(node('i', undefined, 'override-dot'));
-      button.addEventListener('click', () => selectEditorFile(item.name));
-      list.append(button);
-    }
-    if (!rows.length) list.append(node('p', key ? '没有匹配的文件。' : '暂无文件。', 'empty'));
-  };
-  drawGroup('html', 'editor-html-list', 'editor-html-count');
-  drawGroup('css', 'editor-css-list', 'editor-css-count');
+  const list = $('editor-html-list');
+  list.replaceChildren();
+  const rows = editorFiles.filter(item => item.name.toLocaleLowerCase().includes(key));
+  $('editor-html-count').textContent = editorFiles.length + ' 个文件';
+  for (const item of rows) {
+    const button = node('button', undefined, 'editor-file-option' + (selectedFile === item.name ? ' active' : ''));
+    button.type = 'button';
+    button.append(node('span', 'HTML', 'file-type'));
+    button.append(node('span', item.name.replace(/^html\\//, ''), 'editor-file-name'));
+    if (item.overridden) button.append(node('i', undefined, 'override-dot'));
+    button.addEventListener('click', () => selectEditorFile(item.name));
+    list.append(button);
+  }
+  if (!rows.length) list.append(node('p', key ? '没有匹配的模板。' : '暂无模板。', 'empty'));
 }
 
 function clearEditorSelection() {
@@ -651,13 +634,13 @@ function updateEditorState() {
     : Boolean(selectedFile && dirty);
   $('editor-save').disabled = !canSave;
   $('editor-save').textContent = isNew ? '创建并保存' : '保存修改';
-  $('editor-reset').hidden = isNew || !file || !file.overridden || file.custom || file.version || file.theme;
+  $('editor-reset').hidden = isNew || !file || !file.overridden || file.custom || file.version;
   $('editor-reset').disabled = $('editor-reset').hidden;
-  $('editor-delete').hidden = isNew || !file || !(file.custom || file.version || file.theme);
+  $('editor-delete').hidden = isNew || !file || !(file.custom || file.version);
   $('editor-delete').disabled = $('editor-delete').hidden;
   $('editor-new-file-row').hidden = !isNew;
   if (isNew) {
-    $('editor-file-status').textContent = selectedKind === 'html' ? '新建 HTML 模板' : '新建 CSS 主题';
+    $('editor-file-status').textContent = '新建独立 HTML 模板';
   } else if (selectedFile) {
     $('editor-file-status').textContent = dirty
       ? '有未保存修改'
@@ -676,7 +659,7 @@ async function selectEditorFile(name) {
   try {
     const data = await api('editor/file?' + new URLSearchParams({ name }));
     selectedFile = name;
-    selectedKind = name.startsWith('css/') ? 'css' : 'html';
+    selectedKind = 'html';
     editorMode = 'edit';
     editorRevision = data.revision;
     editorOriginal = data.content;
@@ -693,25 +676,21 @@ async function selectEditorFile(name) {
   }
 }
 
-function startNewEditorFile(kind) {
+function startNewEditorFile() {
   if ((editorMode === 'new' || selectedFile) && editorHasUnsavedChanges()) {
     if (!window.confirm('当前文件有未保存修改，确定放弃并新建文件吗？')) return;
   }
   selectedFile = null;
-  selectedKind = kind;
+  selectedKind = 'html';
   editorMode = 'new';
   editorRevision = '';
-  editorOriginal = kind === 'html'
-    ? '<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width,initial-scale=1">\n  <title>{{ card.title }}</title>\n</head>\n<body>\n  <main>\n    <h1>{{ card.title }}</h1>\n  </main>\n</body>\n</html>\n'
-    : '/* Aa Warframe custom theme */\n';
-  $('editor-file-name').textContent = kind === 'html' ? '新建 HTML 模板' : '新建 CSS 主题';
+  editorOriginal = '<!doctype html>\\n<html lang="zh-CN">\\n<head>\\n  <meta charset="utf-8">\\n  <meta name="viewport" content="width=device-width,initial-scale=1">\\n  <title>{{ card.title }}</title>\\n  <style>\\n    /* CSS styles for this feature */\\n  </style>\\n</head>\\n<body>\\n  <main>\\n    <h1>{{ card.title }}</h1>\\n  </main>\\n  <script>\\n    // Optional feature-specific JavaScript\\n  </script>\\n</body>\\n</html>\\n';
+  $('editor-file-name').textContent = '新建独立 HTML 模板';
   $('editor-content').disabled = false;
   $('editor-content').value = editorOriginal;
   $('editor-new-name').value = '';
   $('editor-new-file-row').hidden = false;
-  $('editor-new-file-hint').textContent = kind === 'html'
-    ? '保存时会自动添加 .html 扩展名；新模板不需要预先绑定功能。'
-    : '保存时会自动添加 .css 扩展名；主题启用与切换请在渲染预览中完成。';
+  $('editor-new-file-hint').textContent = '保存时会自动添加 .html 扩展名；样式和脚本直接写在模板文件中。';
   $('editor-message').textContent = '';
   $('editor-error').textContent = '';
   drawEditorFiles();
@@ -723,7 +702,6 @@ $('editor-content').addEventListener('input', updateEditorState);
 $('editor-filter').addEventListener('input', drawEditorFiles);
 $('editor-new-name').addEventListener('input', updateEditorState);
 $('editor-new-html').addEventListener('click', () => startNewEditorFile('html'));
-$('editor-new-css').addEventListener('click', () => startNewEditorFile('css'));
 
 async function saveEditorFile() {
   const button = $('editor-save');
@@ -769,7 +747,7 @@ async function saveEditorFile() {
 
 async function resetEditorFile() {
   const file = editorFiles.find(item => item.name === selectedFile);
-  if (!selectedFile || !file || !file.overridden || file.custom || file.version || file.theme) return;
+  if (!selectedFile || !file || !file.overridden || file.custom || file.version) return;
   if (!window.confirm('恢复这个文件的安装包内置版本？本地覆盖将被删除。')) return;
   $('editor-reset').disabled = true;
   try {
@@ -786,7 +764,7 @@ async function resetEditorFile() {
 
 async function deleteEditorFile() {
   const file = editorFiles.find(item => item.name === selectedFile);
-  if (!file || !(file.custom || file.version || file.theme)) return;
+  if (!file || !(file.custom || file.version)) return;
   if (!window.confirm('确定删除自定义文件「' + selectedFile + '」？如果预览中正在使用它，对应选择会自动恢复默认。')) return;
   try {
     await api('editor/file?' + new URLSearchParams({ name: selectedFile }), 'DELETE');
