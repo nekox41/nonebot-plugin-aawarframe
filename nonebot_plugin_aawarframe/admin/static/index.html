@@ -13,7 +13,7 @@
   <section id="login" class="login-screen">
     <div class="login-card">
       <div class="brand-lockup">
-        <span class="brand-mark">Aa</span>
+        <img class="brand-mark" src="/favicon.svg" alt="Aa Warframe">
         <span><strong>Aa Warframe</strong><small>ADMIN CONSOLE</small></span>
       </div>
       <p class="eyebrow">PLUGIN MANAGEMENT</p>
@@ -32,7 +32,7 @@
   <div id="console" class="app-shell" hidden>
     <header class="topbar">
       <a class="brand-lockup" href="/" aria-label="Aa Warframe 控制台首页">
-        <span class="brand-mark">Aa</span>
+        <img class="brand-mark" src="/favicon.svg" alt="Aa Warframe">
         <span><strong>Aa Warframe</strong><small>PLUGIN CONTROL CENTER</small></span>
       </a>
       <div class="topbar-actions">
@@ -45,12 +45,11 @@
     <aside class="sidebar">
       <div class="sidebar-caption">WORKSPACE</div>
       <nav aria-label="管理功能">
-        <button class="nav-item active" data-view="dashboard"><span class="nav-icon">⌂</span><span>运行概览</span></button>
-        <button class="nav-item" data-view="previews"><span class="nav-icon">▧</span><span>渲染预览</span><span class="nav-count">22</span></button>
+        <button class="nav-item active" data-view="dashboard"><span class="nav-icon">⌂</span><span>首页</span></button>
+        <button class="nav-item" data-view="groups"><span class="nav-icon">▦</span><span>QQ群配置</span></button>
         <div class="sidebar-caption nav-section-label">CONFIGURATION</div>
-        <button class="nav-item" data-view="aliases"><span class="nav-icon">⌕</span><span>资源别名</span></button>
-        <button class="nav-item" data-view="editor"><span class="nav-icon">⌘</span><span>模板编辑器</span><span class="nav-live">LIVE</span></button>
-        <button class="nav-item" data-view="arbitration"><span class="nav-icon">◈</span><span>仲裁数据</span></button>
+        <button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span><span>功能设置</span></button><button class="nav-item" data-view="previews"><span class="nav-icon">▧</span><span>渲染与模板</span></button><button class="nav-item" data-view="ocr"><span class="nav-icon">◎</span><span>OCR 模型</span></button><button class="nav-item" data-view="updates"><span class="nav-icon">⇧</span><span>版本与更新</span></button>
+        
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-status"><span class="status-dot"></span><div><strong>本地管理服务</strong><small>受口令保护</small></div></div>
@@ -59,44 +58,15 @@
     </aside>
 
     <main class="main-content">
-      <section id="dashboard-view" class="page-view">
+      <section id="dashboard-view" class="page-view"><div class="page-heading"><h1>首页</h1><button id="refresh-dashboard" class="button secondary">刷新</button></div><div class="stat-grid redesign-stats"><article class="stat-card"><div class="stat-top">QQ 群数量</div><strong id="group-count">—</strong></article><article class="stat-card"><div class="stat-top">插件版本</div><strong id="plugin-version">—</strong></article><article class="stat-card"><div class="stat-top">OCR 模型状态</div><strong id="ocr-state">—</strong></article></div><button class="button secondary" data-view="groups">QQ群配置</button><p id="dashboard-error" class="error"></p></section>
+<section id="groups-view" class="page-view" hidden><div class="page-heading"><h1>QQ群配置</h1></div><section class="surface-card"><input id="group-search" type="search" placeholder="搜索群标识"><div class="table-wrap"><table class="data-table"><thead><tr><th>QQ 群</th><th>群消息</th></tr></thead><tbody id="group-list"></tbody></table></div><p id="groups-error" class="error"></p></section></section>
+<section id="settings-view" class="page-view" hidden><div class="page-heading"><h1>功能设置</h1></div><section class="surface-card"><button class="button secondary" data-view="aliases">资源别名</button> <button class="button secondary" data-view="arbitration">仲裁数据</button></section></section>
+<section id="ocr-view" class="page-view" hidden><div class="page-heading"><h1>OCR 模型</h1></div><section class="surface-card"><div id="ocr-files"></div><p id="ocr-error" class="error"></p></section></section>
+<section id="updates-view" class="page-view" hidden><div class="page-heading"><h1>版本与更新</h1></div><section class="surface-card"><h2 id="installed-version">—</h2><a href="https://github.com/nekox41/nonebot-plugin-aawarframe/releases" target="_blank" rel="noopener noreferrer">查看 Release</a><p id="updates-error" class="error"></p></section></section>
+<section id="previews-view" class="page-view" hidden>
         <div class="page-heading">
-          <div><p class="eyebrow">OVERVIEW / 01</p><h1>运行概览</h1><p class="page-description">查看插件运行状态、资源加载情况与渲染性能。</p></div>
-          <button id="refresh-dashboard" class="button secondary"><span aria-hidden="true">↻</span> 刷新数据</button>
-        </div>
-        <div class="stat-grid">
-          <article class="stat-card"><div class="stat-top"><span>已加载资源</span><span class="stat-icon">◫</span></div><strong id="stat-resources">—</strong><small>GRQ 资源索引</small></article>
-          <article class="stat-card"><div class="stat-top"><span>已保存别名</span><span class="stat-icon">⌕</span></div><strong id="stat-aliases">—</strong><small>用户自定义映射</small></article>
-          <article class="stat-card"><div class="stat-top"><span>后台订阅</span><span class="stat-icon">◷</span></div><strong id="stat-subscriptions">—</strong><small>持久化订阅记录</small></article>
-          <article class="stat-card"><div class="stat-top"><span>启用命令</span><span class="stat-icon">⌘</span></div><strong id="stat-commands">—</strong><small id="stat-command-detail">已启用 / 全部</small></article>
-        </div>
-        <div class="dashboard-grid">
-          <section class="surface-card">
-            <div class="section-heading"><div><p class="eyebrow">CONNECTIVITY</p><h2>协议连接</h2></div><span id="bot-count" class="subtle-count">0 个 Bot</span></div>
-            <div id="protocol-list" class="protocol-list"><p class="empty">正在读取协议状态…</p></div>
-          </section>
-          <section class="surface-card">
-            <div class="section-heading"><div><p class="eyebrow">RENDER ENGINE</p><h2>图片渲染性能</h2></div><span class="live-pill"><i></i> LIVE</span></div>
-            <div class="metric-grid">
-              <div><strong id="metric-render-count">—</strong><span>累计渲染</span></div>
-              <div><strong id="metric-hit-rate">—</strong><span>缓存命中率</span></div>
-              <div><strong id="metric-average">—</strong><span>平均耗时</span></div>
-              <div><strong id="metric-p95">—</strong><span>P95 耗时</span></div>
-            </div>
-            <p class="metric-note">数据来自当前进程的渲染器统计。</p>
-          </section>
-        </div>
-        <section class="surface-card resource-card">
-          <div class="section-heading"><div><p class="eyebrow">RESOURCE INDEX</p><h2>资源加载项</h2></div><span id="resource-total" class="subtle-count">— 项</span></div>
-          <div class="table-wrap"><table class="data-table"><thead><tr><th>资源域</th><th>索引条目</th><th>可用条目</th><th>加载状态</th></tr></thead><tbody id="resource-list"><tr><td colspan="4" class="empty">正在读取资源索引…</td></tr></tbody></table></div>
-        </section>
-        <p id="dashboard-error" class="error" role="alert"></p>
-      </section>
-
-      <section id="previews-view" class="page-view" hidden>
-        <div class="page-heading">
-          <div><p class="eyebrow">RENDER LAB / 02</p><h1>渲染预览</h1><p class="page-description">使用项目内固定数据离线预览；每个功能独立绑定 HTML，所有功能共享一个 CSS 主题。</p></div>
-          <button id="refresh-preview" class="button secondary">重新生成</button>
+          <div><p class="eyebrow">RENDER LAB / 02</p><h1>渲染与模板</h1></div>
+          <button class="button secondary" data-view="editor">模板编辑器</button><button id="refresh-preview" class="button secondary">重新生成</button>
         </div>
         <div class="preview-workspace">
           <aside class="preview-library surface-card">

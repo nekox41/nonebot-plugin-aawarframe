@@ -81,6 +81,9 @@ function openView(view) {
     button.classList.toggle('active', button.dataset.view === view);
   }
   if (view === 'dashboard') loadDashboard();
+  if (view === 'groups') loadGroups();
+  if (view === 'ocr') loadOCR();
+  if (view === 'updates') loadUpdates();
   if (view === 'aliases') loadAliases();
   if (view === 'arbitration') loadArbitration();
   if (view === 'previews') loadPreviews();
@@ -122,62 +125,14 @@ for (const button of document.querySelectorAll('[data-view]')) {
 
 /* Dashboard */
 async function loadDashboard() {
-  $('dashboard-error').textContent = '';
-  try {
-    const data = await api('status');
-    $('connection-label').textContent = '服务正常';
-    $('stat-resources').textContent = Number(data.resource_count || 0).toLocaleString('zh-CN');
-    $('stat-aliases').textContent = Number(data.alias_count || 0).toLocaleString('zh-CN');
-    $('stat-subscriptions').textContent = Number(data.subscription_count || 0).toLocaleString('zh-CN');
-    $('stat-commands').textContent = Number(data.enabled_command_count || 0).toLocaleString('zh-CN');
-    $('stat-command-detail').textContent = (data.enabled_command_count || 0) + ' / ' + (data.command_count || 0) + ' 项命令已启用';
-    $('bot-count').textContent = (data.bot_count || 0) + ' 个 Bot';
-    $('resource-total').textContent = Number(data.resource_count || 0).toLocaleString('zh-CN') + ' 项';
-
-    const protocols = $('protocol-list');
-    protocols.replaceChildren();
-    if (!data.protocols || !data.protocols.length) {
-      protocols.append(node('p', '暂未检测到已注册的协议适配器。', 'empty'));
-    } else {
-      for (const protocol of data.protocols) {
-        const card = node('div', undefined, 'protocol-card');
-        card.append(node('span', protocol.name.toLowerCase().includes('qq') ? 'Q' : protocol.name.toLowerCase().includes('onebot') ? 'O' : 'P', 'protocol-symbol'));
-        const details = node('div');
-        details.append(node('strong', protocol.name));
-        details.append(node('small', (protocol.bots || 0) + ' 个在线 Bot'));
-        card.append(details);
-        protocols.append(card);
-      }
-    }
-
-    const metrics = data.renderer || {};
-    $('metric-render-count').textContent = Number(metrics.render_count || 0).toLocaleString('zh-CN');
-    $('metric-hit-rate').textContent = (Number(metrics.cache_hit_rate || 0) * 100).toFixed(1) + '%';
-    $('metric-average').textContent = formatDuration(metrics.average_render_seconds);
-    $('metric-p95').textContent = formatDuration(metrics.p95_render_seconds);
-
-    const body = $('resource-list');
-    body.replaceChildren();
-    if (!data.resources || !data.resources.length) {
-      const row = node('tr'); const cell = node('td', '没有可展示的资源索引。', 'empty');
-      cell.colSpan = 4; row.append(cell); body.append(row);
-    } else {
-      for (const resource of data.resources) {
-        const row = node('tr');
-        row.append(node('td', resource.title || resource.name));
-        row.append(node('td', Number(resource.count || 0).toLocaleString('zh-CN')));
-        row.append(node('td', Number(resource.enabled || 0).toLocaleString('zh-CN')));
-        const status = node('td');
-        const tag = node('span', undefined, 'state-tag');
-        tag.append(node('i')); tag.append(document.createTextNode('已加载'));
-        status.append(tag); row.append(status); body.append(row);
-      }
-    }
-  } catch (error) {
-    $('connection-label').textContent = '连接异常';
-    showError('dashboard-error', error);
-  }
+  try { const d = await api('overview'); $('group-count').textContent=d.groups; $('plugin-version').textContent=d.version; $('ocr-state').textContent=d.ocr_running?'运行中':'未启动'; $('dashboard-error').textContent=''; } catch(e){showError('dashboard-error',e);}
 }
+let qqGroups=[];
+async function loadGroups(){try{qqGroups=(await api('groups')).items; drawGroups(); $('groups-error').textContent='';}catch(e){showError('groups-error',e);}}
+function drawGroups(){const q=$('group-search').value.toLowerCase(); const body=$('group-list');body.replaceChildren(); for(const g of qqGroups.filter(g=>g.group_id.toLowerCase().includes(q))){const tr=node('tr'), cell=node('td',g.group_id), action=node('td'), b=node('button',undefined,'group-switch');b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-label',g.group_id);b.setAttribute('aria-checked',String(g.enabled));b.onclick=async()=>{b.disabled=true;try{await api('groups','PUT',{bot_id:g.bot_id,group_id:g.group_id,enabled:!g.enabled});g.enabled=!g.enabled;b.setAttribute('aria-checked',String(g.enabled));toast('已保存');}catch(e){showError('groups-error',e);}finally{b.disabled=false;}};action.append(b);tr.append(cell,action);body.append(tr);} if(!body.children.length){const tr=node('tr'),td=node('td','暂无群组','empty');td.colSpan=2;tr.append(td);body.append(tr);}}
+$('group-search').addEventListener('input',drawGroups);
+async function loadOCR(){try{const d=await api('overview');$('ocr-files').replaceChildren(...d.models.map(m=>node('p',m.name+' · '+(m.exists?'文件就绪':'缺失'))));}catch(e){showError('ocr-error',e);}}
+async function loadUpdates(){try{$('installed-version').textContent=(await api('overview')).version;}catch(e){showError('updates-error',e);}}
 $('refresh-dashboard').addEventListener('click', loadDashboard);
 
 /* Resource aliases */

@@ -30,6 +30,12 @@ logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 
 
+class GroupInput(BaseModel):
+    bot_id: str
+    group_id: str
+    enabled: bool
+
+
 class AliasInput(BaseModel):
     item_id: str
     alias: str = Field(min_length=1, max_length=120)
@@ -336,6 +342,33 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
     async def save_arbitration(payload: ArbitrationInput):
         await asyncio.to_thread(runtime.arbitration.save_node, **payload.model_dump())
         runtime.renderer.cache.entries.clear()
+        return {"ok": True}
+
+    @app.get("/api/overview", dependencies=auth)
+    async def overview():
+        from importlib.metadata import version, PackageNotFoundError
+        try:
+            installed = version("nonebot-plugin-aawarframe")
+        except PackageNotFoundError:
+            installed = "开发版本"
+        process = getattr(getattr(runtime, "ocr", None), "process", None)
+        models = Path(__file__).parents[1] / "assets" / "ocr"
+        groups = getattr(getattr(runtime, "control", None), "groups", {})
+        return {"groups": len(groups), "version": installed,
+                "ocr_running": process is not None and process.returncode is None,
+                "models": [{"name": name, "exists": (models / name).is_file()}
+                           for name in ("det.onnx", "rec.onnx", "warframe_riven_dict.txt")]}
+
+    @app.get("/api/groups", dependencies=auth)
+    async def groups():
+        return {"items": [{"bot_id": key.split("/", 1)[0], "group_id": key.split("/", 1)[1], "enabled": enabled}
+                          for key, enabled in sorted(runtime.control.groups.items())]}
+
+    @app.put("/api/groups", dependencies=auth)
+    async def update_group(payload: GroupInput):
+        if f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
+            raise HTTPException(404, "未知群组")
+        runtime.control.set_group(payload.bot_id, payload.group_id, payload.enabled)
         return {"ok": True}
 
     @app.get("/api/status", dependencies=auth)
