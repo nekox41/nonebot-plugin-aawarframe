@@ -73,7 +73,7 @@ class CardRenderer:
         self.render_durations: deque[float] = deque(maxlen=512)
 
     def configure_admin_overrides(self, directory: Path) -> None:
-        """Enable persisted HTML/CSS overrides and invalidate render caches."""
+        """Enable persisted standalone HTML template overrides and invalidate render caches."""
         self.template_override_dir = Path(directory)
         html_dir = self.template_override_dir / "html"
         self.environment.loader = ChoiceLoader(
@@ -104,15 +104,6 @@ class CardRenderer:
         for root in roots:
             if root.exists():
                 for path in sorted(root.rglob("*.html")):
-                    if path.is_file():
-                        digest.update(path.relative_to(root).as_posix().encode())
-                        digest.update(path.read_bytes())
-        css_roots = [ROOT / "css"]
-        if self.template_override_dir:
-            css_roots.insert(0, self.template_override_dir / "css")
-        for root in css_roots:
-            if root.exists():
-                for path in sorted(root.rglob("*.css")):
                     if path.is_file():
                         digest.update(path.relative_to(root).as_posix().encode())
                         digest.update(path.read_bytes())
