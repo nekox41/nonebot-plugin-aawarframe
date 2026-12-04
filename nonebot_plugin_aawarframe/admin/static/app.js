@@ -684,7 +684,7 @@ function startNewEditorFile() {
   selectedKind = 'html';
   editorMode = 'new';
   editorRevision = '';
-  editorOriginal = '<!doctype html>\\n<html lang="zh-CN">\\n<head>\\n  <meta charset="utf-8">\\n  <meta name="viewport" content="width=device-width,initial-scale=1">\\n  <title>{{ card.title }}</title>\\n  <style>\\n    /* CSS styles for this feature */\\n  </style>\\n</head>\\n<body>\\n  <main>\\n    <h1>{{ card.title }}</h1>\\n  </main>\\n  <script>\\n    // Optional feature-specific JavaScript\\n  </script>\\n</body>\\n</html>\\n';
+  editorOriginal = '<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width,initial-scale=1">\n  <title>{{ card.title }}</title>\n  <style>\n    /* CSS styles for this feature */\n  </style>\n</head>\n<body>\n  <main>\n    <h1>{{ card.title }}</h1>\n  </main>\n  <script>\n    // Optional feature-specific JavaScript\n  </script>\n</body>\n</html>\n';
   $('editor-file-name').textContent = '新建独立 HTML 模板';
   $('editor-content').disabled = false;
   $('editor-content').value = editorOriginal;
