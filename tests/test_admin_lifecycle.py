@@ -79,3 +79,16 @@ async def test_admin_server_binds_loopback_even_if_config_requests_public_host(t
     await admin.start()
     assert admin.server.config.host == "127.0.0.1"
     await admin.close()
+
+
+async def test_admin_close_tolerates_an_already_cancelled_uvicorn_task(tmp_path, fake_server):
+    admin = admin_module.AdminServer(SimpleNamespace(grq=object()), runtime_config(tmp_path))
+    await admin.start()
+    task = admin.task
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    await admin.close()
+
+    assert admin.task is None
+    assert admin.server is None
