@@ -67,7 +67,6 @@ async def test_runtime_config_api_persists_and_applies(client):
 async def test_runtime_config_api_marks_restart_required(client):
     runtime, http = client
     async with http:
-        http.headers["Authorization"] = "Bearer long-test-password-12345"
         response = await http.put("/api/config", json={
             "worldstate_proxy": "http://proxy.example:8080",
             "admin_port": 9443,
@@ -110,7 +109,7 @@ async def test_qq_group_switch_api_persists_only_known_groups():
         grq=SimpleNamespace(),
         control=GroupControl(),
     )
-    app = create_app(runtime, "long-test-password-12345")
+    app = create_app(runtime)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="https://test"
     ) as client:
@@ -165,13 +164,12 @@ async def test_latest_release_api_compares_versions_and_caches(monkeypatch):
 
     real_client = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=create_app(
-            SimpleNamespace(grq=SimpleNamespace()), "long-test-password-12345"
+            SimpleNamespace(grq=SimpleNamespace())
         )),
         base_url="https://test",
     )
     monkeypatch.setattr(httpx, "AsyncClient", FakeGithubClient)
     async with real_client as client:
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
         first = await client.get("/api/updates")
         second = await client.get("/api/updates")
         assert first.status_code == second.status_code == 200
