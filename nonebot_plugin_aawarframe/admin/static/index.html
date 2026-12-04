@@ -61,8 +61,7 @@
       <label>重复识别冷却（秒）<input id="cfg-riven-cooldown" type="number" min="0" max="3600" step="1" required></label>
     </section>
     <section class="surface-card settings-card"><h2>管理台</h2>
-      <p class="settings-hint">仅监听本机地址 127.0.0.1，无需登录。访问地址：http://127.0.0.1:8443</p>
-      <label>监听端口<input id="cfg-admin-port" type="number" min="1024" max="65535" step="1" required></label>
+      <p class="settings-hint">与 NoneBot FastAPI Driver 共用监听地址和端口；仅允许本机访问，无需口令。</p>
       <p class="settings-hint">修改端口后需要重启。为避免未授权访问，WebUI 不提供公网监听选项。</p>
       <label>数据目录<input id="cfg-data-dir" type="text" readonly></label>
     </section>
