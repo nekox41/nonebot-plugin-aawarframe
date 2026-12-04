@@ -166,9 +166,6 @@ $('refresh-subscriptions').addEventListener('click', loadSubscriptions);
 async function loadControl() {
   const data = await api('control');
   controlState = data;
-  for (const key of ['allow_users', 'allow_groups', 'deny_users', 'deny_groups']) {
-    $('acl-' + key.replaceAll('_', '-')).value = (data.settings.acl[key] || []).join('\n');
-  }
   const list = $('command-list');
   list.replaceChildren();
   for (const command of data.settings.commands) {
@@ -189,9 +186,6 @@ async function loadControl() {
 async function saveControl() {
   if (!controlState) return;
   const settings = structuredClone(controlState.settings);
-  for (const key of ['allow_users', 'allow_groups', 'deny_users', 'deny_groups']) {
-    settings.acl[key] = $('acl-' + key.replaceAll('_', '-')).value.split('\n').map(x => x.trim()).filter(Boolean);
-  }
   settings.commands = settings.commands.map(command => {
     const row = [...$('command-list').children].find(x => x.dataset.feature === command.feature);
     if (!row) return command;
