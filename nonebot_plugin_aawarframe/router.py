@@ -271,6 +271,8 @@ def setup():
         if not any(item.type == "image" for item in event.get_message()):
             return False
         bot_id, group_id, user_id = session(bot, event)
+        if group_id and group_id.startswith("qq-group:"):
+            get_runtime().control.observe_group(bot_id, group_id)
         if user_id == bot_id or not group_allowed(bot_id, group_id):
             return False
         runtime = get_runtime()
