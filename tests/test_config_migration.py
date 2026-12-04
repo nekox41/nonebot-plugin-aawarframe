@@ -67,6 +67,9 @@ def test_legacy_config_is_imported_once_and_secret_is_not_persisted(tmp_path, mo
 def test_runtime_config_validates_persisted_values():
     config = RuntimeConfig.model_validate({"aawarframe_http_timeout": 18})
     assert config.aawarframe_http_timeout == 18
+    fresh = RuntimeConfig()
+    assert fresh.aawarframe_admin_enabled is True
+    assert fresh.aawarframe_admin_host == "127.0.0.1"
 
 
 def test_relative_data_directory_pointer_survives_deployment_move(tmp_path, monkeypatch):
