@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import secrets
+import sys
 from collections import OrderedDict, deque
 from contextlib import contextmanager
 from pathlib import Path
@@ -458,10 +459,38 @@ def create_app(
         except PackageNotFoundError:
             installed = "开发版本"
         process = getattr(getattr(runtime, "ocr", None), "process", None)
+        config = getattr(runtime, "config", None)
+        interpreter = getattr(config, "aawarframe_ocr_python", None) or sys.executable
+        dependency_check = (
+            "import importlib.util, json; "
+            "print(json.dumps({name: importlib.util.find_spec(name) is not None "
+            "for name in ('PIL', 'cv2', 'numpy', 'rapidocr', 'onnxruntime')}))"
+        )
+        dependencies = None
+        interpreter_available = False
+        try:
+            worker = await asyncio.create_subprocess_exec(
+                interpreter, "-I", "-c", dependency_check,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            try:
+                output, _ = await asyncio.wait_for(worker.communicate(), timeout=5)
+            except TimeoutError:
+                worker.kill()
+                await worker.wait()
+                output = b""
+            if worker.returncode == 0:
+                dependencies = json.loads(output.decode("utf-8"))
+                interpreter_available = True
+        except (OSError, ValueError, TypeError):
+            pass
         models = Path(__file__).parents[1] / "assets" / "ocr"
         groups = getattr(getattr(runtime, "control", None), "groups", {})
         return {"groups": len(groups), "version": installed,
                 "ocr_running": process is not None and process.returncode is None,
+                "ocr_interpreter_available": interpreter_available,
+                "ocr_dependencies": dependencies,
                 "models": [{"name": name, "exists": (models / name).is_file()}
                            for name in ("det.onnx", "rec.onnx", "warframe_riven_dict.txt")]}
 

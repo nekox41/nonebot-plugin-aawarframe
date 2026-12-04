@@ -259,7 +259,25 @@ let qqGroups=[];
 async function loadGroups(){try{qqGroups=(await api('groups')).items; drawGroups(); $('groups-error').textContent='';}catch(e){showError('groups-error',e);}}
 function drawGroups(){const q=$('group-search').value.toLowerCase(); const body=$('group-list');body.replaceChildren(); for(const g of qqGroups.filter(g=>g.group_id.toLowerCase().includes(q))){const tr=node('tr'), cell=node('td',g.group_id), action=node('td'), b=node('button',undefined,'group-switch');b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-label',g.group_id);b.setAttribute('aria-checked',String(g.enabled));b.onclick=async()=>{b.disabled=true;try{await api('groups','PUT',{bot_id:g.bot_id,group_id:g.group_id,enabled:!g.enabled});g.enabled=!g.enabled;b.setAttribute('aria-checked',String(g.enabled));toast('已保存');}catch(e){showError('groups-error',e);}finally{b.disabled=false;}};action.append(b);tr.append(cell,action);body.append(tr);} if(!body.children.length){const tr=node('tr'),td=node('td','暂无群组','empty');td.colSpan=2;tr.append(td);body.append(tr);}}
 $('group-search').addEventListener('input',drawGroups);
-async function loadOCR(){try{const d=await api('overview');$('ocr-files').replaceChildren(...d.models.map(m=>node('p',m.name+' · '+(m.exists?'文件就绪':'缺失'))));}catch(e){showError('ocr-error',e);}}
+async function loadOCR() {
+  try {
+    const data = await api('overview');
+    const rows = [
+      node('p', '运行状态：' + (data.ocr_running ? '运行中' : '未启动')),
+      node('p', 'Python 解释器：' + (data.ocr_interpreter_available ? '可用' : '不可用或检查超时')),
+      node('p', '依赖状态：' + (data.ocr_dependencies
+        ? (Object.values(data.ocr_dependencies).every(Boolean) ? '完整' : '存在缺失')
+        : '无法检查')),
+    ];
+    for (const [name, available] of Object.entries(data.ocr_dependencies || {})) {
+      rows.push(node('p', name + ' · ' + (available ? '已安装' : '缺失')));
+    }
+    for (const model of data.models) {
+      rows.push(node('p', model.name + ' · ' + (model.exists ? '文件就绪' : '缺失')));
+    }
+    $('ocr-files').replaceChildren(...rows);
+  } catch (error) { showError('ocr-error', error); }
+}
 async function loadUpdates() {
   const button = $('check-updates');
   button.disabled = true;
