@@ -97,7 +97,7 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
     if first_import and legacy.aawarframe_admin_password:
         password_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         temporary = password_file.with_suffix(".tmp")
-        temporary.write_text(legacy.aawarframe_admin_password.get_secret_value() + "\\n", encoding="utf-8")
+        temporary.write_text(legacy.aawarframe_admin_password.get_secret_value() + "\n", encoding="utf-8")
         os.chmod(temporary, 0o600)
         temporary.replace(password_file)
     elif not password_file.exists() and legacy.aawarframe_admin_password:
