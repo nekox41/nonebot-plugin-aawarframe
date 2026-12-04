@@ -1,4 +1,4 @@
-# 作用：提供带口令认证的 HTTP 管理 API 和网页管理台。
+# 作用：提供仅监听本机回环地址的 HTTP 管理 API 和网页管理台。
 # 编写日期：2026-11-13
 # 作者：Aameow
 
@@ -209,10 +209,7 @@ def _sample_fields(card: Card, renderer) -> list[dict[str, str]]:
         visit(key if key != "card" else "card", value)
     return fields
 
-def create_app(
-    runtime, token: str | None = None, override_dir: Path | None = None,
-    token_file: Path | None = None,
-):
+def create_app(runtime, override_dir: Path | None = None):
     """Create the loopback-only WebUI application; no login or API token is required."""
     grq = runtime.grq
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
