@@ -433,6 +433,10 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
                 changed_fields.add(key)
             current[field_name] = value
         updated = RuntimeConfig.model_validate(current)
+        changed_fields = {
+            key for key, field_name in aliases.items()
+            if getattr(runtime.config, field_name) != getattr(updated, field_name)
+        }
         runtime.config_revision = await asyncio.to_thread(
             grq.write_setting, "app_config", updated.persisted(), runtime.config_revision
         )
