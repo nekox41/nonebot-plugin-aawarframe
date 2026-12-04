@@ -430,7 +430,7 @@ def create_app(runtime, token: str, override_dir: Path | None = None):
         for key, value in fields.items():
             if key in control_option_fields and key in {"wiki_ttl", "wiki_interval"}:
                 continue
-            if key == "worldstate_proxy" and value == "":
+            if key in {"worldstate_proxy", "ocr_python"} and value == "":
                 value = None
             field_name = aliases[key]
             if current[field_name] != value:
