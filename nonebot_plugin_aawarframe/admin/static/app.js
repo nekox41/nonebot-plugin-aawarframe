@@ -261,7 +261,7 @@ function drawGroups(){const q=$('group-search').value.toLowerCase(); const body=
 $('group-search').addEventListener('input',drawGroups);
 async function loadOCR() {
   try {
-    const data = await api('overview');
+    const data = await api('ocr/status');
     const rows = [
       node('p', '运行状态：' + (data.ocr_running ? '运行中' : '未启动')),
       node('p', 'Python 解释器：' + (data.ocr_interpreter_available ? '可用' : '不可用或检查超时')),
