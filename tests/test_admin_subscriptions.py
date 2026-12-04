@@ -29,11 +29,10 @@ class FakeStore:
 async def test_admin_subscription_list_and_delete():
     store = FakeStore()
     runtime = SimpleNamespace(grq=SimpleNamespace(), subscriptions=SimpleNamespace(store=store))
-    app = create_app(runtime, "long-test-password-12345")
+    app = create_app(runtime)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="https://test"
     ) as client:
-        client.headers["Authorization"] = "Bearer long-test-password-12345"
         response = await client.get("/api/subscriptions")
         assert response.status_code == 200
         assert response.json()["items"][0]["label"] == "钢铁裂缝 · 塞德娜"
