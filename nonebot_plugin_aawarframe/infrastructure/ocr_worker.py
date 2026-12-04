@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_THREADS = max(1, min(4, int(os.environ.get("AAWARFRAME_OCR_THREADS", "4"))))
+DEFAULT_THREADS = 4
 os.environ.setdefault("OMP_NUM_THREADS", str(DEFAULT_THREADS))
 os.environ.setdefault("OPENBLAS_NUM_THREADS", str(DEFAULT_THREADS))
 
