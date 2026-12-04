@@ -216,6 +216,14 @@ def create_app(runtime, override_dir: Path | None = None):
 
     @app.middleware("http")
     async def protect(request, call_next):
+        # Loopback binding alone is not enough: reject DNS-rebinding Host headers
+        # and cross-origin browser writes now that the UI has no login token.
+        if request.url.hostname not in {"127.0.0.1", "localhost", "::1"}:
+            return JSONResponse({"detail": "仅允许通过本机地址访问 WebUI"}, 400)
+        origin = request.headers.get("origin")
+        if origin and origin != str(request.base_url).rstrip("/"):
+            return JSONResponse({"detail": "不允许跨站请求"}, 403)
+
         limit = 2_000_000
         length = request.headers.get("content-length")
         if length and (not length.isdigit() or int(length) > limit):
