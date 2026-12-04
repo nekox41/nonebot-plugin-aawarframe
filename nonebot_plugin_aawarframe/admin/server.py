@@ -4,7 +4,6 @@
 
 import asyncio
 import base64
-import contextvars
 import hashlib
 import hmac
 import ipaddress
@@ -12,13 +11,11 @@ import json
 import logging
 import re
 import sys
-from contextlib import contextmanager
 from pathlib import Path
 from time import monotonic
 from typing import Literal
 from urllib.parse import urlsplit
 
-import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from jinja2 import TemplateSyntaxError
@@ -41,7 +38,6 @@ class RuntimeConfigInput(BaseModel):
     riven_passive: bool | None = None
     riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
     riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
-    admin_port: int | None = Field(default=None, ge=1024, le=65535)
     wiki_ttl: float | None = Field(default=None, ge=0, le=3600)
     wiki_interval: float | None = Field(default=None, ge=1, le=60)
 
@@ -221,6 +217,14 @@ def create_app(runtime, override_dir: Path | None = None):
         # and cross-origin browser writes now that the UI has no login token.
         # Validate the HTTP authority supplied by the client, not a reconstructed
         # URL whose host may be affected by ASGI server/proxy metadata.
+        client_host = request.client.host if request.client else ""
+        try:
+            client_is_loopback = ipaddress.ip_address(client_host).is_loopback
+        except ValueError:
+            client_is_loopback = client_host == "localhost"
+        if not client_is_loopback:
+            return JSONResponse({"detail": "仅允许本机访问 WebUI"}, 403)
+
         host_header = request.headers.get("host", "")
         try:
             request_host = urlsplit(f"//{host_header}").hostname
@@ -228,9 +232,15 @@ def create_app(runtime, override_dir: Path | None = None):
             request_host = None
         if request_host not in {"127.0.0.1", "localhost", "::1"}:
             return JSONResponse({"detail": "仅允许通过本机地址访问 WebUI"}, 400)
+
         origin = request.headers.get("origin")
-        if origin and origin != str(request.base_url).rstrip("/"):
-            return JSONResponse({"detail": "不允许跨站请求"}, 403)
+        if origin:
+            origin_parts = urlsplit(origin)
+            request_parts = urlsplit(str(request.url))
+            if (origin_parts.scheme, origin_parts.netloc) != (
+                request_parts.scheme, request_parts.netloc
+            ):
+                return JSONResponse({"detail": "不允许跨站请求"}, 403)
 
         limit = 2_000_000
         length = request.headers.get("content-length")
@@ -368,7 +378,6 @@ def create_app(runtime, override_dir: Path | None = None):
                 "riven_passive": config.aawarframe_riven_passive,
                 "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
                 "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
-                "admin_port": config.aawarframe_admin_port,
                 "data_dir": str(config.aawarframe_cache_dir),
                 "wiki_ttl": getattr(options, "wiki_ttl", 300),
                 "wiki_interval": getattr(options, "wiki_interval", 1),
@@ -389,7 +398,6 @@ def create_app(runtime, override_dir: Path | None = None):
             "riven_passive": "aawarframe_riven_passive",
             "riven_passive_threshold": "aawarframe_riven_passive_threshold",
             "riven_passive_cooldown": "aawarframe_riven_passive_cooldown",
-            "admin_port": "aawarframe_admin_port",
         }
         control_option_fields = {"http_timeout", "worldstate_ttl", "market_ttl", "wiki_ttl", "wiki_interval"}
         control_updates = {key: value for key, value in fields.items() if key in control_option_fields}
@@ -419,7 +427,7 @@ def create_app(runtime, override_dir: Path | None = None):
             control_settings = control.settings.model_copy(update={"options": options})
             await control.update_async(control_settings.model_dump(), control.revision)
         runtime.apply_runtime_config()
-        restart_fields = {"worldstate_proxy", "render_concurrency", "admin_port"}
+        restart_fields = {"worldstate_proxy", "render_concurrency"}
         return {"ok": True, "restart_required": sorted(restart_fields.intersection(changed_fields))}
 
     @app.get("/api/overview", dependencies=auth)
@@ -894,113 +902,35 @@ def create_app(runtime, override_dir: Path | None = None):
     return app
 
 
-class EmbeddedServer(uvicorn.Server):
-    @contextmanager
-    def capture_signals(self):
-        # 进程信号由 NoneBot 主服务器处理。
-        yield
+WEBUI_MOUNT_PATH = "/aawarframe"
 
 
-class AdminServer:
-    START_TIMEOUT = 10
-    STOP_TIMEOUT = 8
-
-    def __init__(self, runtime, config):
-        self.runtime, self.config = runtime, config
-        self.server = None
-        self.task = None
-
-    async def start(self):
-        if self.task is not None and not self.task.done():
-            return
-
-        config = self.config
-        directory = config.aawarframe_cache_dir / "admin"
-        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        override_dir = directory / "overrides"
-        host = config.aawarframe_admin_host
-        try:
-            is_loopback = host == "localhost" or ipaddress.ip_address(host).is_loopback
-        except ValueError:
-            is_loopback = False
-        if not is_loopback:
-            logger.warning("管理台只允许本机访问，已将监听地址 %s 限制为 127.0.0.1", host)
-            host = "127.0.0.1"
-
-        app = create_app(self.runtime, override_dir=override_dir)
-        self.server = EmbeddedServer(
-            uvicorn.Config(
-                app,
-                host=host,
-                port=config.aawarframe_admin_port,
-                access_log=True,
-                proxy_headers=False,
-                log_config=None,
-                log_level=None,
-                timeout_graceful_shutdown=5,
-            )
+def register_webui(driver, runtime) -> None:
+    """Mount the management UI on NoneBot's existing FastAPI server."""
+    driver_type = getattr(driver, "type", None)
+    if driver_type != "fastapi":
+        raise RuntimeError(
+            "AaWarframe WebUI 需要 NoneBot FastAPI Driver。"
+            "请安装：nb driver install fastapi；并将 DRIVER 设置为 "
+            "~fastapi+~httpx+~websockets（保留你现有的客户端驱动）。"
         )
-        # Do not inherit NoneBot/AnyIO lifespan cancel-scope ContextVars.
-        self.task = asyncio.create_task(
-            self._serve(),
-            name="aawarframe-admin",
-            context=contextvars.Context(),
+
+    server_app = getattr(driver, "server_app", None)
+    if not isinstance(server_app, FastAPI):
+        raise RuntimeError(
+            "当前 FastAPI Driver 未提供可用的 server_app，无法注册 AaWarframe WebUI。"
         )
-        self.task.add_done_callback(self._done)
-        try:
-            await asyncio.wait_for(self._wait_until_started(), timeout=self.START_TIMEOUT)
-        except BaseException:
-            if self.server is not None:
-                self.server.should_exit = True
-            if self.task is not None and not self.task.done():
-                self.task.cancel()
-            if self.task is not None:
-                await asyncio.gather(self.task, return_exceptions=True)
-            self.task = None
-            self.server = None
-            raise
 
-        logger.info("WebUI 已启动：http://%s:%s", host, config.aawarframe_admin_port)
+    if any(getattr(route, "name", None) == "aawarframe-webui" for route in server_app.routes):
+        return
 
-    async def _serve(self):
-        try:
-            await self.server.serve()
-        except SystemExit as exc:
-            raise RuntimeError("WebUI 启动失败，请检查监听端口是否被占用") from exc
+    directory = runtime.config.aawarframe_cache_dir / "admin"
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    override_dir = directory / "overrides"
+    app = create_app(runtime, override_dir=override_dir)
+    server_app.mount(WEBUI_MOUNT_PATH, app, name="aawarframe-webui")
 
-    async def _wait_until_started(self):
-        while not self.server.started:
-            if self.task.done():
-                # Propagate the actual Uvicorn startup exception when available.
-                await self.task
-                raise RuntimeError("Uvicorn 已退出，但 WebUI 未完成启动")
-            await asyncio.sleep(0.01)
-
-    def _done(self, task):
-        if not task.cancelled() and task.exception():
-            logger.error("WebUI 运行失败", exc_info=task.exception())
-
-    async def close(self):
-        task, server = self.task, self.server
-        if task is None:
-            return
-        if server is not None:
-            server.should_exit = True
-        try:
-            await asyncio.wait_for(asyncio.shield(task), timeout=self.STOP_TIMEOUT)
-        except TimeoutError:
-            logger.warning("WebUI 在 %s 秒内未能正常退出，将取消服务任务", self.STOP_TIMEOUT)
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-        except asyncio.CancelledError:
-            # A cancelled Uvicorn child is not cancellation of the shutdown caller.
-            # Preserve caller cancellation, but do not let an already-cancelled
-            # child prevent the remaining Runtime resources from being closed.
-            if not task.cancelled():
-                raise
-            logger.debug("WebUI 服务任务已提前取消")
-        finally:
-            # Do not drop references if the shutdown caller itself was cancelled.
-            if task.done():
-                self.task = None
-                self.server = None
+    config = getattr(driver, "config", None)
+    host = getattr(config, "host", "127.0.0.1")
+    port = getattr(config, "port", 8080)
+    logger.info("WebUI 已注册到 NoneBot FastAPI Driver：http://%s:%s%s/", host, port, WEBUI_MOUNT_PATH)
