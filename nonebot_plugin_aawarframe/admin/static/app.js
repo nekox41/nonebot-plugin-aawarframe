@@ -82,6 +82,7 @@ function openView(view) {
   }
   if (view === 'dashboard') loadDashboard();
   if (view === 'groups') loadGroups();
+  if (view === 'settings') loadSettings();
   if (view === 'ocr') loadOCR();
   if (view === 'updates') loadUpdates();
   if (view === 'aliases') loadAliases();
@@ -122,6 +123,54 @@ $('logout').addEventListener('click', () => {
 for (const button of document.querySelectorAll('[data-view]')) {
   button.addEventListener('click', () => openView(button.dataset.view));
 }
+
+/* Runtime settings */
+const configFields = {
+  'cfg-http-timeout': 'http_timeout',
+  'cfg-worldstate-proxy': 'worldstate_proxy',
+  'cfg-worldstate-ttl': 'worldstate_ttl',
+  'cfg-market-ttl': 'market_ttl',
+  'cfg-theme': 'theme',
+  'cfg-render-concurrency': 'render_concurrency',
+  'cfg-riven-passive': 'riven_passive',
+  'cfg-riven-threshold': 'riven_passive_threshold',
+  'cfg-riven-cooldown': 'riven_passive_cooldown',
+  'cfg-admin-host': 'admin_host',
+  'cfg-admin-port': 'admin_port'
+};
+async function loadSettings() {
+  try {
+    const data = await api('config');
+    for (const [id, key] of Object.entries(configFields)) {
+      const field = $(id), value = data.values[key];
+      if (field.type === 'checkbox') field.checked = Boolean(value);
+      else field.value = value ?? '';
+    }
+    $('settings-status').textContent = '配置已加载';
+    $('settings-error').textContent = '';
+  } catch (error) { showError('settings-error', error); }
+}
+$('settings-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const payload = {};
+  for (const [id, key] of Object.entries(configFields)) {
+    const field = $(id);
+    payload[key] = field.type === 'checkbox' ? field.checked :
+      field.type === 'number' ? Number(field.value) : field.value;
+  }
+  const button = $('save-settings');
+  button.disabled = true;
+  try {
+    const result = await api('config', 'PUT', payload);
+    const restart = result.restart_required || [];
+    $('settings-status').textContent = restart.length
+      ? '已保存；部分设置需要重启后生效'
+      : '已保存并立即生效';
+    $('settings-error').textContent = '';
+    toast(restart.length ? '设置已保存，部分设置需要重启' : '设置已保存');
+  } catch (error) { showError('settings-error', error); }
+  finally { button.disabled = false; }
+});
 
 /* Dashboard */
 async function loadDashboard() {
