@@ -81,10 +81,6 @@
       <label>识别阈值<input id="cfg-riven-threshold" type="number" min="0" max="1" step="0.01" required></label>
       <label>重复识别冷却（秒）<input id="cfg-riven-cooldown" type="number" min="0" max="3600" step="1" required></label>
     </section>
-    <section class="surface-card settings-card"><h2>OCR 运行环境</h2>
-      <label>Python 可执行文件<input id="cfg-ocr-python" type="text" maxlength="1024" placeholder="留空使用当前 Python"></label>
-      <p class="settings-hint">修改后需要重启；此项仅指定运行环境，不管理 OCR 模型。</p>
-    </section>
     <section class="surface-card settings-card"><h2>管理台</h2>
       <label>新管理口令<input id="cfg-admin-password" type="password" minlength="16" maxlength="256" autocomplete="new-password" placeholder="留空则不修改"></label>
       <button id="change-admin-password" class="button secondary" type="button">修改管理口令</button>
