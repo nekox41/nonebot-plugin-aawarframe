@@ -85,12 +85,6 @@ async def test_runtime_config_api_rejects_unknown_fields(client):
         assert response.status_code == 422
 
 
-from pathlib import Path
-from types import SimpleNamespace
-
-import httpx
-
-
 async def test_admin_password_can_be_rotated_and_is_persisted(tmp_path):
     token_file = tmp_path / "admin" / "password"
     app = create_app(
