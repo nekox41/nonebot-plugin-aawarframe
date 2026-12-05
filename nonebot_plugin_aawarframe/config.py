@@ -4,14 +4,14 @@ import json
 import os
 from pathlib import Path
 
-from pydantic import AnyHttpUrl, BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 
 
 class Config(BaseModel):
     """NoneBot plugin configuration for fresh installations."""
 
     aawarframe_cache_dir: Path = Path("data/aawarframe")
-    aawarframe_network_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
+    aawarframe_network_proxy: HttpUrl | None = Field(default=None, repr=False)
     aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
