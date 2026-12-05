@@ -83,3 +83,25 @@ def test_fresh_install_initializes_defaults_without_secrets(tmp_path, monkeypatc
     assert settings.aawarframe_cache_dir.is_dir()
     assert Path("data/aawarframe/bootstrap.json").is_file()
     assert not (settings.aawarframe_cache_dir / "admin" / "password").exists()
+
+
+def test_upgrade_migrates_legacy_proxy_and_enforces_fixed_cache_policy(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    registry = SettingsRegistry()
+    registry.values["app_config"] = ({
+        "aawarframe_cache_dir": str(tmp_path / "data"),
+        "aawarframe_worldstate_proxy": "http://proxy.example:8080",
+        "aawarframe_http_timeout": 12,
+        "aawarframe_worldstate_ttl": 45,
+        "aawarframe_market_ttl": 30,
+    }, 1)
+
+    migrated = load_runtime_config(registry, Config())
+
+    assert str(migrated.aawarframe_network_proxy) == "http://proxy.example:8080/"
+    assert migrated.aawarframe_http_timeout == 30
+    assert migrated.aawarframe_worldstate_ttl == 300
+    assert migrated.aawarframe_market_ttl == 60
+    stored = registry.values["app_config"][0]
+    assert "aawarframe_worldstate_proxy" not in stored
+    assert stored["aawarframe_network_proxy"] == "http://proxy.example:8080/"
