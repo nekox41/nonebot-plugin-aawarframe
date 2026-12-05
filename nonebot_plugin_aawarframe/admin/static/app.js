@@ -566,6 +566,43 @@ async function applyPreviewSelection() {
     button.disabled = false;
   }
 }
+async function downloadLivePreviewData() {
+  const button = $('capture-live-previews');
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = '正在获取真实数据…';
+  $('preview-error').textContent = '';
+  $('preview-data-meta').textContent = '正在调用各功能的数据服务并整理 CardRenderer 输入；部分功能可能因上游不可用而标记为失败。';
+  try {
+    const response = await fetch('api/previews/capture', { method: 'POST', cache: 'no-store' });
+    if (!response.ok) {
+      let message = '真实数据采集失败，请稍后重试。';
+      try {
+        const data = await response.json();
+        if (typeof data.detail === 'string') message = data.detail;
+      } catch (_) { /* use fallback */ }
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = node('a');
+    anchor.href = url;
+    anchor.download = 'aawarframe-live-preview-data.zip';
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    $('preview-data-meta').textContent = '真实数据采集完成。ZIP 内每个功能都有独立 JSON，并附带 manifest；失败或需要用户输入的项目会明确标记。';
+    toast('真实预览数据已生成并开始下载。');
+  } catch (error) {
+    showError('preview-error', error);
+    $('preview-data-meta').textContent = '真实数据采集未完成。请检查错误信息后重试。';
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+$('capture-live-previews').addEventListener('click', downloadLivePreviewData);
 $('preview-filter').addEventListener('input', drawPreviewList);
 $('refresh-preview').addEventListener('click', loadPreviews);
 $('save-preview-selection').addEventListener('click', applyPreviewSelection);

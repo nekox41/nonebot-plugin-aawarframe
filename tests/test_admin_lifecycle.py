@@ -173,3 +173,54 @@ async def test_group_list_uses_qq_openid_and_never_exposes_it_as_group_number(tm
     assert item["name"] == "Tenno Official Group"
     assert item["number"] is None
     assert item["avatar"] is None
+
+
+
+async def test_live_preview_capture_returns_zip_with_per_feature_json(tmp_path, monkeypatch):
+    import io
+    import json
+    import zipfile
+
+    from nonebot_plugin_aawarframe.admin import server as admin_server
+    from nonebot_plugin_aawarframe.admin.server import create_app
+
+    async def fake_capture(runtime):
+        return {
+            "fissures": {
+                "feature": "fissures",
+                "status": "ok",
+                "template": "fissures.html",
+                "renderer_input": {"title": "虚空裂缝"},
+            },
+            "riven_analysis": {
+                "feature": "riven_analysis",
+                "status": "skipped",
+                "reason": "需要用户截图",
+            },
+        }
+
+    monkeypatch.setattr(admin_server, "capture_live_previews", fake_capture)
+    runtime = SimpleNamespace(
+        grq=object(),
+        renderer=SimpleNamespace(
+            configure_admin_overrides=lambda _path: None,
+            configure_admin_selections=lambda _selections: None,
+        ),
+        config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
+    )
+    app = create_app(runtime, override_dir=tmp_path / "overrides")
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 12345))
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://127.0.0.1:8080",
+        headers={"host": "127.0.0.1:8080"},
+    ) as session:
+        response = await session.post("/api/previews/capture")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        assert set(archive.namelist()) == {"manifest.json", "fissures.json", "riven_analysis.json"}
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["summary"] == {"total": 2, "success": 1, "error": 0, "skipped": 1}
+        assert json.loads(archive.read("fissures.json"))["renderer_input"]["title"] == "虚空裂缝"

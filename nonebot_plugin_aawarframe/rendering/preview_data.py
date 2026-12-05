@@ -215,6 +215,12 @@ PREVIEW_CARDS: dict[str, Card] = {
 
 def get_preview_card(feature: str) -> Card:
     """Return an isolated Card instance for a stable, offline feature preview."""
-    if feature not in PREVIEW_CARDS:
-        raise KeyError(feature)
-    return Card.model_validate(PREVIEW_CARDS[feature].model_dump(mode="python", by_alias=True))
+    if feature in {"steel_fissures", "railjack_fissures"}:
+        card = PREVIEW_CARDS["fissures"].model_copy(deep=True)
+        card.title = "钢铁裂缝" if feature == "steel_fissures" else "九重天裂缝"
+        card.fissure_mode = "steel" if feature == "steel_fissures" else "railjack"
+    else:
+        if feature not in PREVIEW_CARDS:
+            raise KeyError(feature)
+        card = PREVIEW_CARDS[feature].model_copy(deep=True)
+    return Card.model_validate(card.model_dump(mode="python", by_alias=True))

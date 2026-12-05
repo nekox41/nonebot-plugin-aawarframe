@@ -92,7 +92,7 @@
 <section id="previews-view" class="page-view" hidden>
         <div class="page-heading">
           <div><p class="eyebrow">RENDER LAB / 02</p><h1>渲染与模板</h1></div>
-          <button class="button secondary" data-view="editor">模板编辑器</button><button id="refresh-preview" class="button secondary">重新生成</button>
+          <button id="capture-live-previews" class="button primary" type="button">获取真实数据</button><button class="button secondary" data-view="editor">模板编辑器</button><button id="refresh-preview" class="button secondary">重新生成</button>
         </div>
         <div class="preview-workspace">
           <aside class="preview-library surface-card">
@@ -102,7 +102,7 @@
           </aside>
           <section class="preview-stage surface-card">
             <div class="section-heading preview-heading">
-              <div><p class="eyebrow">LIVE OUTPUT</p><h2 id="preview-title">选择一个功能</h2><p id="preview-description" class="muted">选择功能并预览完整模板。</p><p id="preview-data-meta" class="preview-data-meta">数据来自项目内固定预览数据。</p></div><span class="preview-format">WEBP</span>
+              <div><p class="eyebrow">LIVE OUTPUT</p><h2 id="preview-title">选择一个功能</h2><p id="preview-description" class="muted">选择功能并预览完整模板。</p><p id="preview-data-meta" class="preview-data-meta">单项预览使用固定样例；点击“获取真实数据”可导出所有功能的实时处理结果。</p></div><span class="preview-format">WEBP</span>
             </div>
             <div class="preview-selectors">
               <label>当前功能 HTML 模板<select id="preview-template-select" aria-label="选择当前功能 HTML 模板"></select></label>

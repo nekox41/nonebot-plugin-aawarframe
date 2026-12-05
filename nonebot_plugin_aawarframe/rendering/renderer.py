@@ -164,6 +164,10 @@ class CardRenderer:
         if card.bounty_mode:
             return "bounties"
         if card.fissure_mode:
+            if card.fissure_mode == "steel":
+                return "steel_fissures"
+            if card.fissure_mode == "railjack":
+                return "railjack_fissures"
             return "fissures"
         if card.cycle_items:
             return "cycles"

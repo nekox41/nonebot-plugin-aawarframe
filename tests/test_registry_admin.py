@@ -178,7 +178,7 @@ def test_preview_catalog_has_fixed_complete_cards():
     from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 
     features = {item[0] for item in PREVIEW_CATALOG}
-    assert len(features) == 22
+    assert len(features) == 24
     cards = {feature: get_preview_card(feature) for feature in features}
     assert len({card.title for card in cards.values()}) == len(features)
     assert all(card.source.startswith("AaWarframe") for card in cards.values())
