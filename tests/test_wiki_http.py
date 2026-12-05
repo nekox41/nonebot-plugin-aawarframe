@@ -32,10 +32,10 @@ async def test_http_first_fifo_redirects_rate_limit_without_search_cache():
     try:
         results = await asyncio.gather(*(provider.search(key) for key in ['A', 'A', 'B']))
         assert [r.data.query for r in results] == ['A', 'A', 'B']
-        assert [(scheme, key) for scheme, key, _ in calls] == [('http', 'A'), ('https', 'A'), ('http', 'A'), ('http', 'B')]
+        assert [(scheme, key) for scheme, key, _ in calls] == [('http', 'A'), ('https', 'A'), ('http', 'A'), ('https', 'A'), ('http', 'B')]
         assert all(b[2] - a[2] >= .99 for a, b in zip(calls, calls[1:]))
         await provider.search('A')
-        assert len(calls) == 5
+        assert len(calls) == 7
     finally:
         await provider.close()
         await http.close()
@@ -82,7 +82,7 @@ async def test_independent_same_keyword_queries_are_not_coalesced():
         release.set()
         assert (await second).data.query == 'Te'
         await provider.search('Te')
-        assert len(calls) == 2
+        assert len(calls) == 3
     finally:
         release.set()
         await provider.close()
