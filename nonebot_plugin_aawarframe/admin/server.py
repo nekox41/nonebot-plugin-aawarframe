@@ -588,7 +588,7 @@ def create_app(runtime, override_dir: Path | None = None):
                         getter = getattr(bot, "get_group_info", None)
                         if callable(getter):
                             if group_id.startswith("qq-group:"):
-                                result = await getter(group_openid=group_id.removeprefix("qq-group:"))
+                                result = await getter(group_id=group_id.removeprefix("qq-group:"))
                             else:
                                 result = await getter(group_id=group_id)
                             if hasattr(result, "model_dump"):
