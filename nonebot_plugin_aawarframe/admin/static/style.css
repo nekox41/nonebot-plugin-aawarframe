@@ -375,3 +375,10 @@ label{display:block;font-size:12px;font-weight:650;color:#4a5664;margin:18px 0 7
 .settings-extra .table-wrap{max-width:100%;overflow:auto}
 .settings-extra .data-table{min-width:760px}
 .settings-extra .data-table td{font-size:10px}
+
+.group-identity-cell{display:flex;align-items:center;gap:12px;min-width:240px}
+.group-avatar{width:42px;height:42px;flex:0 0 42px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;background:#e9edff;color:#596bd8;font-size:16px;font-weight:700}
+.group-avatar img{width:100%;height:100%;object-fit:cover}
+.group-identity{display:flex;flex-direction:column;gap:4px;min-width:0}
+.group-identity strong{font-size:12px;color:var(--text,#263246);font-weight:650}
+.group-identity small{font-size:10px;color:#929daa}

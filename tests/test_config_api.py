@@ -114,9 +114,14 @@ async def test_qq_group_switch_api_persists_only_known_groups():
     ) as client:
         listed = await client.get("/api/groups")
         assert listed.status_code == 200
-        assert listed.json()["items"] == [{
-            "bot_id": "bot-1", "group_id": "qq-group:group-1", "enabled": True,
-        }]
+        item = listed.json()["items"][0]
+        assert item["bot_id"] == "bot-1"
+        assert item["group_id"] == "qq-group:group-1"
+        assert item["enabled"] is True
+        # Group metadata is optional when no connected adapter is available.
+        assert item["name"] == ""
+        assert item["number"] is None
+        assert item["avatar"] is None
 
         saved = await client.put("/api/groups", json={
             "bot_id": "bot-1", "group_id": "qq-group:group-1", "enabled": False,
