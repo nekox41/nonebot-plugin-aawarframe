@@ -1,0 +1,219 @@
+{
+  "schema_version": 1,
+  "repository": "nekox41/nonebot-plugin-aawarframe",
+  "branch": "chore/rendering-data-audit",
+  "purpose": "Rendering input inventory. Feature entries are based on current Card model, preview fixtures, and command dispatch; live captures are marked explicitly.",
+  "pipeline": [
+    "command",
+    "service",
+    "Card/Board view model",
+    "CardRenderer",
+    "Jinja2 HTML template",
+    "WebP image"
+  ],
+  "capture_strategy": {
+    "primary_boundary": "commands/router.py::response(card, runtime)",
+    "payload_expression": "card.model_dump(mode='json', by_alias=True)",
+    "include": [
+      "complete Card fields",
+      "nested Board fields",
+      "source",
+      "fetched_at",
+      "status",
+      "stale",
+      "page_number",
+      "total_pages"
+    ],
+    "exclude_or_redact": [
+      "secrets",
+      "tokens",
+      "authorization headers",
+      "private user identifiers not needed by templates",
+      "binary image bytes; store asset reference/hash instead"
+    ],
+    "note": "The current response() function receives the exact Card passed to renderer.render(). Capturing here avoids reconstructing data from raw providers."
+  },
+  "templates": [
+    {
+      "template": "card.html",
+      "preview_features": [
+        "card",
+        "riven_analysis",
+        "attributes",
+        "commands"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "cycles.html",
+      "preview_features": [
+        "cycles"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "fissures.html",
+      "preview_features": [
+        "fissures"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "arbitration.html",
+      "preview_features": [
+        "arbitration"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "market.html",
+      "preview_features": [
+        "market"
+      ],
+      "status": "live-sample-added"
+    },
+    {
+      "template": "operations.html",
+      "preview_features": [
+        "sortie",
+        "archon",
+        "invasions"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "relics.html",
+      "preview_features": [
+        "parts",
+        "relics"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "trend.html",
+      "preview_features": [
+        "trend"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "riven_analysis.html",
+      "preview_features": [
+        "riven_analysis"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "riven_market.html",
+      "preview_features": [
+        "riven_market"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "riven_values.html",
+      "preview_features": [
+        "riven_values"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "void_trader.html",
+      "preview_features": [
+        "void_trader"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "weekly.html",
+      "preview_features": [
+        "weekly"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "nightwave.html",
+      "preview_features": [
+        "nightwave"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "archimedea.html",
+      "preview_features": [
+        "archimedea"
+      ],
+      "status": "code-audited"
+    },
+    {
+      "template": "bounties.html",
+      "preview_features": [
+        "bounties",
+        "challenge_bounties"
+      ],
+      "status": "code-audited"
+    }
+  ],
+  "card_root_fields": [
+    "title",
+    "source",
+    "fetched_at",
+    "status",
+    "stale",
+    "notes",
+    "sections",
+    "analysis_mode",
+    "analysis_entries",
+    "parts_board",
+    "relic_board",
+    "trend_board",
+    "attribute_rows",
+    "riven_market_board",
+    "command_names",
+    "riven_values_board",
+    "trader_board",
+    "arbitration_board",
+    "market_board",
+    "operation_board",
+    "cycle_items",
+    "fissure_items",
+    "fissure_mode",
+    "item_total",
+    "weekly_mode",
+    "rotation_expiry",
+    "nightwave_mode",
+    "archimedea_mode",
+    "archimedea_activation",
+    "archimedea_expiry",
+    "archimedea_remaining",
+    "bounty_mode",
+    "bounty_detail",
+    "bounty_challenge_mode",
+    "bounty_region",
+    "bounty_currency",
+    "bounty_items",
+    "bounty_locations",
+    "bounty_expiry",
+    "bounty_remaining",
+    "page_number",
+    "total_pages"
+  ],
+  "live_samples": [
+    {
+      "file": "wm-primed-flow-live.json",
+      "command": "wm 川流不息 Prime",
+      "status": "captured-from-live-public-api",
+      "caveat": "English-only localization fallback represented; local icon bytes not captured."
+    }
+  ],
+  "not_live_captured_yet": [
+    "world-state features (cycles, fissures, arbitration, sortie, archon, invasions, bounties, nightwave, archimedea, weekly)",
+    "relic features (parts, relic)",
+    "trend",
+    "riven analysis (requires an actual image input)",
+    "riven market",
+    "riven values",
+    "void trader",
+    "subscription list card"
+  ]
+}
