@@ -85,29 +85,18 @@ def test_fresh_install_initializes_defaults_without_secrets(tmp_path, monkeypatc
     assert not (settings.aawarframe_cache_dir / "admin" / "password").exists()
 
 
-def test_upgrade_migrates_legacy_proxy_and_enforces_fixed_cache_policy(tmp_path, monkeypatch):
+def test_old_persisted_config_is_rejected_without_migration(tmp_path, monkeypatch):
+    import pytest
+
     monkeypatch.chdir(tmp_path)
     registry = SettingsRegistry()
     registry.values["app_config"] = ({
         "aawarframe_cache_dir": str(tmp_path / "data"),
-        "aawarframe_worldstate_proxy": "http://proxy.example:8080",
+        "aawarframe_worldstate_proxy": "http://old-proxy.example:8080",
         "aawarframe_http_timeout": 12,
-        "aawarframe_worldstate_ttl": 45,
-        "aawarframe_market_ttl": 30,
     }, 1)
 
-    migrated = load_runtime_config(registry, Config())
+    with pytest.raises(RuntimeError, match="不再兼容旧配置"):
+        load_runtime_config(registry, Config())
 
-    assert str(migrated.aawarframe_network_proxy) == "http://proxy.example:8080/"
-    assert migrated.aawarframe_http_timeout == 30
-    assert migrated.aawarframe_worldstate_ttl == 300
-    assert migrated.aawarframe_market_ttl == 60
-    stored = registry.values["app_config"][0]
-    assert "aawarframe_worldstate_proxy" not in stored
-    assert stored["aawarframe_network_proxy"] == "http://proxy.example:8080/"
-
-    # 新策略版本下，后续用户主动调整的超时不会在每次重启时被重置。
-    stored["aawarframe_http_timeout"] = 24
-    registry.values["app_config"] = (stored, 2)
-    restored = load_runtime_config(registry, Config())
-    assert restored.aawarframe_http_timeout == 24
+    assert "aawarframe_worldstate_proxy" in registry.values["app_config"][0]
