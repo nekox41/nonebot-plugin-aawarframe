@@ -366,7 +366,7 @@ def create_app(runtime, override_dir: Path | None = None):
             "revision": runtime.config_revision,
             "values": {
                 "http_timeout": config.aawarframe_http_timeout,
-                "network_proxy": str(config.aawarframe_network_proxy) if config.aawarframe_worldstate_proxy else "",
+                "network_proxy": str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else "",
                 "worldstate_ttl": 300,
                 "market_ttl": 60,
                 "render_concurrency": config.aawarframe_render_concurrency,
@@ -488,17 +488,23 @@ def create_app(runtime, override_dir: Path | None = None):
         import httpx
 
         try:
-            async with httpx.AsyncClient(
-                timeout=8.0,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": "nonebot-plugin-aawarframe",
-                    "X-GitHub-Api-Version": "2022-11-28",
-                },
-            ) as client:
-                response = await client.get(
-                    "https://api.github.com/repos/nekox41/nonebot-plugin-aawarframe/releases/latest"
+            headers = {
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "nonebot-plugin-aawarframe",
+                "X-GitHub-Api-Version": "2022-11-28",
+            }
+            shared_client = getattr(getattr(runtime, "http", None), "client", None)
+            if shared_client is not None:
+                response = await shared_client.get(
+                    "https://api.github.com/repos/nekox41/nonebot-plugin-aawarframe/releases/latest",
+                    headers=headers,
                 )
+            else:
+                # 仅用于隔离测试或非标准 Runtime；正式运行时始终复用带代理的共享客户端。
+                async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
+                    response = await client.get(
+                        "https://api.github.com/repos/nekox41/nonebot-plugin-aawarframe/releases/latest"
+                    )
             if response.status_code == 404:
                 value = {
                     "installed_version": installed, "latest_version": None,
