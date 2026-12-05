@@ -80,7 +80,8 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
     market_selection_error = None
     try:
         catalog = await runtime.market.provider.catalog()
-        item = next((entry for entry in catalog.data if entry.tradable and entry.slug), None)
+        item = next((entry for entry in catalog.data if entry.slug == "primed_flow" and entry.tradable), None)
+        item = item or next((entry for entry in catalog.data if entry.tradable and entry.slug), None)
         if item is None:
             raise RuntimeError("Warframe Market 目录中没有可交易物品")
         market_query = MarketQuery(name=item.name())
