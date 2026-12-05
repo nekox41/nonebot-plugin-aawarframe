@@ -399,6 +399,12 @@ def test_each_feature_resolves_its_own_complete_template():
         ],
     )
 
-    assert renderer._template_name(generic) == "card/default.html"
-    assert renderer._template_name(cycles) == "cycles/default.html"
-    assert renderer.template_source(cycles) != renderer.template_source(generic)
+    generic_name = renderer._template_name(generic)
+    cycles_name = renderer._template_name(cycles)
+    assert generic_name == "card/default.html"
+    assert cycles_name == "cycles/default.html"
+    generic_source = renderer.environment.loader.get_source(renderer.environment, generic_name)[1]
+    cycles_source = renderer.environment.loader.get_source(renderer.environment, cycles_name)[1]
+    assert generic_source.endswith("/card/default.html")
+    assert cycles_source.endswith("/cycles/default.html")
+    assert generic_source != cycles_source
