@@ -90,6 +90,13 @@ class PreviewSelectionInput(BaseModel):
     html_template: str = Field(min_length=1, max_length=240)
 
 
+class FeatureTemplateInput(BaseModel):
+    feature: str = Field(min_length=1, max_length=80)
+    template: str = Field(min_length=1, max_length=240)
+    content: str = Field(max_length=1_000_000)
+    revision: str | None = Field(default=None, min_length=64, max_length=64)
+
+
 class EditorVersionInput(BaseModel):
     kind: Literal["html"]
     feature: str = Field(default="global", min_length=1, max_length=80)
@@ -894,6 +901,63 @@ def create_app(runtime, override_dir: Path | None = None):
             runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "feature": payload.feature,
                     "html_template": payload.html_template}
+
+        @app.get("/api/previews/template", dependencies=auth)
+        async def get_feature_template(feature: str, template: str = "default.html"):
+            if feature not in _feature_ids():
+                raise HTTPException(404, "找不到此功能")
+            name = f"html/{feature}/{template}"
+            source, override = _editor_paths(name, override_dir)
+            selected = override if override.is_file() else source
+            content = selected.read_text(encoding="utf-8")
+            return {"feature": feature, "template": template, "content": content,
+                    "revision": _file_revision(content), "overridden": override.is_file()}
+
+        @app.put("/api/previews/template", dependencies=auth)
+        async def save_feature_template(payload: FeatureTemplateInput):
+            if payload.feature not in _feature_ids() or "/" in payload.template or not payload.template.endswith(".html"):
+                raise HTTPException(422, "模板必须是当前功能目录中的 HTML 文件名")
+            name = f"html/{payload.feature}/{payload.template}"
+            source, override = _editor_paths(name, override_dir)
+            current = override if override.is_file() else source
+            if not current.is_file():
+                raise HTTPException(404, "模板不存在")
+            if not payload.revision or not hmac.compare_digest(_file_revision(current.read_text(encoding="utf-8")), payload.revision):
+                raise HTTPException(409, "模板已在其他位置修改，请重新载入后再保存")
+            if "{% extends" in payload.content or "{% block " in payload.content:
+                raise HTTPException(422, "模板必须是独立完整 HTML，不支持继承")
+            try:
+                runtime.renderer.environment.from_string(payload.content)
+            except TemplateSyntaxError as exc:
+                raise HTTPException(422, f"Jinja 模板语法错误：{exc.message}") from exc
+            override.parent.mkdir(parents=True, exist_ok=True)
+            temporary = override.with_name(override.name + ".tmp")
+            temporary.write_text(payload.content, encoding="utf-8")
+            temporary.chmod(0o600)
+            temporary.replace(override)
+            runtime.renderer.configure_admin_overrides(override_dir)
+            runtime.renderer.configure_admin_selections(selections["templates"])
+            return {"ok": True, "revision": _file_revision(payload.content)}
+
+        @app.post("/api/previews/template", dependencies=auth)
+        async def create_feature_template(payload: FeatureTemplateInput):
+            if payload.feature not in _feature_ids():
+                raise HTTPException(404, "找不到此功能")
+            if not re.fullmatch(r"[\\w-]{1,48}\\.html", payload.template):
+                raise HTTPException(422, "模板文件名格式无效")
+            name = f"html/{payload.feature}/{payload.template}"
+            source, override = _editor_paths(name, override_dir)
+            if source.exists() or override.exists():
+                raise HTTPException(409, "模板文件已存在")
+            try:
+                runtime.renderer.environment.from_string(payload.content)
+            except TemplateSyntaxError as exc:
+                raise HTTPException(422, f"Jinja 模板语法错误：{exc.message}") from exc
+            override.parent.mkdir(parents=True, exist_ok=True)
+            override.write_text(payload.content, encoding="utf-8")
+            override.chmod(0o600)
+            runtime.renderer.configure_admin_overrides(override_dir)
+            return {"ok": True, "template": payload.template, "revision": _file_revision(payload.content)}
 
         @app.get("/api/editor/schema", dependencies=auth)
         async def editor_schema(feature: str):
