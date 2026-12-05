@@ -79,7 +79,7 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
     market_query = None
     market_selection_error = None
     try:
-        catalog = await runtime.market.provider.catalog()
+        catalog = await runtime.market_provider.catalog()
         item = next((entry for entry in catalog.data if entry.slug == "primed_flow" and entry.tradable), None)
         item = item or next((entry for entry in catalog.data if entry.tradable and entry.slug), None)
         if item is None:
