@@ -104,40 +104,6 @@ class EditorVersionInput(BaseModel):
     content: str = Field(max_length=1_000_000)
 
 
- 作用：提供挂载在 NoneBot FastAPI Driver 上的本机管理 API 和网页管理台。
-# 编写日期：2026-11-13
-# 作者：Aameow
-
-import asyncio
-import base64
-import hashlib
-import hmac
-import ipaddress
-import json
-import logging
-import re
-import sys
-from io import BytesIO
-from datetime import datetime, timezone
-from zipfile import ZIP_DEFLATED, ZipFile
-from pathlib import Path
-from time import monotonic
-from typing import Literal
-from urllib.parse import urlsplit
-
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from jinja2 import TemplateSyntaxError
-from pydantic import BaseModel, ConfigDict, Field
-
-from ..models.common import Card
-from ..rendering.preview_data import get_preview_card
-from ..rendering.live_preview import capture_live_previews
-
-logger = logging.getLogger(__name__)
-STATIC = Path(__file__).parent / "static"
-
-
 class RuntimeConfigInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     http_timeout: float | None = Field(default=None, gt=0, le=60)
