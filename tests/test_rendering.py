@@ -141,7 +141,7 @@ async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monke
     monkeypatch.setattr(bootstrap, "WikiHttpClient", FakeWikiHttp)
     runtime = bootstrap.Runtime(
         Config(
-            aawarframe_cache_dir=tmp_path, aawarframe_worldstate_proxy="http://proxy.example:3128"
+            aawarframe_cache_dir=tmp_path, aawarframe_network_proxy="http://proxy.example:3128"
         )
     )
     assert runtime.world_provider.http.proxy == "http://proxy.example:3128/"
@@ -154,7 +154,7 @@ async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monke
     assert all(client.closed for client in clients)
 
 
-def test_worldstate_proxy_rejects_invalid_protocol():
+def test_network_proxy_rejects_invalid_protocol():
     import pytest
     from pydantic import ValidationError
 
