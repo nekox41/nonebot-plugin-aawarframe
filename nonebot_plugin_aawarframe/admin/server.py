@@ -571,8 +571,58 @@ def create_app(runtime, override_dir: Path | None = None):
 
     @app.get("/api/groups", dependencies=auth)
     async def groups():
-        return {"items": [{"bot_id": key.split("/", 1)[0], "group_id": key.split("/", 1)[1], "enabled": enabled}
-                          for key, enabled in sorted(runtime.control.groups.items())]}
+        from nonebot import get_bots
+
+        now = monotonic()
+        cache = getattr(app.state, "group_info_cache", {})
+        bots = get_bots()
+        items = []
+        for key, enabled in sorted(runtime.control.groups.items()):
+            bot_id, group_id = key.split("/", 1)
+            cached = cache.get(key)
+            if not cached or now - cached["checked_at"] >= 900:
+                info = {}
+                bot = bots.get(bot_id)
+                if bot is not None:
+                    try:
+                        getter = getattr(bot, "get_group_info", None)
+                        if callable(getter):
+                            if group_id.startswith("qq-group:"):
+                                result = await getter(group_openid=group_id.removeprefix("qq-group:"))
+                            else:
+                                result = await getter(group_id=group_id)
+                            if hasattr(result, "model_dump"):
+                                info = result.model_dump()
+                            elif isinstance(result, dict):
+                                info = result
+                    except Exception as exc:
+                        logger.debug("获取群资料失败（%s）：%s", group_id, exc)
+                name = str(info.get("group_name") or info.get("groupName") or "").strip()
+                # OneBot uses numeric QQ group IDs; the standard QQ group
+                # avatar endpoint is available only for those numeric IDs.
+                number = group_id if group_id.isdigit() else None
+                avatar = (
+                    info.get("group_avatar") or info.get("avatar_url") or info.get("avatar")
+                )
+                if not avatar and number:
+                    avatar = f"https://p.qlogo.cn/gh/{number}/{number}/100/"
+                cached = {
+                    "name": name or (f"QQ群 {number}" if number else ""),
+                    "number": number,
+                    "avatar": str(avatar) if avatar else None,
+                    "checked_at": now,
+                }
+                cache[key] = cached
+            items.append({
+                "bot_id": bot_id,
+                "group_id": group_id,
+                "name": cached["name"],
+                "number": cached["number"],
+                "avatar": cached["avatar"],
+                "enabled": enabled,
+            })
+        app.state.group_info_cache = cache
+        return {"items": items}
 
     @app.put("/api/groups", dependencies=auth)
     async def update_group(payload: GroupInput):
