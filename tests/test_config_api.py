@@ -44,6 +44,8 @@ async def test_runtime_config_api_persists_and_applies(client):
         initial = await http.get("/api/config")
         assert initial.status_code == 200
         assert initial.json()["values"]["http_timeout"] == 30
+        assert initial.json()["values"]["worldstate_ttl"] == 300
+        assert initial.json()["values"]["market_ttl"] == 60
 
         saved = await http.put("/api/config", json={
             "http_timeout": 24,
