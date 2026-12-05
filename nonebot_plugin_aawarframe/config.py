@@ -16,6 +16,7 @@ class Config(BaseModel):
     aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
     aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
     aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
+    aawarframe_network_policy_version: int = 1
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
@@ -109,7 +110,14 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
             raw["aawarframe_network_proxy"] = raw.pop("aawarframe_worldstate_proxy", None)
         else:
             raw.pop("aawarframe_worldstate_proxy", None)
-        raw.update({"aawarframe_http_timeout": 30, "aawarframe_worldstate_ttl": 300, "aawarframe_market_ttl": 60})
+        policy_version = int(raw.get("aawarframe_network_policy_version", 0))
+        if policy_version < 1:
+            raw.update({
+                "aawarframe_http_timeout": 30,
+                "aawarframe_worldstate_ttl": 300,
+                "aawarframe_market_ttl": 60,
+                "aawarframe_network_policy_version": 1,
+            })
         settings = RuntimeConfig.model_validate(raw)
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
 
