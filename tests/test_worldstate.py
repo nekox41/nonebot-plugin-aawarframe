@@ -93,6 +93,7 @@ async def test_provider_shared_snapshot_and_persistence(worldstate, tmp_path):
 
     http = HttpClient(client=httpx.AsyncClient(transport=httpx.MockTransport(handle)))
     provider = WorldStateProvider(http, tmp_path)
+    assert provider.cache.ttl == 300
     first, second = await provider.fetch(), await provider.fetch()
     assert len(requests) == 1 and first.fetched_at == second.fetched_at
     assert (tmp_path / "worldstate-latest.json").exists()
