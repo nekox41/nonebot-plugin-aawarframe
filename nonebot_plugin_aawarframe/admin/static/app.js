@@ -207,7 +207,27 @@ async function loadDashboard() {
 }
 let qqGroups=[];
 async function loadGroups(){try{qqGroups=(await api('groups')).items; drawGroups(); $('groups-error').textContent='';}catch(e){showError('groups-error',e);}}
-function drawGroups(){const q=$('group-search').value.toLowerCase(); const body=$('group-list');body.replaceChildren(); for(const g of qqGroups.filter(g=>g.group_id.toLowerCase().includes(q))){const tr=node('tr'), cell=node('td',g.group_id), action=node('td'), b=node('button',undefined,'group-switch');b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-label',g.group_id);b.setAttribute('aria-checked',String(g.enabled));b.onclick=async()=>{b.disabled=true;try{await api('groups','PUT',{bot_id:g.bot_id,group_id:g.group_id,enabled:!g.enabled});g.enabled=!g.enabled;b.setAttribute('aria-checked',String(g.enabled));toast('已保存');}catch(e){showError('groups-error',e);}finally{b.disabled=false;}};action.append(b);tr.append(cell,action);body.append(tr);} if(!body.children.length){const tr=node('tr'),td=node('td','暂无群组','empty');td.colSpan=2;tr.append(td);body.append(tr);}}
+function drawGroups(){
+  const q=$('group-search').value.trim().toLocaleLowerCase();
+  const body=$('group-list');body.replaceChildren();
+  for(const g of qqGroups.filter(g=>(g.name||'').toLocaleLowerCase().includes(q)||(g.number||'').includes(q))){
+    const tr=node('tr'), identity=node('td'), action=node('td');
+    const avatar=node('span',undefined,'group-avatar');
+    if(g.avatar){
+      const img=node('img');img.src=g.avatar;img.alt='';img.loading='lazy';
+      img.onerror=()=>{img.remove();avatar.textContent=(g.name||'群').slice(0,1);};
+      avatar.append(img);
+    }else avatar.textContent=(g.name||'群').slice(0,1);
+    const details=node('div',undefined,'group-identity');
+    details.append(node('strong',g.name||'群名称暂不可用'));
+    if(g.number) details.append(node('small','群号：'+g.number));
+    identity.classList.add('group-identity-cell');identity.append(avatar,details);
+    const b=node('button',undefined,'group-switch');b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-label',(g.name||'QQ群')+' 群消息');b.setAttribute('aria-checked',String(g.enabled));
+    b.onclick=async()=>{b.disabled=true;try{await api('groups','PUT',{bot_id:g.bot_id,group_id:g.group_id,enabled:!g.enabled});g.enabled=!g.enabled;b.setAttribute('aria-checked',String(g.enabled));toast('已保存');}catch(e){showError('groups-error',e);}finally{b.disabled=false;}};
+    action.append(b);tr.append(identity,action);body.append(tr);
+  }
+  if(!body.children.length){const tr=node('tr'),td=node('td','暂无群组','empty');td.colSpan=2;tr.append(td);body.append(tr);}
+}
 $('group-search').addEventListener('input',drawGroups);
 async function loadOCR() {
   try {
