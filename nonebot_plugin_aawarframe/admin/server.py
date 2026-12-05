@@ -366,7 +366,7 @@ def create_app(runtime, override_dir: Path | None = None):
             "revision": runtime.config_revision,
             "values": {
                 "http_timeout": config.aawarframe_http_timeout,
-                "network_proxy": str(config.aawarframe_worldstate_proxy) if config.aawarframe_worldstate_proxy else "",
+                "network_proxy": str(config.aawarframe_network_proxy) if config.aawarframe_worldstate_proxy else "",
                 "worldstate_ttl": 300,
                 "market_ttl": 60,
                 "render_concurrency": config.aawarframe_render_concurrency,
@@ -384,7 +384,7 @@ def create_app(runtime, override_dir: Path | None = None):
         fields = payload.model_dump(exclude_unset=True)
         aliases = {
             "http_timeout": "aawarframe_http_timeout",
-            "network_proxy": "aawarframe_worldstate_proxy",
+            "network_proxy": "aawarframe_network_proxy",
             "render_concurrency": "aawarframe_render_concurrency",
             "riven_passive": "aawarframe_riven_passive",
             "riven_passive_threshold": "aawarframe_riven_passive_threshold",
