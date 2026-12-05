@@ -97,6 +97,105 @@ class EditorVersionInput(BaseModel):
     content: str = Field(max_length=1_000_000)
 
 
+ 作用：提供挂载在 NoneBot FastAPI Driver 上的本机管理 API 和网页管理台。
+# 编写日期：2026-11-13
+# 作者：Aameow
+
+import asyncio
+import base64
+import hashlib
+import hmac
+import ipaddress
+import json
+import logging
+import re
+import sys
+from io import BytesIO
+from datetime import datetime, timezone
+from zipfile import ZIP_DEFLATED, ZipFile
+from pathlib import Path
+from time import monotonic
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from jinja2 import TemplateSyntaxError
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..models.common import Card
+from ..rendering.preview_data import get_preview_card
+from ..rendering.live_preview import capture_live_previews
+
+logger = logging.getLogger(__name__)
+STATIC = Path(__file__).parent / "static"
+
+
+class RuntimeConfigInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    http_timeout: float | None = Field(default=None, gt=0, le=60)
+    network_proxy: str | None = Field(default=None, max_length=2048)
+    render_concurrency: int | None = Field(default=None, ge=1, le=2)
+    riven_passive: bool | None = None
+    riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
+    riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
+
+
+class ControlUpdateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=0)
+    settings: dict
+
+
+class SubscriptionDeleteInput(BaseModel):
+    subscription_id: int = Field(gt=0)
+
+
+class GroupInput(BaseModel):
+    bot_id: str
+    group_id: str
+    enabled: bool
+
+
+class AliasInput(BaseModel):
+    item_id: str
+    alias: str = Field(min_length=1, max_length=120)
+
+
+class ArbitrationInput(BaseModel):
+    node_id: str
+    grade: Literal["S", "A", "B", "C", "D", "F"]
+    vitus_per_minute: float = Field(ge=0, allow_inf_nan=False)
+
+
+class EditorInput(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    content: str = Field(max_length=1_000_000)
+    revision: str = Field(min_length=64, max_length=64)
+
+
+class EditorCreateInput(BaseModel):
+    kind: Literal["html"]
+    name: str = Field(min_length=1, max_length=80)
+    content: str = Field(max_length=1_000_000)
+
+
+class PreviewInput(BaseModel):
+    template: str = Field(min_length=1, max_length=80)
+
+
+class PreviewSelectionInput(BaseModel):
+    feature: str = Field(min_length=1, max_length=80)
+    html_template: str = Field(min_length=1, max_length=240)
+
+
+class EditorVersionInput(BaseModel):
+    kind: Literal["html"]
+    feature: str = Field(default="global", min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=80)
+    content: str = Field(max_length=1_000_000)
+
+
 EDITOR_TEMPLATES = {
     "arbitration.html", "archimedea.html", "attributes.html", "bounties.html",
     "card.html", "challenge_bounties.html", "commands.html", "fissures.html",
@@ -105,30 +204,29 @@ EDITOR_TEMPLATES = {
     "void_trader.html", "weekly.html",
 }
 PREVIEW_CATALOG = [
-    ("card", "通用信息卡片", "card.html", "基础信息、表格和说明"),
-    ("cycles", "环境周期", "card.html", "地球、夜灵平原等周期状态"),
-    ("fissures", "虚空裂缝", "fissures.html", "裂缝等级、任务与剩余时间"),
-    ("steel_fissures", "钢铁裂缝", "fissures.html", "钢铁之路裂缝任务"),
-    ("railjack_fissures", "九重天裂缝", "fissures.html", "九重天虚空风暴任务"),
-    ("arbitration", "仲裁排期", "arbitration.html", "当前仲裁和后续轮换"),
-    ("market", "Market 挂单", "market.html", "在线卖家与买家列表"),
-    ("sortie", "突击任务", "operations.html", "阶段任务与特殊条件"),
-    ("archon", "执刑官猎杀", "operations.html", "执刑官弱点与阶段任务"),
-    ("invasions", "入侵任务", "operations.html", "阵营进度与任务奖励"),
-    ("parts", "Prime 部件来源", "relics.html", "部件对应的遗物来源"),
-    ("relics", "遗物奖励", "relics.html", "遗物奖励概率和白金价格"),
-    ("trend", "成交趋势", "trend.html", "成交量与价格变化"),
-    ("riven_analysis", "紫卡分析", "riven_analysis.html", "词条评估与分析结果"),
-    ("attributes", "紫卡词条表", "attributes.html", "词条缩写和名称"),
-    ("commands", "命令列表", "commands.html", "可用命令速查"),
-    ("riven_market", "紫卡市场", "riven_market.html", "紫卡挂单和筛选条件"),
-    ("riven_values", "紫卡数值", "riven_values.html", "武器家族词条数值"),
-    ("void_trader", "虚空商人", "void_trader.html", "货单和杜卡德价格"),
-    ("weekly", "每周轮换", "weekly.html", "每周奖励与轮换表"),
-    ("nightwave", "午夜电波", "nightwave.html", "挑战任务与声望"),
-    ("archimedea", "深层科研", "archimedea.html", "偏差与精英风险"),
-    ("bounties", "普通赏金", "bounties.html", "赏金等级与声望"),
-    ("challenge_bounties", "挑战赏金", "challenge_bounties.html", "任务目标与奖励"),
+    ("cycles", "环境周期", "cycles/default.html", "地球、夜灵平原等周期状态"),
+    ("fissures", "虚空裂缝", "fissures/default.html", "裂缝等级、任务与剩余时间"),
+    ("steel_fissures", "钢铁裂缝", "steel_fissures/default.html", "钢铁之路裂缝任务"),
+    ("railjack_fissures", "九重天裂缝", "railjack_fissures/default.html", "九重天虚空风暴任务"),
+    ("arbitration", "仲裁排期", "arbitration/default.html", "当前仲裁和后续轮换"),
+    ("market", "Market 挂单", "market/default.html", "在线卖家与买家列表"),
+    ("sortie", "突击任务", "sortie/default.html", "阶段任务与特殊条件"),
+    ("archon", "执刑官猎杀", "archon/default.html", "执刑官弱点与阶段任务"),
+    ("invasions", "入侵任务", "invasions/default.html", "阵营进度与任务奖励"),
+    ("parts", "Prime 部件来源", "parts/default.html", "部件对应的遗物来源"),
+    ("relics", "遗物奖励", "relics/default.html", "遗物奖励概率和白金价格"),
+    ("trend", "成交趋势", "trend/default.html", "成交量与价格变化"),
+    ("riven_analysis", "紫卡分析", "riven_analysis/default.html", "词条评估与分析结果"),
+    ("attributes", "紫卡词条表", "attributes/default.html", "词条缩写和名称"),
+    ("commands", "命令列表", "commands/default.html", "可用命令速查"),
+    ("riven_market", "紫卡市场", "riven_market/default.html", "紫卡挂单和筛选条件"),
+    ("riven_values", "紫卡数值", "riven_values/default.html", "武器家族词条数值"),
+    ("void_trader", "虚空商人", "void_trader/default.html", "货单和杜卡德价格"),
+    ("weekly", "每周轮换", "weekly/default.html", "每周奖励与轮换表"),
+    ("nightwave", "午夜电波", "nightwave/default.html", "挑战任务与声望"),
+    ("archimedea", "深层科研", "archimedea/default.html", "偏差与精英风险"),
+    ("bounties", "普通赏金", "bounties/default.html", "赏金等级与声望"),
+    ("challenge_bounties", "挑战赏金", "challenge_bounties/default.html", "任务目标与奖励"),
 ]
 
 
@@ -141,33 +239,22 @@ def _rendering_root() -> Path:
 
 
 def _editor_paths(name: str, override_dir: Path):
-    html_root = _rendering_root()
-    if name.startswith("html/"):
-        relative = name.removeprefix("html/")
-        if relative in EDITOR_TEMPLATES:
-            return html_root / relative, override_dir / "html" / relative
-        match = re.fullmatch(r"versions/([a-z0-9_-]+)/([\w-]+)\.html", relative)
-        if match:
-            feature, filename = match.groups()
-            if feature not in _feature_ids():
-                raise HTTPException(404, "找不到此 HTML 模板")
-            path = override_dir / "html" / relative
-            if path.is_file():
-                return path, path
-        if re.fullmatch(r"custom/[\w-]+\.html", relative):
-            path = override_dir / "html" / relative
-            if path.is_file():
-                return path, path
-    raise HTTPException(404, "找不到此 HTML 模板")
+    match = re.fullmatch(r"html/([a-z0-9_-]+)/([\w-]+)\.html", name)
+    if not match or match.group(1) not in _feature_ids():
+        raise HTTPException(404, "模板必须位于对应功能的模板目录中")
+    relative = Path(match.group(1)) / (match.group(2) + ".html")
+    return _rendering_root() / relative, override_dir / "html" / relative
 
 
-def _html_options(override_dir: Path) -> list[dict[str, str]]:
-    html_root = _rendering_root()
-    names = {path.name for path in html_root.glob("*.html") if path.is_file()}
-    custom_root = override_dir / "html"
-    if custom_root.exists():
-        names.update(path.relative_to(custom_root).as_posix() for path in custom_root.rglob("*.html") if path.is_file())
-    return [{"id": name, "title": name} for name in sorted(names)]
+def _html_options(override_dir: Path, feature: str) -> list[dict[str, str]]:
+    if feature not in _feature_ids():
+        raise HTTPException(404, "找不到此功能")
+    roots = [_rendering_root() / feature, override_dir / "html" / feature]
+    names = set()
+    for root in roots:
+        if root.is_dir():
+            names.update(path.relative_to(root.parent).as_posix() for path in root.glob("*.html") if path.is_file())
+    return [{"id": name, "title": Path(name).name} for name in sorted(names)]
 
 
 def _file_revision(content: str) -> str:
