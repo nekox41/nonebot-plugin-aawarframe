@@ -12,7 +12,7 @@ class Config(BaseModel):
     """Legacy NoneBot plugin config. Kept only to import existing deployments once."""
 
     aawarframe_cache_dir: Path = Path("data/aawarframe")
-    aawarframe_worldstate_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
+    aawarframe_network_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
     aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
     aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
     aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
@@ -43,6 +43,7 @@ class RuntimeConfig(BaseModel):
     @classmethod
     def from_legacy(cls, legacy: Config) -> "RuntimeConfig":
         values = legacy.model_dump()
+        values["aawarframe_network_proxy"] = values.pop("aawarframe_worldstate_proxy", None)
         values["aawarframe_cache_dir"] = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
         return cls.model_validate(values)
 
@@ -104,6 +105,10 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         settings.aawarframe_cache_dir = resolve_data_dir(data_dir)
     else:
         raw = dict(raw)
+        if "aawarframe_network_proxy" not in raw:
+            raw["aawarframe_network_proxy"] = raw.pop("aawarframe_worldstate_proxy", None)
+        else:
+            raw.pop("aawarframe_worldstate_proxy", None)
         raw.update({"aawarframe_http_timeout": 30, "aawarframe_worldstate_ttl": 300, "aawarframe_market_ttl": 60})
         settings = RuntimeConfig.model_validate(raw)
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
