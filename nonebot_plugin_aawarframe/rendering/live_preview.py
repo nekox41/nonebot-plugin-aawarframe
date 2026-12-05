@@ -77,7 +77,7 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
         item = next((entry for entry in catalog.data if entry.tradable and entry.slug), None)
         if item is None:
             raise RuntimeError("Warframe Market 目录中没有可交易物品")
-        market_query = MarketQuery(name=item.slug)
+        market_query = MarketQuery(name=item.name())
     except Exception as exc:
         market_selection_error = exc
 
