@@ -13,9 +13,9 @@ class Config(BaseModel):
 
     aawarframe_cache_dir: Path = Path("data/aawarframe")
     aawarframe_worldstate_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
-    aawarframe_http_timeout: float = Field(default=12, gt=0, le=60)
-    aawarframe_worldstate_ttl: float = Field(default=45, gt=0, le=180)
-    aawarframe_market_ttl: float = Field(default=30, gt=0, le=90)
+    aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
+    aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
+    aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
@@ -31,9 +31,9 @@ class RuntimeConfig(BaseModel):
 
     aawarframe_cache_dir: Path = Path("data/aawarframe")
     aawarframe_worldstate_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
-    aawarframe_http_timeout: float = Field(default=12, gt=0, le=60)
-    aawarframe_worldstate_ttl: float = Field(default=45, gt=0, le=180)
-    aawarframe_market_ttl: float = Field(default=30, gt=0, le=90)
+    aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
+    aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
+    aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
@@ -103,6 +103,8 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         )
         settings.aawarframe_cache_dir = resolve_data_dir(data_dir)
     else:
+        raw = dict(raw)
+        raw.update({"aawarframe_http_timeout": 30, "aawarframe_worldstate_ttl": 300, "aawarframe_market_ttl": 60})
         settings = RuntimeConfig.model_validate(raw)
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
 
