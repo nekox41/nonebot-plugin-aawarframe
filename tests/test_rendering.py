@@ -161,7 +161,7 @@ def test_network_proxy_rejects_invalid_protocol():
     from nonebot_plugin_aawarframe.config import Config
 
     with pytest.raises(ValidationError):
-        Config(aawarframe_worldstate_proxy="file:///tmp/proxy")
+        Config(aawarframe_network_proxy="file:///tmp/proxy")
 
 
 
