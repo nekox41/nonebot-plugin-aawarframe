@@ -10,11 +10,17 @@
 
 ## WebUI 访问
 
-NoneBot 启动时会同步等待 WebUI 完成监听，默认地址为：
+WebUI 注册在 NoneBot2 的 FastAPI Driver 上，与 NoneBot 共用 HTTP 服务，不会单独监听端口。请安装并启用 FastAPI Driver：
 
-`http://127.0.0.1:8443`
+```bash
+nb driver install fastapi
+```
 
-WebUI 不需要口令，浏览器输入地址即可访问。为避免未授权访问，服务固定监听本机回环地址，不支持直接暴露到公网。需要远程管理时，请使用 SSH 本地端口转发。
+```dotenv
+DRIVER=~fastapi+~httpx+~websockets
+```
+
+默认访问地址为 `http://127.0.0.1:8080/aawarframe/`，其中端口使用 NoneBot 的 `PORT` 配置（默认 8080）。WebUI 无需口令，但会同时校验客户端连接地址和 Host，只允许本机访问。远程管理请通过 SSH 本地端口转发。
 
 在「功能设置」中修改网络、缓存、渲染、紫卡识别、命令和其他插件选项。部分设置需要重启后生效，界面会明确标记。QQ 群消息开关独立位于「QQ群配置」。
 

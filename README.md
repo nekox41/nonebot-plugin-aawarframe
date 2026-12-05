@@ -43,3 +43,8 @@
 ## 许可
 
 本项目使用 [MIT License](LICENSE)。
+
+
+## WebUI Driver 要求
+
+WebUI 使用 NoneBot2 原生 FastAPI Driver，与机器人共用 HTTP 服务。请在 NoneBot 项目环境执行 `nb driver install fastapi`，并在 `.env` 中设置 `DRIVER=~fastapi+~httpx+~websockets`（按需保留已有客户端 Driver）。默认访问地址：`http://127.0.0.1:8080/aawarframe/`。安装 Driver 不会自动修改 `DRIVER` 配置，修改后需要重启 NoneBot。

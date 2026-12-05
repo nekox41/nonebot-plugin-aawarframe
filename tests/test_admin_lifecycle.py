@@ -1,94 +1,117 @@
-import asyncio
-import contextvars
 from types import SimpleNamespace
 
+import httpx
 import pytest
+from fastapi import FastAPI
 
-from nonebot_plugin_aawarframe.admin import server as admin_module
-
-
-class FakeUvicornServer:
-    instances = []
-    start_error = None
-    observed_context = None
-
-    def __init__(self, config):
-        self.config = config
-        self.started = False
-        self.should_exit = False
-        self.stopped = asyncio.Event()
-        type(self).instances.append(self)
-
-    async def serve(self):
-        if type(self).start_error:
-            raise type(self).start_error
-        if type(self).observed_context is not None:
-            type(self).observed_context.append(test_context.get())
-        self.started = True
-        while not self.should_exit:
-            await asyncio.sleep(0.001)
+from nonebot_plugin_aawarframe.admin.server import WEBUI_MOUNT_PATH, register_webui
 
 
-test_context = contextvars.ContextVar('test_context', default='empty-context')
-
-
-@pytest.fixture
-def fake_server(monkeypatch):
-    FakeUvicornServer.instances.clear()
-    FakeUvicornServer.start_error = None
-    FakeUvicornServer.observed_context = []
-    monkeypatch.setattr(admin_module, "EmbeddedServer", FakeUvicornServer)
-    return FakeUvicornServer
-
-
-def runtime_config(tmp_path, host="127.0.0.1"):
+def make_runtime(tmp_path):
     return SimpleNamespace(
-        aawarframe_cache_dir=tmp_path,
-        aawarframe_admin_host=host,
-        aawarframe_admin_port=18443,
+        grq=object(),
+        config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
     )
 
 
-async def test_admin_server_waits_for_uvicorn_start_and_closes_cleanly(tmp_path, fake_server):
-    admin = admin_module.AdminServer(SimpleNamespace(grq=object()), runtime_config(tmp_path))
-    test_context.set('nonebot-context')
-    await admin.start()
-    assert FakeUvicornServer.observed_context == ['empty-context']
-    assert admin.task is not None
-    assert admin.server.started is True
-    assert not (tmp_path / "admin" / "password").exists()
-    await admin.close()
-    assert admin.task is None
-    assert admin.server is None
-    assert FakeUvicornServer.instances[0].should_exit is True
-
-
-async def test_admin_server_reports_startup_failure(tmp_path, fake_server):
-    FakeUvicornServer.start_error = OSError("port already in use")
-    admin = admin_module.AdminServer(SimpleNamespace(grq=object()), runtime_config(tmp_path))
-    with pytest.raises(OSError, match="port already in use"):
-        await admin.start()
-    assert admin.task is None
-    assert admin.server is None
-
-
-async def test_admin_server_binds_loopback_even_if_config_requests_public_host(tmp_path, fake_server):
-    admin = admin_module.AdminServer(
-        SimpleNamespace(grq=object()), runtime_config(tmp_path, host="0.0.0.0")
+def make_driver():
+    return SimpleNamespace(
+        type="fastapi",
+        server_app=FastAPI(),
+        config=SimpleNamespace(host="127.0.0.1", port=8080),
     )
-    await admin.start()
-    assert admin.server.config.host == "127.0.0.1"
-    await admin.close()
 
 
-async def test_admin_close_tolerates_an_already_cancelled_uvicorn_task(tmp_path, fake_server):
-    admin = admin_module.AdminServer(SimpleNamespace(grq=object()), runtime_config(tmp_path))
-    await admin.start()
-    task = admin.task
-    task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
+async def request(app, path, *, client=("127.0.0.1", 12345), headers=None):
+    transport = httpx.ASGITransport(app=app, client=client)
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://127.0.0.1:8080",
+        headers={"host": "127.0.0.1:8080", **(headers or {})},
+    ) as session:
+        return await session.get(path)
 
-    await admin.close()
 
-    assert admin.task is None
-    assert admin.server is None
+async def test_webui_is_mounted_on_nonebot_fastapi_app_and_serves_real_http(tmp_path):
+    driver = make_driver()
+    register_webui(driver, make_runtime(tmp_path))
+
+    assert any(route.path == WEBUI_MOUNT_PATH for route in driver.server_app.routes)
+
+    page = await request(driver.server_app, "/aawarframe/")
+    assert page.status_code == 200
+    assert "Aa Warframe" in page.text
+
+    script = await request(driver.server_app, "/aawarframe/app.js")
+    assert script.status_code == 200
+    assert "fetch('api/' + path" in script.text
+
+    session = await request(driver.server_app, "/aawarframe/api/session")
+    assert session.status_code == 200
+    assert session.json() == {"ok": True}
+
+
+async def test_webui_rejects_non_loopback_clients_even_with_spoofed_host(tmp_path):
+    driver = make_driver()
+    register_webui(driver, make_runtime(tmp_path))
+
+    response = await request(
+        driver.server_app,
+        "/aawarframe/",
+        client=("192.0.2.10", 54321),
+        headers={"host": "localhost:8080"},
+    )
+    assert response.status_code == 403
+
+
+async def test_webui_rejects_non_loopback_host_header(tmp_path):
+    driver = make_driver()
+    register_webui(driver, make_runtime(tmp_path))
+
+    response = await request(
+        driver.server_app,
+        "/aawarframe/",
+        headers={"host": "192.0.2.10:8080"},
+    )
+    assert response.status_code == 400
+
+
+async def test_webui_rejects_cross_origin_requests(tmp_path):
+    driver = make_driver()
+    register_webui(driver, make_runtime(tmp_path))
+
+    response = await request(
+        driver.server_app,
+        "/aawarframe/api/session",
+        headers={"origin": "http://attacker.example"},
+    )
+    assert response.status_code == 403
+
+
+async def test_webui_allows_same_origin_requests(tmp_path):
+    driver = make_driver()
+    register_webui(driver, make_runtime(tmp_path))
+
+    response = await request(
+        driver.server_app,
+        "/aawarframe/api/session",
+        headers={"origin": "http://127.0.0.1:8080"},
+    )
+    assert response.status_code == 200
+
+
+def test_webui_requires_fastapi_driver(tmp_path):
+    driver = SimpleNamespace(type="httpx")
+    with pytest.raises(RuntimeError, match="需要 NoneBot FastAPI Driver"):
+        register_webui(driver, make_runtime(tmp_path))
+
+
+def test_webui_registration_is_idempotent(tmp_path):
+    driver = make_driver()
+    runtime = make_runtime(tmp_path)
+
+    register_webui(driver, runtime)
+    register_webui(driver, runtime)
+
+    mounted = [route for route in driver.server_app.routes if route.name == "aawarframe-webui"]
+    assert len(mounted) == 1

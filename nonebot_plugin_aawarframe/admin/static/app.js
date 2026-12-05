@@ -34,7 +34,7 @@ function toast(message) {
 async function api(path, method = 'GET', body) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch('/api/' + path, {
+  const response = await fetch('api/' + path, {
     method, headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store'
@@ -100,7 +100,6 @@ const configFields = {
   'cfg-riven-passive': 'riven_passive',
   'cfg-riven-threshold': 'riven_passive_threshold',
   'cfg-riven-cooldown': 'riven_passive_cooldown',
-  'cfg-admin-port': 'admin_port',
 };
 async function loadSubscriptions() {
   try {

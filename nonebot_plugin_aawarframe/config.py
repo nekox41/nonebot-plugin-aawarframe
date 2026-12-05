@@ -39,14 +39,10 @@ class RuntimeConfig(BaseModel):
     aawarframe_riven_passive: bool = False
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
     aawarframe_riven_passive_cooldown: float = Field(default=60.0, ge=0.0, le=3600.0)
-    aawarframe_admin_enabled: bool = True
-    aawarframe_admin_host: str = "127.0.0.1"
-    aawarframe_admin_port: int = Field(default=8443, ge=1024, le=65535)
 
     @classmethod
     def from_legacy(cls, legacy: Config) -> "RuntimeConfig":
         values = legacy.model_dump()
-        values["aawarframe_admin_enabled"] = True
         values["aawarframe_cache_dir"] = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
         return cls.model_validate(values)
 

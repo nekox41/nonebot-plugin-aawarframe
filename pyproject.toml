@@ -4,18 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nonebot-plugin-aawarframe"
-version = "0.24.15"
+version = "0.24.16"
 description = "Aa 的 Warframe 助手：支持 QQ 官方和 OneBot V11"
 readme = "README.md"
 requires-python = "==3.12.*"
 license = "MIT"
 authors = [{name = "nekox41", email = "aameow@outlook.com"}]
 dependencies = [
-  "nonebot2>=2.5.0",
+  "nonebot2[fastapi]>=2.5.0",
   "anyio>=4.0",
   "httpx>=0.28.1",
   "fastapi>=0.115",
-  "uvicorn>=0.35",
   "curl-cffi>=0.17",
   "nonebot-plugin-htmlrender>=0.8.0",
   "playwright>=1.61.0",

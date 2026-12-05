@@ -11,7 +11,7 @@ import httpx
 from nonebot import get_driver, get_plugin_config
 
 from .admin.control import Control
-from .admin.server import AdminServer
+from .admin.server import register_webui
 from .config import Config, RuntimeConfig, load_runtime_config, resolve_data_dir
 from .grq import GameResourceQuery, configure_grq
 from .infrastructure.http import HttpClient
@@ -69,7 +69,6 @@ class Runtime:
         self.config_revision = self.grq.write_setting(
             "app_config", self.config.persisted(), self.config_revision
         )
-        self.admin = AdminServer(self, config)
         self.http = HttpClient(config.aawarframe_http_timeout)
         self.world_http = (
             HttpClient(
@@ -129,10 +128,9 @@ class Runtime:
         self.riven_market_provider.cache.ttl = config.aawarframe_market_ttl
 
     async def start(self) -> None:
-        if self.admin and self.admin.task is None:
-            # Wait for Uvicorn's startup event so NoneBot startup cannot report
-            # success while the WebUI is still unavailable.
-            await self.admin.start()
+        # Register the WebUI on NoneBot's existing FastAPI server; no second
+        # Uvicorn instance or independently managed listening socket is created.
+        register_webui(get_driver(), self)
         self.subscriptions.start()
         if self.riven_task is None or self.riven_task.done():
             self.riven_task = asyncio.create_task(self.riven_provider.run_daily())
@@ -146,8 +144,6 @@ class Runtime:
             except Exception:
                 logger.exception("关闭 %s 失败，继续清理其他资源", label)
 
-        if self.admin:
-            await close_async("WebUI", self.admin.close)
         await close_async("订阅服务", self.subscriptions.close)
 
         if self.riven_task is not None:
@@ -213,6 +209,14 @@ def setup() -> None:
 
     @driver.on_startup
     async def startup():
+        # Fail before constructing Runtime resources if the configured driver
+        # cannot host the required WebUI.
+        if getattr(driver, "type", None) != "fastapi":
+            raise RuntimeError(
+                "AaWarframe WebUI 需要 NoneBot FastAPI Driver。"
+                "请执行 nb driver install fastapi，并设置 "
+                "DRIVER=~fastapi+~httpx+~websockets。"
+            )
         # Runtime.__init__ synchronously restores the verified packaged snapshot;
         # startup must not perform any network acquisition.
         await get_runtime().start()
