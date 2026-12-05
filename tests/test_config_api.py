@@ -43,11 +43,11 @@ async def test_runtime_config_api_persists_and_applies(client):
     async with http:
         initial = await http.get("/api/config")
         assert initial.status_code == 200
-        assert initial.json()["values"]["http_timeout"] == 12
+        assert initial.json()["values"]["http_timeout"] == 30
 
         saved = await http.put("/api/config", json={
             "http_timeout": 24,
-            "worldstate_proxy": "",
+            "network_proxy": "",
             "riven_passive": True,
             "riven_passive_threshold": 0.8,
         })
@@ -68,11 +68,11 @@ async def test_runtime_config_api_marks_restart_required(client):
     runtime, http = client
     async with http:
         response = await http.put("/api/config", json={
-            "worldstate_proxy": "http://proxy.example:8080",
+            "network_proxy": "http://proxy.example:8080",
             "render_concurrency": 1,
         })
         assert response.status_code == 200
-        assert set(response.json()["restart_required"]) == {"worldstate_proxy", "render_concurrency"}
+        assert set(response.json()["restart_required"]) == {"network_proxy", "render_concurrency"}
 
 
 async def test_runtime_config_api_rejects_unknown_fields(client):
