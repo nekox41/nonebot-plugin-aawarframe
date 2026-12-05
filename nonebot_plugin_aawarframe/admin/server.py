@@ -755,12 +755,12 @@ def create_app(runtime, override_dir: Path | None = None):
         with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
             archive.writestr(
                 "manifest.json",
-                json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             )
             for feature, payload in payloads.items():
                 archive.writestr(
                     feature + ".json",
-                    json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\\n",
+                    json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n",
                 )
         buffer.seek(0)
         return StreamingResponse(
