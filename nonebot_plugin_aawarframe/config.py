@@ -13,8 +13,6 @@ class Config(BaseModel):
     aawarframe_cache_dir: Path = Path("data/aawarframe")
     aawarframe_network_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
     aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
-    aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
-    aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
