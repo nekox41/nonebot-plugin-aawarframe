@@ -363,3 +363,22 @@ def test_market_template_is_one_page_and_escapes_users():
     assert "<script>" not in document and "单次交易" in document
     assert len(paginate(card)) == 1
     assert "By. Aameow" in document
+
+
+async def test_market_cache_ttls_are_fixed_at_sixty_seconds(tmp_path):
+    from nonebot_plugin_aawarframe.providers.market import MarketProvider
+    from nonebot_plugin_aawarframe.providers.riven_market import RivenMarketProvider
+
+    http = HttpClient(client=httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={})
+    )))
+    market = MarketProvider(http, tmp_path)
+    riven = RivenMarketProvider(http)
+    try:
+        assert market.cache.ttl == 60
+        assert market.statistics_cache.ttl == 60
+        assert riven.cache.ttl == 60
+    finally:
+        await market.close()
+        await riven.close()
+        await http.close()

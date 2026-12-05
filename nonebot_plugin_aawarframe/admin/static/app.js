@@ -91,11 +91,7 @@ for (const button of document.querySelectorAll('[data-view]')) {
 /* Runtime settings */
 const configFields = {
   'cfg-http-timeout': 'http_timeout',
-  'cfg-worldstate-proxy': 'worldstate_proxy',
-  'cfg-worldstate-ttl': 'worldstate_ttl',
-  'cfg-market-ttl': 'market_ttl',
-  'cfg-wiki-ttl': 'wiki_ttl',
-  'cfg-wiki-interval': 'wiki_interval',
+  'cfg-network-proxy': 'network_proxy',
   'cfg-render-concurrency': 'render_concurrency',
   'cfg-riven-passive': 'riven_passive',
   'cfg-riven-threshold': 'riven_passive_threshold',

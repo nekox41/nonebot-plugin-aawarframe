@@ -15,7 +15,7 @@ from nonebot_plugin_aawarframe.providers.wiki import WikiProvider
 API = 'http://warframe.huijiwiki.com/api.php?action=opensearch&search=Te'
 
 
-async def test_http_first_fifo_redirects_rate_limit_and_duplicate_cache():
+async def test_http_first_fifo_redirects_rate_limit_without_search_cache():
     calls = []
 
     async def handle(request):
@@ -32,10 +32,10 @@ async def test_http_first_fifo_redirects_rate_limit_and_duplicate_cache():
     try:
         results = await asyncio.gather(*(provider.search(key) for key in ['A', 'A', 'B']))
         assert [r.data.query for r in results] == ['A', 'A', 'B']
-        assert [(scheme, key) for scheme, key, _ in calls] == [('http', 'A'), ('https', 'A'), ('http', 'B')]
+        assert [(scheme, key) for scheme, key, _ in calls] == [('http', 'A'), ('https', 'A'), ('http', 'A'), ('https', 'A'), ('http', 'B')]
         assert all(b[2] - a[2] >= .99 for a, b in zip(calls, calls[1:]))
         await provider.search('A')
-        assert len(calls) == 3
+        assert len(calls) == 7
     finally:
         await provider.close()
         await http.close()
@@ -60,7 +60,7 @@ async def test_retry_after_cools_down_following_requests_without_hidden_retries(
         await http.close()
 
 
-async def test_one_cancelled_caller_does_not_cancel_shared_query():
+async def test_independent_same_keyword_queries_are_not_coalesced():
     started, release = asyncio.Event(), asyncio.Event()
     calls = []
 
@@ -82,7 +82,7 @@ async def test_one_cancelled_caller_does_not_cancel_shared_query():
         release.set()
         assert (await second).data.query == 'Te'
         await provider.search('Te')
-        assert len(calls) == 1
+        assert len(calls) == 3
     finally:
         release.set()
         await provider.close()
@@ -132,7 +132,7 @@ async def test_api_challenge_is_not_cached():
     try:
         with pytest.raises(WikiChallengeError):
             await provider.search('Te')
-        assert not provider.cache.entries
+
     finally:
         await provider.close()
         await http.close()

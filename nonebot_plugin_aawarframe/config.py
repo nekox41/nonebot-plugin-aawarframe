@@ -1,21 +1,18 @@
-# Desc: 定义旧版环境变量配置及 WebUI 持久化运行配置。
-# 旧版 Config 仅用于首次启动迁移；运行期配置以 registry.sqlite3 的 app_config 为准。
+# Desc: 定义插件配置及 WebUI 持久化运行配置。
 
 import json
 import os
 from pathlib import Path
 
-from pydantic import AnyHttpUrl, BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 
 
 class Config(BaseModel):
-    """Legacy NoneBot plugin config. Kept only to import existing deployments once."""
+    """NoneBot plugin configuration for fresh installations."""
 
     aawarframe_cache_dir: Path = Path("data/aawarframe")
-    aawarframe_worldstate_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
-    aawarframe_http_timeout: float = Field(default=12, gt=0, le=60)
-    aawarframe_worldstate_ttl: float = Field(default=45, gt=0, le=180)
-    aawarframe_market_ttl: float = Field(default=30, gt=0, le=90)
+    aawarframe_network_proxy: HttpUrl | None = Field(default=None, repr=False)
+    aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
@@ -30,21 +27,16 @@ class RuntimeConfig(BaseModel):
     """Authoritative runtime configuration, stored in the plugin SQLite settings table."""
 
     aawarframe_cache_dir: Path = Path("data/aawarframe")
-    aawarframe_worldstate_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
-    aawarframe_http_timeout: float = Field(default=12, gt=0, le=60)
-    aawarframe_worldstate_ttl: float = Field(default=45, gt=0, le=180)
-    aawarframe_market_ttl: float = Field(default=30, gt=0, le=90)
+    aawarframe_network_proxy: HttpUrl | None = Field(default=None, repr=False)
+    aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
+    aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
+    aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
+    aawarframe_network_policy_version: int = 1
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
     aawarframe_riven_passive_cooldown: float = Field(default=60.0, ge=0.0, le=3600.0)
-
-    @classmethod
-    def from_legacy(cls, legacy: Config) -> "RuntimeConfig":
-        values = legacy.model_dump()
-        values["aawarframe_cache_dir"] = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
-        return cls.model_validate(values)
 
     def persisted(self) -> dict:
         return self.model_dump(mode="json")
@@ -88,22 +80,21 @@ def resolve_data_dir(legacy_dir: Path) -> Path:
 
 
 def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
-    """Load persisted config or perform an idempotent one-time legacy import."""
+    """Load the current config schema. Older persisted schemas require a clean reset."""
     raw, revision = registry.read_setting("app_config", None)
-    first_import = raw is None
-    if first_import:
-        settings = RuntimeConfig.from_legacy(legacy)
-        registry.write_setting("app_config", settings.persisted(), revision)
-
-        pointer = Path("data/aawarframe/bootstrap.json")
-        data_dir = (
-            resolve_data_dir(settings.aawarframe_cache_dir)
-            if pointer.is_file()
-            else Path(settings.aawarframe_cache_dir).expanduser().resolve()
-        )
-        settings.aawarframe_cache_dir = resolve_data_dir(data_dir)
-    else:
-        settings = RuntimeConfig.model_validate(raw)
+    if raw is None:
+        settings = RuntimeConfig.model_validate(legacy.model_dump())
+        settings.aawarframe_cache_dir = Path(settings.aawarframe_cache_dir).expanduser().resolve()
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
+        registry.write_setting("app_config", settings.persisted(), revision)
+        return settings
 
+    raw = dict(raw)
+    if int(raw.get("aawarframe_network_policy_version", 0)) < 1:
+        raise RuntimeError(
+            "AaWarframe 配置格式已更新且不再兼容旧配置。请备份后删除旧的 app_config 配置记录，"
+            "再重新启动插件以生成全新配置。"
+        )
+    settings = RuntimeConfig.model_validate(raw)
+    settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
     return settings

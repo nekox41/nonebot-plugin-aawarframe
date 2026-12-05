@@ -4,7 +4,6 @@
 
 from urllib.parse import urlencode
 
-from ..infrastructure.cache import AsyncTTLCache
 from ..infrastructure.wiki_http import WikiHttpClient
 from ..models.common import Snapshot
 from ..models.wiki import WIKI_RESULT_LIMIT, OpenSearchResponse
@@ -15,7 +14,6 @@ WIKI_API = "http://warframe.huijiwiki.com/api.php"
 class WikiProvider:
     def __init__(self, http: WikiHttpClient):
         self.http = http
-        self.cache = AsyncTTLCache[Snapshot](300, 0)
 
     async def search(self, query: str) -> Snapshot:
         async def load():
@@ -38,7 +36,7 @@ class WikiProvider:
             result = OpenSearchResponse.model_validate(raw).to_result()
             return Snapshot(data=result, source=WIKI_API)
 
-        return await self.cache.get(query, load)
+        return await load()
 
     async def close(self) -> None:
-        await self.cache.close()
+        return None

@@ -42,7 +42,7 @@ from .subscriptions import SubscriptionService
 
 class Runtime:
     def __init__(self, config: Config | RuntimeConfig, grq: GameResourceQuery | None = None):
-        if not isinstance(config, RuntimeConfig):
+        if isinstance(config, Config):
             config = RuntimeConfig.model_validate(config.model_dump())
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
@@ -52,37 +52,20 @@ class Runtime:
         self.arbitration = ArbitrationService(self.grq, config.aawarframe_cache_dir)
         self.control = Control(
             self.grq,
-            {
-                "http_timeout": config.aawarframe_http_timeout,
-                "worldstate_ttl": config.aawarframe_worldstate_ttl,
-                "market_ttl": config.aawarframe_market_ttl,
-            },
+            {"http_timeout": config.aawarframe_http_timeout},
         )
-        # The existing Control options are the established source of truth for
-        # HTTP/cache timing; mirror them into the unified config record.
-        for field, value in (
-            ("aawarframe_http_timeout", self.control.settings.options.http_timeout),
-            ("aawarframe_worldstate_ttl", self.control.settings.options.worldstate_ttl),
-            ("aawarframe_market_ttl", self.control.settings.options.market_ttl),
-        ):
-            setattr(self.config, field, value)
+        # app_config 是网络超时的权威来源；缓存 TTL 已固定，不再从旧 Control 配置读取。
+        self.control.settings.options.http_timeout = self.config.aawarframe_http_timeout
         self.config_revision = self.grq.write_setting(
             "app_config", self.config.persisted(), self.config_revision
         )
-        self.http = HttpClient(config.aawarframe_http_timeout)
-        self.world_http = (
-            HttpClient(
-                config.aawarframe_http_timeout, proxy=str(config.aawarframe_worldstate_proxy)
-            )
-            if config.aawarframe_worldstate_proxy
-            else self.http
-        )
-        self.world_provider = WorldStateProvider(
-            self.world_http, config.aawarframe_cache_dir, config.aawarframe_worldstate_ttl
-        )
+        self.http = HttpClient(30, proxy=str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None)
+        # 普通 HTTP 请求共用网络代理；Wiki 使用独立直连客户端。
+        self.world_http = self.http
+        self.world_provider = WorldStateProvider(self.http, config.aawarframe_cache_dir)
         self.images = ItemImages(self.http)
         self.market_provider = MarketProvider(
-            self.http, config.aawarframe_cache_dir, config.aawarframe_market_ttl, images=self.images
+            self.http, config.aawarframe_cache_dir, images=self.images
         )
         self.riven_provider = RivenProvider(self.http, config.aawarframe_cache_dir)
         self.rivens = RivenService(self.riven_provider)
@@ -96,9 +79,9 @@ class Runtime:
         self.market = MarketService(self.market_provider)
         self.relics = RelicService(self.market_provider)
         self.trend = TrendService(self.market)
-        self.riven_market_provider = RivenMarketProvider(self.http, config.aawarframe_market_ttl)
+        self.riven_market_provider = RivenMarketProvider(self.http)
         self.riven_market = RivenMarketService(self.riven_market_provider)
-        self.wiki_http = WikiHttpClient(config.aawarframe_http_timeout)
+        self.wiki_http = WikiHttpClient(30)
         self.wiki_provider = WikiProvider(self.wiki_http)
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
         self.renderer = CardRenderer(config.aawarframe_render_concurrency)
@@ -111,21 +94,21 @@ class Runtime:
         self.apply_options(self.control.settings.options)
 
     def apply_options(self, options):
-        for http in {self.http, self.world_http, self.wiki_http}:
-            http.client.timeout = httpx.Timeout(options.http_timeout)
-        self.world_provider.cache.ttl = options.worldstate_ttl
-        self.market_provider.cache.ttl = options.market_ttl
-        self.riven_market_provider.cache.ttl = options.market_ttl
-        self.wiki_provider.cache.ttl = options.wiki_ttl
-        self.wiki_http.interval = options.wiki_interval
+        self.http.client.timeout = httpx.Timeout(options.http_timeout)
+        self.wiki_http.client.timeout = httpx.Timeout(options.http_timeout)
+        self.world_provider.cache.ttl = 300
+        self.market_provider.cache.ttl = 60
+        self.market_provider.statistics_cache.ttl = 60
+        self.riven_market_provider.cache.ttl = 60
 
     def apply_runtime_config(self):
         config = self.config
-        for http in {self.http, self.world_http, self.wiki_http}:
-            http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
-        self.world_provider.cache.ttl = config.aawarframe_worldstate_ttl
-        self.market_provider.cache.ttl = config.aawarframe_market_ttl
-        self.riven_market_provider.cache.ttl = config.aawarframe_market_ttl
+        self.http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
+        self.wiki_http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
+        self.world_provider.cache.ttl = 300
+        self.market_provider.cache.ttl = 60
+        self.market_provider.statistics_cache.ttl = 60
+        self.riven_market_provider.cache.ttl = 60
 
     async def start(self) -> None:
         # Register the WebUI on NoneBot's existing FastAPI server; no second
@@ -169,8 +152,6 @@ class Runtime:
             except Exception:
                 logger.exception("关闭 %s 失败，继续清理其他资源", label)
 
-        if self.world_http is not self.http:
-            await close_async("世界状态 HTTP", self.world_http.close)
         await close_async("HTTP", self.http.close)
         try:
             self.grq.close()

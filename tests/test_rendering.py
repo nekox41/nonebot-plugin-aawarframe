@@ -117,7 +117,7 @@ def test_fallback_is_concise_and_preserves_provenance():
     assert "过期缓存" in text and "来源：fixture" in text and "UTC" in text
 
 
-async def test_worldstate_proxy_does_not_route_market_or_napcat(monkeypatch, tmp_path):
+async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monkeypatch, tmp_path):
     from nonebot_plugin_aawarframe import bootstrap
     from nonebot_plugin_aawarframe.config import Config
 
@@ -133,27 +133,35 @@ async def test_worldstate_proxy_does_not_route_market_or_napcat(monkeypatch, tmp
         async def close(self):
             self.closed = True
 
+    class FakeWikiHttp(FakeHttp):
+        def __init__(self, timeout):
+            super().__init__(timeout, proxy=None)
+
     monkeypatch.setattr(bootstrap, "HttpClient", FakeHttp)
+    monkeypatch.setattr(bootstrap, "WikiHttpClient", FakeWikiHttp)
     runtime = bootstrap.Runtime(
         Config(
-            aawarframe_cache_dir=tmp_path, aawarframe_worldstate_proxy="http://proxy.example:3128"
+            aawarframe_cache_dir=tmp_path, aawarframe_network_proxy="http://proxy.example:3128"
         )
     )
     assert runtime.world_provider.http.proxy == "http://proxy.example:3128/"
-    assert runtime.market_provider.http.proxy is None
-    assert runtime.world_provider.http is not runtime.market_provider.http
+    assert runtime.market_provider.http.proxy == "http://proxy.example:3128/"
+    assert runtime.riven_market_provider.http.proxy == "http://proxy.example:3128/"
+    assert runtime.images.http.proxy == "http://proxy.example:3128/"
+    assert runtime.world_provider.http is runtime.market_provider.http
+    assert runtime.wiki_http.proxy is None
     await runtime.close()
     assert all(client.closed for client in clients)
 
 
-def test_worldstate_proxy_rejects_invalid_protocol():
+def test_network_proxy_rejects_invalid_protocol():
     import pytest
     from pydantic import ValidationError
 
     from nonebot_plugin_aawarframe.config import Config
 
     with pytest.raises(ValidationError):
-        Config(aawarframe_worldstate_proxy="file:///tmp/proxy")
+        Config(aawarframe_network_proxy="file:///tmp/proxy")
 
 
 

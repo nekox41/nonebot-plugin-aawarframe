@@ -25,14 +25,14 @@ SALES = TypeAdapter(list[SaleRecord])
 
 
 class MarketProvider:
-    def __init__(self, http: HttpClient, cache_dir: Path, ttl: float = 30, images=None):
+    def __init__(self, http: HttpClient, cache_dir: Path, images=None):
         self.http = http
         self.catalog_path = cache_dir / "market-items.json"
-        self.cache = AsyncTTLCache[Snapshot](ttl, 90)
+        self.cache = AsyncTTLCache[Snapshot](60, 60)
         self.images = images or ItemImages(http)
         self.owns_images = images is None
         self.catalog_cache = AsyncTTLCache[Snapshot](3600, 86400)
-        self.statistics_cache = AsyncTTLCache[Snapshot](300, 1800, max_entries=64)
+        self.statistics_cache = AsyncTTLCache[Snapshot](60, 60, max_entries=64)
 
     async def request(
         self, path: str, *, platform: str = "pc", crossplay: bool = True, params: dict | None = None

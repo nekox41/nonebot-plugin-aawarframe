@@ -11,9 +11,9 @@ API = "https://api.warframe.market/v1/auctions/search"
 
 
 class RivenMarketProvider:
-    def __init__(self, http, ttl=30):
+    def __init__(self, http):
         self.http = http
-        self.cache = AsyncTTLCache[Snapshot](ttl, 90, max_entries=128)
+        self.cache = AsyncTTLCache[Snapshot](60, 60, max_entries=128)
 
     async def search(self, weapon, query):
         key = (weapon, tuple(sorted(query.positives)), query.negative)

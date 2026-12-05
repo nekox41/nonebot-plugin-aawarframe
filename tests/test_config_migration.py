@@ -83,3 +83,20 @@ def test_fresh_install_initializes_defaults_without_secrets(tmp_path, monkeypatc
     assert settings.aawarframe_cache_dir.is_dir()
     assert Path("data/aawarframe/bootstrap.json").is_file()
     assert not (settings.aawarframe_cache_dir / "admin" / "password").exists()
+
+
+def test_old_persisted_config_is_rejected_without_migration(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.chdir(tmp_path)
+    registry = SettingsRegistry()
+    registry.values["app_config"] = ({
+        "aawarframe_cache_dir": str(tmp_path / "data"),
+        "aawarframe_worldstate_proxy": "http://old-proxy.example:8080",
+        "aawarframe_http_timeout": 12,
+    }, 1)
+
+    with pytest.raises(RuntimeError, match="不再兼容旧配置"):
+        load_runtime_config(registry, Config())
+
+    assert "aawarframe_worldstate_proxy" in registry.values["app_config"][0]

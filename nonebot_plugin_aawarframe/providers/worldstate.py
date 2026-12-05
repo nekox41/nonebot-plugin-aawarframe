@@ -13,10 +13,10 @@ WORLDSTATE_URL = "https://api.warframe.com/cdn/worldState.php"
 
 
 class WorldStateProvider:
-    def __init__(self, http: HttpClient, cache_dir: Path, ttl: float = 45):
+    def __init__(self, http: HttpClient, cache_dir: Path):
         self.http = http
         self.cache_dir = cache_dir
-        self.cache = AsyncTTLCache[Snapshot](ttl, 180)
+        self.cache = AsyncTTLCache[Snapshot](300, 300)
 
     async def fetch(self) -> Snapshot:
         async def load():
