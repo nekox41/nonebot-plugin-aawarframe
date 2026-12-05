@@ -11,18 +11,22 @@ import json
 import logging
 import re
 import sys
+from io import BytesIO
+from datetime import datetime, timezone
+from zipfile import ZIP_DEFLATED, ZipFile
 from pathlib import Path
 from time import monotonic
 from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from jinja2 import TemplateSyntaxError
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..models.common import Card
 from ..rendering.preview_data import get_preview_card
+from ..rendering.live_preview import capture_live_previews
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -108,6 +112,8 @@ PREVIEW_CATALOG = [
     ("card", "通用信息卡片", "card.html", "基础信息、表格和说明"),
     ("cycles", "环境周期", "card.html", "地球、夜灵平原等周期状态"),
     ("fissures", "虚空裂缝", "fissures.html", "裂缝等级、任务与剩余时间"),
+    ("steel_fissures", "钢铁裂缝", "fissures.html", "钢铁之路裂缝任务"),
+    ("railjack_fissures", "九重天裂缝", "fissures.html", "九重天虚空风暴任务"),
     ("arbitration", "仲裁排期", "arbitration.html", "当前仲裁和后续轮换"),
     ("market", "Market 挂单", "market.html", "在线卖家与买家列表"),
     ("sortie", "突击任务", "operations.html", "阶段任务与特殊条件"),
@@ -709,6 +715,62 @@ def create_app(runtime, override_dir: Path | None = None):
                 "has_data": True,
             })
         return {"items": items, "html_options": html_options}
+
+    @app.post("/api/previews/capture", dependencies=auth)
+    async def capture_previews():
+        """Capture real service output for every renderable feature and return JSON files."""
+        if getattr(runtime, "renderer", None) is None:
+            raise HTTPException(503, "图片渲染器尚未启动")
+        try:
+            payloads = await capture_live_previews(runtime)
+        except Exception as exc:
+            logger.exception("WebUI 真实预览数据采集失败")
+            raise HTTPException(503, "真实数据采集失败：" + str(exc)[:160]) from exc
+
+        generated_at = datetime.now(timezone.utc).isoformat()
+        manifest = {
+            "schema_version": 1,
+            "capture_mode": "live",
+            "generated_at": generated_at,
+            "repository": "nekox41/nonebot-plugin-aawarframe",
+            "description": "每个 renderer_input 均为对应功能 Service 处理后交给 CardRenderer 的真实 Card 数据；失败和需要用户输入的功能会明确标记。",
+            "features": {
+                feature: {
+                    "file": feature + ".json",
+                    "status": payload.get("status", "unknown"),
+                    "template": payload.get("template"),
+                    "source": payload.get("source"),
+                    "stale": payload.get("stale"),
+                }
+                for feature, payload in payloads.items()
+            },
+            "summary": {
+                "total": len(payloads),
+                "success": sum(1 for item in payloads.values() if item.get("status") in {"ok", "empty"}),
+                "error": sum(1 for item in payloads.values() if item.get("status") == "error"),
+                "skipped": sum(1 for item in payloads.values() if item.get("status") == "skipped"),
+            },
+        }
+        buffer = BytesIO()
+        with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr(
+                "manifest.json",
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+            )
+            for feature, payload in payloads.items():
+                archive.writestr(
+                    feature + ".json",
+                    json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\\n",
+                )
+        buffer.seek(0)
+        return StreamingResponse(
+            buffer,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": 'attachment; filename="aawarframe-live-preview-data.zip"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @app.post("/api/previews", dependencies=auth)
     async def render_preview(payload: PreviewInput):
