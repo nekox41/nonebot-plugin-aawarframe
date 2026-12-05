@@ -65,6 +65,12 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
     ):
         world(feature)
 
+    # Stable aliases matching the WebUI preview catalog identifiers.
+    world("cycles", "plains")
+    world("weekly", "steel_path")
+    world("archimedea", "deep")
+    world("challenge_bounties", "sanctum_bounties")
+
     add("arbitration", lambda: _arbitration(runtime), "")
     add("void_trader", lambda: runtime.trader.query(), "")
 
@@ -111,6 +117,7 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
     skipped = {
         "riven_analysis": "需要用户实际上传的紫卡截图；不能用伪造图片生成真实识别结果。",
         "wiki": "Wiki 搜索返回文本结果，不使用 Card HTML 图片模板。",
+        "card": "通用卡片是模板演示组件，没有独立的数据获取功能。",
     }
 
     semaphore = asyncio.Semaphore(2)
