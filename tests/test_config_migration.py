@@ -105,3 +105,9 @@ def test_upgrade_migrates_legacy_proxy_and_enforces_fixed_cache_policy(tmp_path,
     stored = registry.values["app_config"][0]
     assert "aawarframe_worldstate_proxy" not in stored
     assert stored["aawarframe_network_proxy"] == "http://proxy.example:8080/"
+
+    # 新策略版本下，后续用户主动调整的超时不会在每次重启时被重置。
+    stored["aawarframe_http_timeout"] = 24
+    registry.values["app_config"] = (stored, 2)
+    restored = load_runtime_config(registry, Config())
+    assert restored.aawarframe_http_timeout == 24
