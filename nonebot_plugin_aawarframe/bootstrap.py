@@ -60,12 +60,8 @@ class Runtime:
         )
         # The existing Control options are the established source of truth for
         # HTTP/cache timing; mirror them into the unified config record.
-        for field, value in (
-            ("aawarframe_http_timeout", self.control.settings.options.http_timeout),
-            ("aawarframe_worldstate_ttl", self.control.settings.options.worldstate_ttl),
-            ("aawarframe_market_ttl", self.control.settings.options.market_ttl),
-        ):
-            setattr(self.config, field, value)
+        # app_config 是网络超时的权威来源；缓存 TTL 已固定，不再从旧 Control 配置读取。
+        self.control.settings.options.http_timeout = self.config.aawarframe_http_timeout
         self.config_revision = self.grq.write_setting(
             "app_config", self.config.persisted(), self.config_revision
         )
@@ -104,8 +100,8 @@ class Runtime:
         self.apply_options(self.control.settings.options)
 
     def apply_options(self, options):
-        for http in {self.http, self.world_http, self.wiki_http}:
-            http.client.timeout = httpx.Timeout(options.http_timeout)
+        self.http.client.timeout = httpx.Timeout(options.http_timeout)
+        self.wiki_http.client.timeout = httpx.Timeout(options.http_timeout)
         self.world_provider.cache.ttl = 300
         self.market_provider.cache.ttl = 60
         self.market_provider.statistics_cache.ttl = 60
@@ -113,8 +109,8 @@ class Runtime:
 
     def apply_runtime_config(self):
         config = self.config
-        for http in {self.http, self.world_http, self.wiki_http}:
-            http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
+        self.http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
+        self.wiki_http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
         self.world_provider.cache.ttl = 300
         self.market_provider.cache.ttl = 60
         self.market_provider.statistics_cache.ttl = 60
