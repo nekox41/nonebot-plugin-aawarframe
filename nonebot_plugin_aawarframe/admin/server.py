@@ -841,7 +841,15 @@ def create_app(runtime, override_dir: Path | None = None):
         if renderer is None:
             raise HTTPException(503, "图片渲染器尚未启动")
         try:
-            card = get_preview_card(payload.template)
+            data_file = runtime.config.aawarframe_cache_dir / "render-data" / f"{payload.template}.json"
+            if data_file.is_file():
+                saved = json.loads(data_file.read_text(encoding="utf-8"))
+                if saved.get("renderer_input"):
+                    card = Card.model_validate(saved["renderer_input"])
+                else:
+                    card = get_preview_card(payload.template)
+            else:
+                card = get_preview_card(payload.template)
             raw_template = renderer.template_source(card)
             rendered_html = renderer.html(card)
             images = await renderer.render(card)
