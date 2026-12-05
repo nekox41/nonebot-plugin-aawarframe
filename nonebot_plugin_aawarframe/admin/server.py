@@ -203,13 +203,6 @@ class EditorVersionInput(BaseModel):
     content: str = Field(max_length=1_000_000)
 
 
-EDITOR_TEMPLATES = {
-    "arbitration.html", "archimedea.html", "attributes.html", "bounties.html",
-    "card.html", "challenge_bounties.html", "commands.html", "fissures.html",
-    "market.html", "nightwave.html", "operations.html", "relics.html",
-    "riven_analysis.html", "riven_market.html", "riven_values.html", "trend.html",
-    "void_trader.html", "weekly.html",
-}
 PREVIEW_CATALOG = [
     ("cycles", "环境周期", "cycles/default.html", "地球、夜灵平原等周期状态"),
     ("fissures", "虚空裂缝", "fissures/default.html", "裂缝等级、任务与剩余时间"),
@@ -879,7 +872,6 @@ def create_app(runtime, override_dir: Path | None = None):
                         selections["templates"] = templates
             except (OSError, ValueError):
                 logger.warning("管理台模板选择配置无法读取，将使用默认配置。")
-        html_names = {item["id"] for item in _html_options(override_dir)}
         selections["templates"] = {
             feature: value for feature, value in selections["templates"].items()
             if feature in _feature_ids() and isinstance(value, str) and value in {item["id"] for item in _html_options(override_dir, feature)}
