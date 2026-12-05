@@ -782,10 +782,7 @@ def create_app(runtime, override_dir: Path | None = None):
 
     @app.get("/api/previews", dependencies=auth)
     async def previews():
-        html_options = _html_options(override_dir) if override_dir is not None else [
-            {"id": path.name, "title": path.name}
-            for path in sorted((Path(__file__).parents[1] / "rendering" / "html").glob("*.html"))
-        ]
+        html_options = {feature: _html_options(override_dir, feature) for feature in _feature_ids()} if override_dir is not None else {}
         items = []
         for key, title, template, description in PREVIEW_CATALOG:
             items.append({
@@ -794,6 +791,7 @@ def create_app(runtime, override_dir: Path | None = None):
                 "template": template,
                 "description": description,
                 "selected_template": selections["templates"].get(key, template),
+                "templates": html_options.get(key, []),
                 "has_data": True,
             })
         return {"items": items, "html_options": html_options}
@@ -895,7 +893,7 @@ def create_app(runtime, override_dir: Path | None = None):
         html_names = {item["id"] for item in _html_options(override_dir)}
         selections["templates"] = {
             feature: value for feature, value in selections["templates"].items()
-            if feature in _feature_ids() and isinstance(value, str) and value in html_names
+            if feature in _feature_ids() and isinstance(value, str) and value in {item["id"] for item in _html_options(override_dir, feature)}
         }
         if getattr(runtime, "renderer", None):
             runtime.renderer.configure_admin_overrides(override_dir)
@@ -915,7 +913,7 @@ def create_app(runtime, override_dir: Path | None = None):
         async def save_preview_selection(payload: PreviewSelectionInput):
             if payload.feature not in _feature_ids():
                 raise HTTPException(404, "找不到此预览功能")
-            if payload.html_template not in {item["id"] for item in _html_options(override_dir)}:
+            if payload.html_template not in {item["id"] for item in _html_options(override_dir, payload.feature)}:
                 raise HTTPException(404, "找不到所选 HTML 模板")
             selections["templates"][payload.feature] = payload.html_template
             persist_selections()
