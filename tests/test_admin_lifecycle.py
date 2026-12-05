@@ -154,9 +154,9 @@ async def test_group_list_uses_qq_openid_and_never_exposes_it_as_group_number(tm
     from nonebot_plugin_aawarframe.admin.server import create_app
 
     class Bot:
-        async def get_group_info(self, *, group_openid):
-            assert group_openid == "opaque-openid"
-            return {"group_openid": group_openid, "group_name": "Tenno Official Group"}
+        async def get_group_info(self, *, group_id):
+            assert group_id == "opaque-openid"
+            return {"group_openid": group_id, "group_name": "Tenno Official Group"}
 
     monkeypatch.setattr("nonebot.get_bots", lambda: {"app-1": Bot()})
     runtime = SimpleNamespace(
