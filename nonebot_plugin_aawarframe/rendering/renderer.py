@@ -178,7 +178,7 @@ class CardRenderer:
         selected = self.template_selections.get(feature)
         if selected:
             return selected
-        # Every feature resolves inside its own directory; no shared card.html fallback.
+        # Each feature owns a complete template in its own directory.
         return f"{feature}/default.html"
 
     def template_context(
