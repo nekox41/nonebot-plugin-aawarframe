@@ -31,15 +31,11 @@ STATIC = Path(__file__).parent / "static"
 class RuntimeConfigInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     http_timeout: float | None = Field(default=None, gt=0, le=60)
-    worldstate_proxy: str | None = Field(default=None, max_length=2048)
-    worldstate_ttl: float | None = Field(default=None, gt=0, le=180)
-    market_ttl: float | None = Field(default=None, gt=0, le=90)
+    network_proxy: str | None = Field(default=None, max_length=2048)
     render_concurrency: int | None = Field(default=None, ge=1, le=2)
     riven_passive: bool | None = None
     riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
     riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
-    wiki_ttl: float | None = Field(default=None, ge=0, le=3600)
-    wiki_interval: float | None = Field(default=None, ge=1, le=60)
 
 
 class ControlUpdateInput(BaseModel):
@@ -371,16 +367,14 @@ def create_app(runtime, override_dir: Path | None = None):
             "revision": runtime.config_revision,
             "values": {
                 "http_timeout": config.aawarframe_http_timeout,
-                "worldstate_proxy": str(config.aawarframe_worldstate_proxy) if config.aawarframe_worldstate_proxy else "",
-                "worldstate_ttl": config.aawarframe_worldstate_ttl,
-                "market_ttl": config.aawarframe_market_ttl,
+                "network_proxy": str(config.aawarframe_worldstate_proxy) if config.aawarframe_worldstate_proxy else "",
+                "worldstate_ttl": 300,
+                "market_ttl": 60,
                 "render_concurrency": config.aawarframe_render_concurrency,
                 "riven_passive": config.aawarframe_riven_passive,
                 "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
                 "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
                 "data_dir": str(config.aawarframe_cache_dir),
-                "wiki_ttl": getattr(options, "wiki_ttl", 300),
-                "wiki_interval": getattr(options, "wiki_interval", 1),
             },
         }
 
@@ -391,22 +385,18 @@ def create_app(runtime, override_dir: Path | None = None):
         fields = payload.model_dump(exclude_unset=True)
         aliases = {
             "http_timeout": "aawarframe_http_timeout",
-            "worldstate_proxy": "aawarframe_worldstate_proxy",
-            "worldstate_ttl": "aawarframe_worldstate_ttl",
-            "market_ttl": "aawarframe_market_ttl",
+            "network_proxy": "aawarframe_worldstate_proxy",
             "render_concurrency": "aawarframe_render_concurrency",
             "riven_passive": "aawarframe_riven_passive",
             "riven_passive_threshold": "aawarframe_riven_passive_threshold",
             "riven_passive_cooldown": "aawarframe_riven_passive_cooldown",
         }
-        control_option_fields = {"http_timeout", "worldstate_ttl", "market_ttl", "wiki_ttl", "wiki_interval"}
+        control_option_fields = {"http_timeout"}
         control_updates = {key: value for key, value in fields.items() if key in control_option_fields}
         current = runtime.config.model_dump()
         changed_fields = set()
         for key, value in fields.items():
-            if key in control_option_fields and key in {"wiki_ttl", "wiki_interval"}:
-                continue
-            if key == "worldstate_proxy" and value == "":
+            if key == "network_proxy" and value == "":
                 value = None
             field_name = aliases[key]
             if current[field_name] != value:
@@ -427,7 +417,7 @@ def create_app(runtime, override_dir: Path | None = None):
             control_settings = control.settings.model_copy(update={"options": options})
             await control.update_async(control_settings.model_dump(), control.revision)
         runtime.apply_runtime_config()
-        restart_fields = {"worldstate_proxy", "render_concurrency"}
+        restart_fields = {"network_proxy", "render_concurrency"}
         return {"ok": True, "restart_required": sorted(restart_fields.intersection(changed_fields))}
 
     @app.get("/api/overview", dependencies=auth)
