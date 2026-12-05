@@ -14,8 +14,8 @@ class Config(BaseModel):
     aawarframe_cache_dir: Path = Path("data/aawarframe")
     aawarframe_worldstate_proxy: AnyHttpUrl | None = Field(default=None, repr=False)
     aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
-    aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
-    aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
+    aawarframe_worldstate_ttl: float = Field(default=45, gt=0, le=180)
+    aawarframe_market_ttl: float = Field(default=30, gt=0, le=90)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
@@ -45,6 +45,9 @@ class RuntimeConfig(BaseModel):
     def from_legacy(cls, legacy: Config) -> "RuntimeConfig":
         values = legacy.model_dump()
         values["aawarframe_network_proxy"] = values.pop("aawarframe_worldstate_proxy", None)
+        values["aawarframe_worldstate_ttl"] = 300
+        values["aawarframe_market_ttl"] = 60
+        values["aawarframe_network_policy_version"] = 1
         values["aawarframe_cache_dir"] = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
         return cls.model_validate(values)
 
