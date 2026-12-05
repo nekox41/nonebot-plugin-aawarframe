@@ -96,7 +96,7 @@ jobs:
       - name: Validate
         run: |
           python -m compileall -q nonebot_plugin_aawarframe scripts tests
-          python -m pytest -q
+          python -m pytest -n 2 --dist loadfile --durations=10 -q
       - name: Build PyPI distributions
         run: |
           mkdir -p dist/pypi
