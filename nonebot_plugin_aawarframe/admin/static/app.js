@@ -509,7 +509,13 @@ async function loadFeatureTemplate() {
     const result = await api('previews/template?' + new URLSearchParams({feature:selectedPreview.id,template:name}));
     $('feature-template-content').value = result.content;
     featureTemplateRevision = result.revision;
+    await api('previews/selection', 'PUT', {
+      feature: selectedPreview.id,
+      html_template: selectedPreview.id + '/' + name
+    });
+    selectedPreview.selected_template = selectedPreview.id + '/' + name;
     $('preview-template-status').textContent = result.overridden ? '使用数据目录中的自定义模板。' : '当前为内置模板；保存后会在数据目录创建覆盖版本。';
+    await renderPreview(selectedPreview.id);
   } catch (error) { showError('preview-error', error); }
 }
 async function selectPreview(id) {
