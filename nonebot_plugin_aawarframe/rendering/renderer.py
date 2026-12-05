@@ -174,44 +174,12 @@ class CardRenderer:
         return "card"
 
     def _template_name(self, card: Card) -> str:
-        selected = self.template_selections.get(self._feature_name(card))
+        feature = self._feature_name(card)
+        selected = self.template_selections.get(feature)
         if selected:
             return selected
-        if card.analysis_mode:
-            return "riven_analysis.html"
-        if card.parts_board or card.relic_board:
-            return "relics.html"
-        if card.trend_board:
-            return "trend.html"
-        if card.attribute_rows:
-            return "attributes.html"
-        if card.command_names:
-            return "commands.html"
-        if card.riven_market_board:
-            return "riven_market.html"
-        if card.riven_values_board:
-            return "riven_values.html"
-        if card.trader_board:
-            return "void_trader.html"
-        if card.arbitration_board:
-            return "arbitration.html"
-        if card.market_board:
-            return "market.html"
-        if card.operation_board:
-            return "operations.html"
-        if card.weekly_mode:
-            return "weekly.html"
-        if card.nightwave_mode:
-            return "nightwave.html"
-        if card.archimedea_mode:
-            return "archimedea.html"
-        if card.bounty_challenge_mode:
-            return "challenge_bounties.html"
-        if card.bounty_mode:
-            return "bounties.html"
-        if card.fissure_mode:
-            return "fissures.html"
-        return "card.html"
+        # Every feature resolves inside its own directory; no shared card.html fallback.
+        return f"{feature}/default.html"
 
     def template_context(
         self, card: Card, page: int | None = None, total: int | None = None
