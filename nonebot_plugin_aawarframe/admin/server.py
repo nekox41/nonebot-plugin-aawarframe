@@ -798,59 +798,33 @@ def create_app(runtime, override_dir: Path | None = None):
 
     @app.post("/api/previews/capture", dependencies=auth)
     async def capture_previews():
-        """Capture real service output for every renderable feature and return JSON files."""
+        """Fetch real feature data and persist JSON files under the plugin data directory."""
         if getattr(runtime, "renderer", None) is None:
             raise HTTPException(503, "图片渲染器尚未启动")
         try:
             payloads = await capture_live_previews(runtime)
+            data_dir = runtime.config.aawarframe_cache_dir / "render-data"
+            data_dir.mkdir(parents=True, exist_ok=True)
+            for feature, payload in payloads.items():
+                target = data_dir / f"{feature}.json"
+                temporary = target.with_suffix(".json.tmp")
+                temporary.write_text(
+                    json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n",
+                    encoding="utf-8",
+                )
+                temporary.chmod(0o600)
+                temporary.replace(target)
+            return {
+                "ok": True,
+                "directory": str(data_dir),
+                "saved": sorted(payloads),
+                "success": sum(item.get("status") in {"ok", "empty"} for item in payloads.values()),
+                "errors": sum(item.get("status") == "error" for item in payloads.values()),
+                "skipped": sum(item.get("status") == "skipped" for item in payloads.values()),
+            }
         except Exception as exc:
             logger.exception("WebUI 真实预览数据采集失败")
             raise HTTPException(503, "真实数据采集失败：" + str(exc)[:160]) from exc
-
-        generated_at = datetime.now(timezone.utc).isoformat()
-        manifest = {
-            "schema_version": 1,
-            "capture_mode": "live",
-            "generated_at": generated_at,
-            "repository": "nekox41/nonebot-plugin-aawarframe",
-            "description": "每个 renderer_input 均为对应功能 Service 处理后交给 CardRenderer 的真实 Card 数据；失败和需要用户输入的功能会明确标记。",
-            "features": {
-                feature: {
-                    "file": feature + ".json",
-                    "status": payload.get("status", "unknown"),
-                    "template": payload.get("template"),
-                    "source": payload.get("source"),
-                    "stale": payload.get("stale"),
-                }
-                for feature, payload in payloads.items()
-            },
-            "summary": {
-                "total": len(payloads),
-                "success": sum(1 for item in payloads.values() if item.get("status") in {"ok", "empty"}),
-                "error": sum(1 for item in payloads.values() if item.get("status") == "error"),
-                "skipped": sum(1 for item in payloads.values() if item.get("status") == "skipped"),
-            },
-        }
-        buffer = BytesIO()
-        with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
-            archive.writestr(
-                "manifest.json",
-                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-            )
-            for feature, payload in payloads.items():
-                archive.writestr(
-                    feature + ".json",
-                    json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n",
-                )
-        buffer.seek(0)
-        return StreamingResponse(
-            buffer,
-            media_type="application/zip",
-            headers={
-                "Content-Disposition": 'attachment; filename="aawarframe-live-preview-data.zip"',
-                "Cache-Control": "no-store",
-            },
-        )
 
     @app.post("/api/previews", dependencies=auth)
     async def render_preview(payload: PreviewInput):
