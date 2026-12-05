@@ -1,0 +1,374 @@
+{
+  "schema_version": 1,
+  "capture": {
+    "feature": "market",
+    "command": "wm 川流不息 Prime",
+    "captured_at": "2026-12-05T03:27:57Z",
+    "environment": "Public Warframe Market v2 API; live response",
+    "request": {
+      "item": "GET https://api.warframe.market/v2/item/primed_flow",
+      "orders": "GET https://api.warframe.market/v2/orders/item/primed_flow/top?rank=10",
+      "headers_used_by_plugin": {
+        "Language": "zh-hans",
+        "Platform": "pc",
+        "Crossplay": "true"
+      },
+      "note": "The public fetch used to capture this fixture could not set the plugin's Language header. The API response therefore contains English-only localization and the plugin's zh-hans -> en fallback is represented."
+    }
+  },
+  "source_item": {
+    "id": "54c68672e7798913ba044082",
+    "slug": "primed_flow",
+    "gameRef": "/Lotus/Upgrades/Mods/Warframe/Expert/AvatarPowerMaxModExpert",
+    "tags": [
+      "mod",
+      "legendary",
+      "warframe"
+    ],
+    "rarity": "legendary",
+    "maxRank": 10,
+    "tradingTax": 1000000,
+    "tradable": true,
+    "i18n": {
+      "en": {
+        "name": "Primed Flow",
+        "description": "+185% Energy Max",
+        "wikiLink": "https://wiki.warframe.com/w/Primed_Flow",
+        "icon": "items/images/en/primed_flow.c0bbf8e9bb3a4fb951656ca613ade92a.webp",
+        "thumb": "items/images/en/thumbs/primed_flow.c0bbf8e9bb3a4fb951656ca613ade92a.128x128.webp"
+      }
+    }
+  },
+  "source_orders": {
+    "sell": [
+      {
+        "id": "6b0e96d490780835bcf30301",
+        "type": "sell",
+        "platinum": 79,
+        "quantity": 2,
+        "perTrade": 1,
+        "rank": 10,
+        "visible": true,
+        "updatedAt": "2026-12-05T01:51:05Z",
+        "user": {
+          "ingameName": "Rahko",
+          "status": "ingame",
+          "platform": "pc",
+          "crossplay": true
+        }
+      },
+      {
+        "id": "6b0993fa90780835bcee1954",
+        "type": "sell",
+        "platinum": 79,
+        "quantity": 2,
+        "perTrade": 1,
+        "rank": 10,
+        "visible": true,
+        "updatedAt": "2026-12-05T03:11:42Z",
+        "user": {
+          "ingameName": "zabrotha",
+          "status": "ingame",
+          "platform": "pc",
+          "crossplay": true
+        }
+      },
+      {
+        "id": "6b12cd179703a8846c02b25e",
+        "type": "sell",
+        "platinum": 80,
+        "quantity": 1,
+        "perTrade": 1,
+        "rank": 10,
+        "visible": true,
+        "updatedAt": "2026-12-04T16:37:51Z",
+        "user": {
+          "ingameName": "yOitto",
+          "status": "ingame",
+          "platform": "pc",
+          "crossplay": true
+        }
+      },
+      {
+        "id": "6b01ddeb9703a8846cf36d1f",
+        "type": "sell",
+        "platinum": 88,
+        "quantity": 1,
+        "perTrade": 1,
+        "rank": 10,
+        "visible": true,
+        "updatedAt": "2026-12-04T23:19:11Z",
+        "user": {
+          "ingameName": "DiploV1",
+          "status": "online",
+          "platform": "pc",
+          "crossplay": true
+        }
+      },
+      {
+        "id": "6ae7f65a90780835bccc9c23",
+        "type": "sell",
+        "platinum": 90,
+        "quantity": 3,
+        "perTrade": 1,
+        "rank": 10,
+        "visible": true,
+        "updatedAt": "2026-11-13T13:14:01Z",
+        "user": {
+          "ingameName": "Santoryu-san",
+          "status": "ingame",
+          "platform": "pc",
+          "crossplay": true
+        }
+      }
+    ],
+    "buy": [
+      {
+        "id": "6b13822a9703a8846c035bf7",
+        "type": "buy",
+        "platinum": 45,
+        "quantity": 6,
+        "perTrade": 1,
+        "rank": 10,
+        "visible": true,
+        "updatedAt": "2026-12-05T03:27:53Z",
+        "user": {
+          "ingameName": "Lascaux.",
+          "status": "ingame",
+          "platform": "pc",
+          "crossplay": true
+        }
+      },
+      {
+        "id": "6b13767490780835bcf75463",
+        "type": "buy",
+        "platinum": 45,
+        "quantity": 6,
+        "perTrade": 1,
+        "rank": 10,
+        "visible": true,
+        "updatedAt": "2026-12-05T03:27:57Z",
+        "user": {
+          "ingameName": "Hrono__",
+          "status": "ingame",
+          "platform": "pc",
+          "crossplay": true
+        }
+      },
+      {
+        "id": "6b1355509703a8846c03349e",
+        "type": "buy",
+        "platinum": 45,
+        "quantity": 1,
+        "perTrade": 1,
+        "rank": 10,
+        "visible": true,
+        "updatedAt": "2026-12-05T03:27:57Z",
+        "user": {
+          "ingameName": "-LW-TheHonoredOne",
+          "status": "ingame",
+          "platform": "pc",
+          "crossplay": true
+        }
+      },
+      {
+        "id": "6ab2034890780835bc8c8e22",
+        "type": "buy",
+        "platinum": 45,
+        "quantity": 12,
+        "perTrade": 1,
+        "rank": 10,
+        "visible": true,
+        "updatedAt": "2026-12-05T02:13:00Z",
+        "user": {
+          "ingameName": "Lu3ky",
+          "status": "ingame",
+          "platform": "pc",
+          "crossplay": true
+        }
+      }
+    ]
+  },
+  "renderer_input": {
+    "title": "Primed Flow",
+    "source": "https://api.warframe.market/v2/orders/item/primed_flow/top",
+    "fetched_at": "2026-12-05T03:27:57Z",
+    "status": "ok",
+    "stale": false,
+    "market_board": {
+      "name": "Primed Flow",
+      "description": "+185% Energy Max",
+      "image": "",
+      "rank": 10,
+      "max_rank": 10,
+      "subtype": null,
+      "sell": [
+        {
+          "id": "6b0e96d490780835bcf30301",
+          "type": "sell",
+          "platinum": 79,
+          "quantity": 2,
+          "per_trade": 1,
+          "rank": 10,
+          "subtype": null,
+          "charges": null,
+          "amber_stars": null,
+          "cyan_stars": null,
+          "visible": true,
+          "updated_at": "2026-12-05T01:51:05Z",
+          "user": {
+            "name": "Rahko",
+            "status": "ingame",
+            "platform": "pc",
+            "crossplay": true
+          }
+        },
+        {
+          "id": "6b0993fa90780835bcee1954",
+          "type": "sell",
+          "platinum": 79,
+          "quantity": 2,
+          "per_trade": 1,
+          "rank": 10,
+          "subtype": null,
+          "charges": null,
+          "amber_stars": null,
+          "cyan_stars": null,
+          "visible": true,
+          "updated_at": "2026-12-05T03:11:42Z",
+          "user": {
+            "name": "zabrotha",
+            "status": "ingame",
+            "platform": "pc",
+            "crossplay": true
+          }
+        },
+        {
+          "id": "6b12cd179703a8846c02b25e",
+          "type": "sell",
+          "platinum": 80,
+          "quantity": 1,
+          "per_trade": 1,
+          "rank": 10,
+          "subtype": null,
+          "charges": null,
+          "amber_stars": null,
+          "cyan_stars": null,
+          "visible": true,
+          "updated_at": "2026-12-04T16:37:51Z",
+          "user": {
+            "name": "yOitto",
+            "status": "ingame",
+            "platform": "pc",
+            "crossplay": true
+          }
+        },
+        {
+          "id": "6b01ddeb9703a8846cf36d1f",
+          "type": "sell",
+          "platinum": 88,
+          "quantity": 1,
+          "per_trade": 1,
+          "rank": 10,
+          "subtype": null,
+          "charges": null,
+          "amber_stars": null,
+          "cyan_stars": null,
+          "visible": true,
+          "updated_at": "2026-12-04T23:19:11Z",
+          "user": {
+            "name": "DiploV1",
+            "status": "online",
+            "platform": "pc",
+            "crossplay": true
+          }
+        },
+        {
+          "id": "6ae7f65a90780835bccc9c23",
+          "type": "sell",
+          "platinum": 90,
+          "quantity": 3,
+          "per_trade": 1,
+          "rank": 10,
+          "subtype": null,
+          "charges": null,
+          "amber_stars": null,
+          "cyan_stars": null,
+          "visible": true,
+          "updated_at": "2026-11-13T13:14:01Z",
+          "user": {
+            "name": "Santoryu-san",
+            "status": "ingame",
+            "platform": "pc",
+            "crossplay": true
+          }
+        }
+      ],
+      "buy": [
+        {
+          "id": "6b13822a9703a8846c035bf7",
+          "type": "buy",
+          "platinum": 45,
+          "quantity": 6,
+          "per_trade": 1,
+          "rank": 10,
+          "subtype": null,
+          "charges": null,
+          "amber_stars": null,
+          "cyan_stars": null,
+          "visible": true,
+          "updated_at": "2026-12-05T03:27:53Z",
+          "user": {
+            "name": "Lascaux.",
+            "status": "ingame",
+            "platform": "pc",
+            "crossplay": true
+          }
+        },
+        {
+          "id": "6b13767490780835bcf75463",
+          "type": "buy",
+          "platinum": 45,
+          "quantity": 6,
+          "per_trade": 1,
+          "rank": 10,
+          "subtype": null,
+          "charges": null,
+          "amber_stars": null,
+          "cyan_stars": null,
+          "visible": true,
+          "updated_at": "2026-12-05T03:27:57Z",
+          "user": {
+            "name": "Hrono__",
+            "status": "ingame",
+            "platform": "pc",
+            "crossplay": true
+          }
+        },
+        {
+          "id": "6b1355509703a8846c03349e",
+          "type": "buy",
+          "platinum": 45,
+          "quantity": 1,
+          "per_trade": 1,
+          "rank": 10,
+          "subtype": null,
+          "charges": null,
+          "amber_stars": null,
+          "cyan_stars": null,
+          "visible": true,
+          "updated_at": "2026-12-05T03:27:57Z",
+          "user": {
+            "name": "-LW-TheHonoredOne",
+            "status": "ingame",
+            "platform": "pc",
+            "crossplay": true
+          }
+        }
+      ]
+    },
+    "notes": [
+      "Live icon bytes are supplied by the plugin's local GRQ/ItemImages pipeline; they were not present in the public API JSON capture, so image is intentionally empty in this fixture."
+    ]
+  }
+}
