@@ -90,6 +90,13 @@ class PreviewSelectionInput(BaseModel):
     html_template: str = Field(min_length=1, max_length=240)
 
 
+class FeatureTemplateInput(BaseModel):
+    feature: str = Field(min_length=1, max_length=80)
+    template: str = Field(min_length=1, max_length=240)
+    content: str = Field(max_length=1_000_000)
+    revision: str | None = Field(default=None, min_length=64, max_length=64)
+
+
 class EditorVersionInput(BaseModel):
     kind: Literal["html"]
     feature: str = Field(default="global", min_length=1, max_length=80)
