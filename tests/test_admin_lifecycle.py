@@ -202,7 +202,7 @@ async def test_live_preview_capture_returns_zip_with_per_feature_json(tmp_path, 
     monkeypatch.setattr(admin_server, "capture_live_previews", fake_capture)
     runtime = SimpleNamespace(
         grq=object(),
-        renderer=object(),
+        renderer=SimpleNamespace(configure_admin_overrides=lambda _path: None),
         config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
     )
     app = create_app(runtime, override_dir=tmp_path / "overrides")
