@@ -372,31 +372,29 @@ async def test_editor_creates_only_standalone_html_files(grq, tmp_path):
 
     await renderer.close()
 
-async def test_admin_server_uses_plain_http(grq, tmp_path, monkeypatch):
-    import asyncio
+async def test_admin_webui_mounts_on_plain_http(grq, tmp_path):
+    from fastapi import FastAPI
 
-    from nonebot_plugin_aawarframe.admin import server as admin_module
-    from nonebot_plugin_aawarframe.admin.server import AdminServer
+    from nonebot_plugin_aawarframe.admin.server import register_webui
 
-    class DummyServer:
-        def __init__(self, config):
-            self.config = config
-            self.should_exit = False
-            self.started = False
-
-        async def serve(self):
-            self.started = True
-            while not self.should_exit:
-                await asyncio.sleep(0)
-
-    monkeypatch.setattr(admin_module, "EmbeddedServer", DummyServer)
-    config = SimpleNamespace(
-        aawarframe_cache_dir=tmp_path,
-        aawarframe_admin_host="127.0.0.1",
-        aawarframe_admin_port=8087,
+    driver = SimpleNamespace(
+        type="fastapi",
+        server_app=FastAPI(),
+        config=SimpleNamespace(host="127.0.0.1", port=8087),
     )
-    admin = AdminServer(SimpleNamespace(grq=grq, renderer=None), config)
-    await admin.start()
-    assert admin.server.config.ssl_certfile is None
-    assert admin.server.config.ssl_keyfile is None
-    await admin.close()
+    runtime = SimpleNamespace(
+        grq=grq,
+        renderer=None,
+        config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
+    )
+
+    register_webui(driver, runtime)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=driver.server_app),
+        base_url="http://127.0.0.1:8087",
+    ) as client:
+        response = await client.get("/aawarframe/")
+
+    assert response.status_code == 200
+    assert "Aa Warframe" in response.text
