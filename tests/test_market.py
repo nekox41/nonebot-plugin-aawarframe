@@ -372,8 +372,8 @@ async def test_market_cache_ttls_are_fixed_at_sixty_seconds(tmp_path):
     http = HttpClient(client=httpx.AsyncClient(transport=httpx.MockTransport(
         lambda request: httpx.Response(200, json={})
     )))
-    market = MarketProvider(http, tmp_path, ttl=5)
-    riven = RivenMarketProvider(http, ttl=5)
+    market = MarketProvider(http, tmp_path)
+    riven = RivenMarketProvider(http)
     try:
         assert market.cache.ttl == 60
         assert market.statistics_cache.ttl == 60
