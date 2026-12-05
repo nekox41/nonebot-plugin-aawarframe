@@ -504,7 +504,7 @@ async function renderPreview(id) {
 }
 async function loadFeatureTemplate() {
   if (!selectedPreview) return;
-  const name = $('preview-template-select').value || 'default.html';
+  const name = ($('preview-template-select').value || selectedPreview.id + '/default.html').split('/').pop();
   try {
     const result = await api('previews/template?' + new URLSearchParams({feature:selectedPreview.id,template:name}));
     $('feature-template-content').value = result.content;
