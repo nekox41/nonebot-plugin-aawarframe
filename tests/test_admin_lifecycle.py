@@ -100,7 +100,14 @@ async def test_webui_allows_same_origin_requests(tmp_path):
     assert response.status_code == 200
 
 
-def test_webui_requires_fastapi_driver(tmp_path):
+def test_webui_accepts_fastapi_with_client_mixins(tmp_path):
+    driver = make_driver()
+    driver.type = "fastapi+httpx+websockets"
+    register_webui(driver, make_runtime(tmp_path))
+    assert any(route.name == "aawarframe-webui" for route in driver.server_app.routes)
+
+
+def test_webui_rejects_driver_without_fastapi_server(tmp_path):
     driver = SimpleNamespace(type="httpx")
     with pytest.raises(RuntimeError, match="需要 NoneBot FastAPI Driver"):
         register_webui(driver, make_runtime(tmp_path))
