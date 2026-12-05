@@ -362,7 +362,6 @@ def create_app(runtime, override_dir: Path | None = None):
     async def get_config():
         config = runtime.config
         control = getattr(runtime, "control", None)
-        options = getattr(getattr(control, "settings", None), "options", None)
         return {
             "revision": runtime.config_revision,
             "values": {
