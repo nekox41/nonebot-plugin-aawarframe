@@ -25,7 +25,7 @@ SALES = TypeAdapter(list[SaleRecord])
 
 
 class MarketProvider:
-    def __init__(self, http: HttpClient, cache_dir: Path, ttl: float = 60, images=None):
+    def __init__(self, http: HttpClient, cache_dir: Path, images=None):
         self.http = http
         self.catalog_path = cache_dir / "market-items.json"
         self.cache = AsyncTTLCache[Snapshot](60, 60)
