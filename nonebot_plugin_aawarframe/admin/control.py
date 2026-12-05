@@ -52,11 +52,7 @@ class Command(BaseModel):
 
 class Options(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    http_timeout: float = Field(default=12, gt=0, le=60)
-    worldstate_ttl: float = Field(default=45, gt=0, le=180)
-    market_ttl: float = Field(default=30, gt=0, le=90)
-    wiki_ttl: float = Field(default=300, ge=0, le=3600)
-    wiki_interval: float = Field(default=1, ge=1, le=60)
+    http_timeout: float = Field(default=30, gt=0, le=60)
 
 
 class Settings(BaseModel):
@@ -136,6 +132,12 @@ class Control:
         if options:
             default.options = Options(**options)
         raw, self.revision = registry.read_setting("control", default.model_dump())
+        raw = dict(raw)
+        options = dict(raw.get("options", {}))
+        for key in ("worldstate_ttl", "market_ttl", "wiki_ttl", "wiki_interval"):
+            options.pop(key, None)
+        options["http_timeout"] = options.get("http_timeout", 30)
+        raw["options"] = options
         features = {cmd.feature for cmd in default.commands}
         raw["commands"] = [item for item in raw["commands"] if item["feature"] in features]
         known = {item["feature"] for item in raw["commands"]}
