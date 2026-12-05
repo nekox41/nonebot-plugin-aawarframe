@@ -981,12 +981,13 @@ def create_app(runtime, override_dir: Path | None = None):
         @app.get("/api/editor/files", dependencies=auth)
         async def editor_files():
             result = []
-            for name in sorted(EDITOR_TEMPLATES):
-                relative = "html/" + name
-                source, override = _editor_paths(relative, override_dir)
-                content = override.read_text(encoding="utf-8") if override.is_file() else source.read_text(encoding="utf-8")
-                result.append({"name": relative, "kind": "html",
-                               "overridden": override.is_file(), "revision": _file_revision(content)})
+            for feature in sorted(_feature_ids()):
+                for option in _html_options(override_dir, feature):
+                    relative = "html/" + option["id"]
+                    source, override = _editor_paths(relative, override_dir)
+                    content = override.read_text(encoding="utf-8") if override.is_file() else source.read_text(encoding="utf-8")
+                    result.append({"name": relative, "feature": feature, "kind": "html",
+                                   "overridden": override.is_file(), "revision": _file_revision(content)})
             custom_html = override_dir / "html" / "versions"
             if custom_html.is_dir():
                 for path in sorted(custom_html.rglob("*.html")):
