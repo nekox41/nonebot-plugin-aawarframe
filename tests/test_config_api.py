@@ -56,7 +56,7 @@ async def test_runtime_config_api_persists_and_applies(client):
         assert saved.status_code == 200
         assert saved.json()["restart_required"] == []
         assert runtime.config.aawarframe_http_timeout == 24
-        assert runtime.config.aawarframe_worldstate_proxy is None
+        assert runtime.config.aawarframe_network_proxy is None
         assert runtime.config.aawarframe_riven_passive is True
         assert runtime.applied == 1
         assert runtime.config_revision == 1
