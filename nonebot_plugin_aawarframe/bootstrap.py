@@ -61,7 +61,7 @@ class Runtime:
         self.config_revision = self.grq.write_setting(
             "app_config", self.config.persisted(), self.config_revision
         )
-        self.http = HttpClient(30, proxy=str(config.aawarframe_worldstate_proxy) if config.aawarframe_worldstate_proxy else None)
+        self.http = HttpClient(30, proxy=str(config.aawarframe_network_proxy) if config.aawarframe_worldstate_proxy else None)
         # 普通 HTTP 请求共用网络代理；Wiki 使用独立直连客户端。
         self.world_http = self.http
         self.world_provider = WorldStateProvider(self.http, config.aawarframe_cache_dir, 300)
