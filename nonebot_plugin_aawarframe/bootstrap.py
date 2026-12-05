@@ -52,11 +52,7 @@ class Runtime:
         self.arbitration = ArbitrationService(self.grq, config.aawarframe_cache_dir)
         self.control = Control(
             self.grq,
-            {
-                "http_timeout": config.aawarframe_http_timeout,
-                "worldstate_ttl": config.aawarframe_worldstate_ttl,
-                "market_ttl": config.aawarframe_market_ttl,
-            },
+            {"http_timeout": config.aawarframe_http_timeout},
         )
         # The existing Control options are the established source of truth for
         # HTTP/cache timing; mirror them into the unified config record.
