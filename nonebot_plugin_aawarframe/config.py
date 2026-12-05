@@ -123,5 +123,8 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
             })
         settings = RuntimeConfig.model_validate(raw)
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
+        # 将旧代理字段和固定缓存策略写回数据库，完成一次性升级迁移。
+        if policy_version < 1 or "aawarframe_worldstate_proxy" in raw:
+            registry.write_setting("app_config", settings.persisted(), revision)
 
     return settings
