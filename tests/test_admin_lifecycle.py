@@ -122,3 +122,54 @@ def test_webui_registration_is_idempotent(tmp_path):
 
     mounted = [route for route in driver.server_app.routes if route.name == "aawarframe-webui"]
     assert len(mounted) == 1
+
+
+
+async def test_group_list_enriches_onebot_group_name_and_avatar(tmp_path, monkeypatch):
+    from nonebot_plugin_aawarframe.admin.server import create_app
+
+    class Bot:
+        async def get_group_info(self, *, group_id):
+            assert group_id == "123456789"
+            return {"group_id": 123456789, "group_name": "Warframe Tenno"}
+
+    monkeypatch.setattr("nonebot.get_bots", lambda: {"bot-1": Bot()})
+    runtime = SimpleNamespace(
+        grq=object(),
+        control=SimpleNamespace(groups={"bot-1/123456789": True}),
+        config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
+        renderer=None,
+    )
+    app = create_app(runtime, override_dir=tmp_path / "overrides")
+    response = await request(app, "/api/groups")
+
+    assert response.status_code == 200
+    item = response.json()["items"][0]
+    assert item["name"] == "Warframe Tenno"
+    assert item["number"] == "123456789"
+    assert item["avatar"] == "https://p.qlogo.cn/gh/123456789/123456789/100/"
+
+
+async def test_group_list_uses_qq_openid_and_never_exposes_it_as_group_number(tmp_path, monkeypatch):
+    from nonebot_plugin_aawarframe.admin.server import create_app
+
+    class Bot:
+        async def get_group_info(self, *, group_openid):
+            assert group_openid == "opaque-openid"
+            return {"group_openid": group_openid, "group_name": "Tenno Official Group"}
+
+    monkeypatch.setattr("nonebot.get_bots", lambda: {"app-1": Bot()})
+    runtime = SimpleNamespace(
+        grq=object(),
+        control=SimpleNamespace(groups={"app-1/qq-group:opaque-openid": True}),
+        config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
+        renderer=None,
+    )
+    app = create_app(runtime, override_dir=tmp_path / "overrides")
+    response = await request(app, "/api/groups")
+
+    assert response.status_code == 200
+    item = response.json()["items"][0]
+    assert item["name"] == "Tenno Official Group"
+    assert item["number"] is None
+    assert item["avatar"] is None
