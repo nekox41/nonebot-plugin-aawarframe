@@ -908,7 +908,10 @@ WEBUI_MOUNT_PATH = "/aawarframe"
 def register_webui(driver, runtime) -> None:
     """Mount the management UI on NoneBot's existing FastAPI server."""
     driver_type = getattr(driver, "type", None)
-    if driver_type != "fastapi":
+    # NoneBot combines the primary server driver and client mixins into a
+    # type string such as "fastapi+httpx+websockets". Only the first
+    # component identifies the server driver.
+    if not isinstance(driver_type, str) or driver_type.split("+", 1)[0] != "fastapi":
         raise RuntimeError(
             "AaWarframe WebUI 需要 NoneBot FastAPI Driver。"
             "请安装：nb driver install fastapi；并将 DRIVER 设置为 "
