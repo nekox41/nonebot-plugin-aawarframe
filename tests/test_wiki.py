@@ -66,7 +66,7 @@ def test_keyword_preserves_internal_spaces():
     assert parse_wiki_query("  Frost Prime  ") == "Frost Prime"
 
 
-async def test_provider_encoding_and_shared_cache(wiki_response):
+async def test_provider_encoding_without_search_cache(wiki_response):
     requests = []
     query = "伯斯顿 Prime&limit=999#test"
 
@@ -88,9 +88,9 @@ async def test_provider_encoding_and_shared_cache(wiki_response):
     provider = WikiProvider(http)
     service = WikiService(provider)
     results = await asyncio.gather(*(service.search(query) for _ in range(10)))
-    assert len(requests) == 1 and len(results[0].entries) == 3
+    assert len(requests) == 10 and len(results[0].entries) == 3
     await service.search(query)
-    assert len(requests) == 1
+    assert len(requests) == 11
     await provider.close()
 
 
