@@ -380,3 +380,31 @@ async def test_compact_commands_round_fractional_viewport_dimensions(monkeypatch
         assert kwargs["height"] == 679 and type(kwargs["height"]) is int
     finally:
         await renderer.close()
+
+
+def test_each_feature_resolves_its_own_complete_template():
+    renderer = CardRenderer()
+    generic = Card(title="普通卡片", source="fixture")
+    cycles = Card(
+        title="环境周期",
+        source="fixture",
+        cycle_items=[
+            CycleDisplay(
+                name="地球",
+                state="白天",
+                next_state="黑夜",
+                remaining_short="10m",
+                expiry=datetime(2026, 12, 5, tzinfo=timezone.utc),
+            )
+        ],
+    )
+
+    generic_name = renderer._template_name(generic)
+    cycles_name = renderer._template_name(cycles)
+    assert generic_name == "card/default.html"
+    assert cycles_name == "cycles/default.html"
+    generic_source = renderer.environment.loader.get_source(renderer.environment, generic_name)[1]
+    cycles_source = renderer.environment.loader.get_source(renderer.environment, cycles_name)[1]
+    assert generic_source.endswith("/card/default.html")
+    assert cycles_source.endswith("/cycles/default.html")
+    assert generic_source != cycles_source

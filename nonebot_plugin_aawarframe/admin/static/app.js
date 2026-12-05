@@ -464,144 +464,124 @@ function drawArbitration() {
 }
 $('arbitration-filter').addEventListener('input', drawArbitration);
 
-/* Render previews: each feature uses one self-contained HTML template. */
-function fillSelect(select, options, selected) {
-  select.replaceChildren();
-  for (const item of options) {
-    const option = node('option', item.title);
-    option.value = item.id;
-    select.append(option);
+/* Feature-scoped live preview and inline template editing. */
+let featureTemplateRevision = null;
+function drawPreviewList() {
+  const key = $('preview-filter').value.trim().toLocaleLowerCase();
+  const list = $('preview-list');
+  list.replaceChildren();
+  const rows = previewItems.filter(item => item.title.toLocaleLowerCase().includes(key));
+  for (const item of rows) {
+    const button = node('button', undefined, 'preview-option' + (selectedPreview && selectedPreview.id === item.id ? ' active' : ''));
+    button.type = 'button';
+    button.append(node('strong', item.title));
+    button.addEventListener('click', () => selectPreview(item.id));
+    list.append(button);
   }
-  select.value = selected || '';
+  if (!rows.length) list.append(node('p', '没有匹配的功能。', 'empty'));
 }
 async function loadPreviews() {
   $('preview-error').textContent = '';
   try {
     const data = await api('previews');
     previewItems = data.items || [];
-    htmlOptions = data.html_options || [];
     $('preview-count').textContent = previewItems.length + ' 项';
     drawPreviewList();
     const current = selectedPreview && previewItems.find(item => item.id === selectedPreview.id);
-    const next = current || previewItems[0];
-    if (next) await selectPreview(next.id);
-  } catch (error) {
-    showError('preview-error', error);
-  }
+    if (current) await selectPreview(current.id);
+    else if (previewItems.length) await selectPreview(previewItems[0].id);
+  } catch (error) { showError('preview-error', error); }
 }
-function drawPreviewList() {
-  const key = $('preview-filter').value.trim().toLocaleLowerCase();
-  const list = $('preview-list');
-  list.replaceChildren();
-  const rows = previewItems.filter(item =>
-    [item.title, item.description, item.template].join(' ').toLocaleLowerCase().includes(key)
-  );
-  for (const item of rows) {
-    const button = node('button', undefined, 'preview-option' + (selectedPreview && selectedPreview.id === item.id ? ' active' : ''));
-    button.type = 'button';
-    button.append(node('strong', item.title), node('small', item.description));
-    button.append(node('small', '固定离线预览数据 · ' + (item.selected_template || item.template), 'preview-data-ready'));
-    button.addEventListener('click', () => selectPreview(item.id));
-    list.append(button);
-  }
-  if (!rows.length) list.append(node('p', '没有匹配的功能模板。', 'empty'));
-}
-async function renderPreview(id, targetImage, errorId) {
-  const error = $(errorId);
-  error.textContent = '';
+async function renderPreview(id) {
+  $('preview-error').textContent = '';
   try {
     const result = await api('previews', 'POST', { template: id });
-    $('preview-raw-template').textContent = result.raw_template || '';
-    $('preview-rendered-html').textContent = result.rendered_html || '';
-    $('preview-template-meta').textContent = '完整模板：' + result.html_template;
-    const source = 'data:' + (result.media_type || 'image/webp') + ';base64,' + result.images[0];
-    targetImage.src = source;
-    targetImage.hidden = false;
-    return true;
-  } catch (failure) {
-    showError(errorId, failure);
-    return false;
-  }
+    $('preview-image').src = 'data:' + (result.media_type || 'image/webp') + ';base64,' + result.images[0];
+    $('preview-image').hidden = false;
+    $('preview-image-wrap').querySelector('.preview-placeholder').hidden = true;
+    $('preview-data-meta').textContent = result.data_source || '优先使用 data/render-data 中的真实数据；没有采集数据时使用内置样例。';
+  } catch (error) { showError('preview-error', error); }
+}
+async function loadFeatureTemplate() {
+  if (!selectedPreview) return;
+  const name = ($('preview-template-select').value || selectedPreview.id + '/default.html').split('/').pop();
+  try {
+    const result = await api('previews/template?' + new URLSearchParams({feature:selectedPreview.id,template:name}));
+    $('feature-template-content').value = result.content;
+    featureTemplateRevision = result.revision;
+    await api('previews/selection', 'PUT', {
+      feature: selectedPreview.id,
+      html_template: selectedPreview.id + '/' + name
+    });
+    selectedPreview.selected_template = selectedPreview.id + '/' + name;
+    $('preview-template-status').textContent = result.overridden ? '使用数据目录中的自定义模板。' : '当前为内置模板；保存后会在数据目录创建覆盖版本。';
+    await renderPreview(selectedPreview.id);
+  } catch (error) { showError('preview-error', error); }
 }
 async function selectPreview(id) {
   selectedPreview = previewItems.find(item => item.id === id) || null;
-  drawPreviewList();
   if (!selectedPreview) return;
+  drawPreviewList();
   $('preview-title').textContent = selectedPreview.title;
-  $('preview-description').textContent = selectedPreview.description;
-  fillSelect($('preview-template-select'), htmlOptions, selectedPreview.selected_template || selectedPreview.template);
+  $('preview-description').textContent = selectedPreview.description || '';
+  fillSelect($('preview-template-select'), selectedPreview.templates || [], selectedPreview.selected_template || selectedPreview.id + '/default.html');
   $('preview-image').hidden = true;
   $('preview-image-wrap').querySelector('.preview-placeholder').hidden = false;
-  $('save-preview-selection').disabled = false;
-  $('preview-error').textContent = '';
-  $('preview-data-meta').textContent = '数据来源：项目内固定预览数据 · rendering/preview_data.py';
-  $('preview-empty-message').textContent = '正在使用固定数据生成原始模板、填充后的 HTML 和最终图片…';
-  const success = await renderPreview(id, $('preview-image'), 'preview-error');
-  if (success) $('preview-image-wrap').querySelector('.preview-placeholder').hidden = true;
-  else $('preview-empty-message').textContent = '固定预览数据渲染失败，请检查 HTML 模板。';
+  await loadFeatureTemplate();
+  await renderPreview(id);
 }
-async function applyPreviewSelection() {
+async function saveFeatureTemplate() {
   if (!selectedPreview) return;
-  const button = $('save-preview-selection');
+  const button = $('save-feature-template');
   button.disabled = true;
-  $('preview-error').textContent = '';
   try {
-    const htmlTemplate = $('preview-template-select').value;
-    await api('previews/selection', 'PUT', {
+    await api('previews/template', 'PUT', {
       feature: selectedPreview.id,
-      html_template: htmlTemplate
+      template: $('preview-template-select').value.split('/').pop(),
+      content: $('feature-template-content').value,
+      revision: featureTemplateRevision
     });
-    selectedPreview.selected_template = htmlTemplate;
-    toast('已应用当前功能模板。');
-    const success = await renderPreview(selectedPreview.id, $('preview-image'), 'preview-error');
-    if (success) $('preview-image-wrap').querySelector('.preview-placeholder').hidden = true;
-    drawPreviewList();
-  } catch (error) {
-    showError('preview-error', error);
-  } finally {
-    button.disabled = false;
-  }
+    toast('模板已保存。');
+    await loadPreviews();
+    await renderPreview(selectedPreview.id);
+    await loadFeatureTemplate();
+  } catch (error) { showError('preview-error', error); }
+  finally { button.disabled = false; }
 }
-async function downloadLivePreviewData() {
+async function createFeatureTemplate() {
+  if (!selectedPreview) return;
+  const name = window.prompt('输入新模板文件名（无需 .html）：');
+  if (!name) return;
+  const filename = name.trim().replace(/[^\\w-]+/g, '-').toLowerCase() + '.html';
+  try {
+    const content = $('feature-template-content').value;
+    const result = await api('previews/template', 'POST', {
+      feature: selectedPreview.id, template: filename, content
+    });
+    await loadPreviews();
+    const full = selectedPreview.id + '/' + filename;
+    fillSelect($('preview-template-select'), selectedPreview.templates || [], full);
+    await loadFeatureTemplate();
+    toast('已在当前功能目录创建模板。');
+  } catch (error) { showError('preview-error', error); }
+}
+async function captureLivePreviewData() {
   const button = $('capture-live-previews');
-  const original = button.textContent;
   button.disabled = true;
   button.textContent = '正在获取真实数据…';
-  $('preview-error').textContent = '';
-  $('preview-data-meta').textContent = '正在调用各功能的数据服务并整理 CardRenderer 输入；部分功能可能因上游不可用而标记为失败。';
   try {
-    const response = await fetch('api/previews/capture', { method: 'POST', cache: 'no-store' });
-    if (!response.ok) {
-      let message = '真实数据采集失败，请稍后重试。';
-      try {
-        const data = await response.json();
-        if (typeof data.detail === 'string') message = data.detail;
-      } catch (_) { /* use fallback */ }
-      throw new Error(message);
-    }
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const anchor = node('a');
-    anchor.href = url;
-    anchor.download = 'aawarframe-live-preview-data.zip';
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    $('preview-data-meta').textContent = '真实数据采集完成。ZIP 内每个功能都有独立 JSON，并附带 manifest；失败或需要用户输入的项目会明确标记。';
-    toast('真实预览数据已生成并开始下载。');
-  } catch (error) {
-    showError('preview-error', error);
-    $('preview-data-meta').textContent = '真实数据采集未完成。请检查错误信息后重试。';
-  } finally {
-    button.disabled = false;
-    button.textContent = original;
-  }
+    const result = await api('previews/capture', 'POST', {});
+    $('preview-data-meta').textContent = '已写入 ' + result.directory + '；成功 ' + result.success + '，失败 ' + result.errors + '，跳过 ' + result.skipped + '。';
+    toast('真实功能数据已保存为 JSON。');
+    await renderPreview(selectedPreview && selectedPreview.id || previewItems[0].id);
+  } catch (error) { showError('preview-error', error); }
+  finally { button.disabled = false; button.textContent = '获取真实数据'; }
 }
-$('capture-live-previews').addEventListener('click', downloadLivePreviewData);
+$('capture-live-previews').addEventListener('click', captureLivePreviewData);
 $('preview-filter').addEventListener('input', drawPreviewList);
-$('refresh-preview').addEventListener('click', loadPreviews);
-$('save-preview-selection').addEventListener('click', applyPreviewSelection);
+$('preview-template-select').addEventListener('change', loadFeatureTemplate);
+$('save-feature-template').addEventListener('click', saveFeatureTemplate);
+$('new-feature-template').addEventListener('click', createFeatureTemplate);
 
 /* Template editor: each HTML file owns its markup, styles and optional scripts. */
 let editorMode = 'idle';
