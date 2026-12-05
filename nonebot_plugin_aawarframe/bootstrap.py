@@ -54,8 +54,6 @@ class Runtime:
             self.grq,
             {"http_timeout": config.aawarframe_http_timeout},
         )
-        # The existing Control options are the established source of truth for
-        # HTTP/cache timing; mirror them into the unified config record.
         # app_config 是网络超时的权威来源；缓存 TTL 已固定，不再从旧 Control 配置读取。
         self.control.settings.options.http_timeout = self.config.aawarframe_http_timeout
         self.config_revision = self.grq.write_setting(
@@ -64,10 +62,10 @@ class Runtime:
         self.http = HttpClient(30, proxy=str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None)
         # 普通 HTTP 请求共用网络代理；Wiki 使用独立直连客户端。
         self.world_http = self.http
-        self.world_provider = WorldStateProvider(self.http, config.aawarframe_cache_dir, 300)
+        self.world_provider = WorldStateProvider(self.http, config.aawarframe_cache_dir)
         self.images = ItemImages(self.http)
         self.market_provider = MarketProvider(
-            self.http, config.aawarframe_cache_dir, 60, images=self.images
+            self.http, config.aawarframe_cache_dir, images=self.images
         )
         self.riven_provider = RivenProvider(self.http, config.aawarframe_cache_dir)
         self.rivens = RivenService(self.riven_provider)
@@ -81,7 +79,7 @@ class Runtime:
         self.market = MarketService(self.market_provider)
         self.relics = RelicService(self.market_provider)
         self.trend = TrendService(self.market)
-        self.riven_market_provider = RivenMarketProvider(self.http, 60)
+        self.riven_market_provider = RivenMarketProvider(self.http)
         self.riven_market = RivenMarketService(self.riven_market_provider)
         self.wiki_http = WikiHttpClient(30)
         self.wiki_provider = WikiProvider(self.wiki_http)
