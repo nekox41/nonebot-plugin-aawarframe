@@ -569,7 +569,7 @@ async function createFeatureTemplate() {
   if (!selectedPreview) return;
   const name = window.prompt('输入新模板文件名（无需 .html）：');
   if (!name) return;
-  const filename = name.trim().replace(/[^\\w-]+/g, '-').toLowerCase() + '.html';
+  const filename = name.trim().replace(/[^\w-]+/g, '-').toLowerCase() + '.html';
   try {
     const content = $('feature-template-content').value;
     const result = await api('previews/template', 'POST', {
