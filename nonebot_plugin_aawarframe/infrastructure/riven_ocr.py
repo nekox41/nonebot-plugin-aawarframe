@@ -56,7 +56,7 @@ class RivenOCR:
         self.errors.clear()
         # 隔离脚本目录，避免同目录 http.py 遮蔽 Python 标准库。
         self.process = await asyncio.create_subprocess_exec(
-            self.python, "-I", str(Path(__file__).with_name("ocr_worker.py")),
+            self.python, "-P", str(Path(__file__).with_name("ocr_worker.py")),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE, limit=2 * 1024 * 1024,
         )

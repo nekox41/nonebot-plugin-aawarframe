@@ -44,7 +44,7 @@ async def test_webui_is_mounted_on_nonebot_fastapi_app_and_serves_real_http(tmp_
 
     script = await request(driver.server_app, "/aawarframe/app.js")
     assert script.status_code == 200
-    assert "fetch('api/' + path" in script.text
+    assert "fetch('api/'+path" in script.text
 
     session = await request(driver.server_app, "/aawarframe/api/session")
     assert session.status_code == 200
@@ -140,7 +140,7 @@ async def test_group_list_enriches_onebot_group_name_and_avatar(tmp_path, monkey
         config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
         renderer=None,
     )
-    app = create_app(runtime, override_dir=tmp_path / "overrides")
+    app = create_app(runtime)
     response = await request(app, "/api/groups")
 
     assert response.status_code == 200
@@ -165,7 +165,7 @@ async def test_group_list_uses_qq_openid_and_never_exposes_it_as_group_number(tm
         config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
         renderer=None,
     )
-    app = create_app(runtime, override_dir=tmp_path / "overrides")
+    app = create_app(runtime)
     response = await request(app, "/api/groups")
 
     assert response.status_code == 200
@@ -176,47 +176,48 @@ async def test_group_list_uses_qq_openid_and_never_exposes_it_as_group_number(tm
 
 
 
-async def test_live_preview_capture_persists_per_feature_json(tmp_path, monkeypatch):
+
+async def test_ocr_status_monitor_uses_safe_python_path_and_reports_models(tmp_path, monkeypatch):
     import json
+    import sys
 
-    from nonebot_plugin_aawarframe.admin import server as admin_server
     from nonebot_plugin_aawarframe.admin.server import create_app
+    from nonebot_plugin_aawarframe.config import RuntimeConfig
 
-    async def fake_capture(runtime):
-        return {
-            "fissures": {
-                "feature": "fissures",
-                "status": "ok",
-                "template": "fissures/default.html",
-                "renderer_input": {"title": "虚空裂缝"},
-            },
-            "riven_analysis": {
-                "feature": "riven_analysis",
-                "status": "skipped",
-                "reason": "需要用户截图",
-            },
-        }
+    modules = {
+        "PIL": "Pillow", "cv2": "opencv-python-headless", "numpy": "numpy",
+        "rapidocr": "rapidocr", "onnxruntime": "onnxruntime",
+    }
+    dependencies = {
+        module: {"package": package, "installed": True, "version": "1.0"}
+        for module, package in modules.items()
+    }
 
-    monkeypatch.setattr(admin_server, "capture_live_previews", fake_capture)
+    class Child:
+        returncode = 0
+        async def communicate(self):
+            return json.dumps({"python":"3.12.1","executable":sys.executable,
+                               "dependencies":dependencies}).encode(), b""
+        async def wait(self):
+            return None
+
+    calls = []
+    async def fake_spawn(*args, **kwargs):
+        calls.append(args)
+        return Child()
+
+    monkeypatch.setattr("nonebot_plugin_aawarframe.admin.server.asyncio.create_subprocess_exec", fake_spawn)
     runtime = SimpleNamespace(
-        grq=object(),
-        renderer=SimpleNamespace(
-            configure_admin_overrides=lambda _path: None,
-            configure_admin_selections=lambda _selections: None,
-        ),
-        config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
+        grq=object(), config=RuntimeConfig(), ocr=SimpleNamespace(process=None, errors=[])
     )
-    app = create_app(runtime, override_dir=tmp_path / "overrides")
+    app = create_app(runtime)
     transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 12345))
-    async with httpx.AsyncClient(
-        transport=transport,
-        base_url="http://127.0.0.1:8080",
-        headers={"host": "127.0.0.1:8080"},
-    ) as session:
-        response = await session.post("/api/previews/capture")
-
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
+                                 headers={"host":"127.0.0.1"}) as client:
+        response = await client.get("/api/ocr/status")
     assert response.status_code == 200
-    assert response.json()["saved"] == ["fissures", "riven_analysis"]
-    data_dir = tmp_path / "render-data"
-    assert json.loads((data_dir / "fissures.json").read_text())["renderer_input"]["title"] == "虚空裂缝"
-    assert json.loads((data_dir / "riven_analysis.json").read_text())["status"] == "skipped"
+    data = response.json()
+    assert calls[0][0] == sys.executable and calls[0][1] == "-P"
+    assert data["python"]["available"] and data["state"] == "stopped"
+    assert data["ready"] is True
+    assert all(item["exists"] for item in data["models"])

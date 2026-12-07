@@ -13,7 +13,7 @@ from math import ceil
 from pathlib import Path
 from time import monotonic, perf_counter
 
-from jinja2 import ChoiceLoader, Environment, FileSystemLoader, StrictUndefined, select_autoescape
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, Snapshot, utcnow
@@ -52,8 +52,6 @@ class CardRenderer:
         now_provider: Callable[[], datetime] = utcnow,
         cache_clock: Callable[[], float] = monotonic,
     ):
-        self.template_override_dir: Path | None = None
-        self.template_selections: dict[str, str] = {}
         self.environment = Environment(
             loader=FileSystemLoader(ROOT / "html"),
             autoescape=select_autoescape(default=True),
@@ -72,41 +70,15 @@ class CardRenderer:
         self.max_concurrent_renders = 0
         self.render_durations: deque[float] = deque(maxlen=512)
 
-    def configure_admin_overrides(self, directory: Path) -> None:
-        """Enable persisted standalone HTML template overrides and invalidate render caches."""
-        self.template_override_dir = Path(directory)
-        html_dir = self.template_override_dir / "html"
-        self.environment.loader = ChoiceLoader(
-            [FileSystemLoader(html_dir), FileSystemLoader(ROOT / "html")]
-        )
-        self.environment.cache.clear()
-        self.asset_fingerprint = self._asset_fingerprint()
-        self.cache.entries.clear()
-        self.page_cache.entries.clear()
-
-    def configure_admin_selections(self, templates: dict[str, str] | None = None) -> None:
-        self.template_selections = dict(templates or {})
-        self.environment.cache.clear()
-        self.asset_fingerprint = self._asset_fingerprint()
-        self.cache.entries.clear()
-        self.page_cache.entries.clear()
-
     def _asset_fingerprint(self) -> str:
         digest = sha256()
         digest.update(str(RENDER_CACHE_VERSION).encode())
-        digest.update(json.dumps(
-            {"templates": self.template_selections},
-            ensure_ascii=False, sort_keys=True,
-        ).encode("utf-8"))
-        roots = [ROOT / "html"]
-        if self.template_override_dir:
-            roots.insert(0, self.template_override_dir / "html")
-        for root in roots:
-            if root.exists():
-                for path in sorted(root.rglob("*.html")):
-                    if path.is_file():
-                        digest.update(path.relative_to(root).as_posix().encode())
-                        digest.update(path.read_bytes())
+        root = ROOT / "html"
+        if root.exists():
+            for path in sorted(root.rglob("*.html")):
+                if path.is_file():
+                    digest.update(path.relative_to(root).as_posix().encode())
+                    digest.update(path.read_bytes())
         return digest.hexdigest()
 
     @property
@@ -175,10 +147,6 @@ class CardRenderer:
 
     def _template_name(self, card: Card) -> str:
         feature = self._feature_name(card)
-        selected = self.template_selections.get(feature)
-        if selected:
-            return selected
-        # Each feature owns a complete template in its own directory.
         return f"{feature}/default.html"
 
     def template_context(
