@@ -74,7 +74,6 @@ function openView(view) {
   if (view === 'aliases') loadAliases();
   if (view === 'arbitration') loadArbitration();
   if (view === 'previews') loadPreviews();
-  if (view === 'editor') loadEditorFiles();
 }
 
 function enter() {
@@ -464,6 +463,24 @@ function drawArbitration() {
 }
 $('arbitration-filter').addEventListener('input', drawArbitration);
 
+function fillSelect(select, options, selectedValue) {
+  select.replaceChildren();
+  for (const item of options || []) {
+    const option = document.createElement('option');
+    option.value = item.id;
+    option.textContent = item.title || item.id;
+    option.selected = item.id === selectedValue;
+    select.append(option);
+  }
+  if (selectedValue && !(options || []).some(item => item.id === selectedValue)) {
+    const option = document.createElement('option');
+    option.value = selectedValue;
+    option.textContent = selectedValue.split('/').pop();
+    option.selected = true;
+    select.append(option);
+  }
+}
+
 /* Feature-scoped live preview and inline template editing. */
 let featureTemplateRevision = null;
 function drawPreviewList() {
@@ -582,221 +599,4 @@ $('preview-filter').addEventListener('input', drawPreviewList);
 $('preview-template-select').addEventListener('change', loadFeatureTemplate);
 $('save-feature-template').addEventListener('click', saveFeatureTemplate);
 $('new-feature-template').addEventListener('click', createFeatureTemplate);
-
-/* Template editor: each HTML file owns its markup, styles and optional scripts. */
-let editorMode = 'idle';
-let selectedKind = null;
-
-function editorHasUnsavedChanges() {
-  return $('editor-content').value !== editorOriginal
-    || (editorMode === 'new' && Boolean($('editor-new-name').value.trim()));
-}
-
-async function loadEditorFiles() {
-  $('editor-error').textContent = '';
-  try {
-    editorFiles = (await api('editor/files')).items || [];
-    drawEditorFiles();
-    if (selectedFile && !editorFiles.some(item => item.name === selectedFile)) {
-      clearEditorSelection();
-    } else if (selectedFile) {
-      const file = editorFiles.find(item => item.name === selectedFile);
-      if (file) updateEditorState();
-    } else if (editorMode !== 'new') {
-      clearEditorSelection();
-    }
-  } catch (error) {
-    showError('editor-error', error);
-  }
-}
-
-function drawEditorFiles() {
-  const key = $('editor-filter').value.trim().toLocaleLowerCase();
-  const list = $('editor-html-list');
-  list.replaceChildren();
-  const rows = editorFiles.filter(item => item.name.toLocaleLowerCase().includes(key));
-  $('editor-html-count').textContent = editorFiles.length + ' 个文件';
-  for (const item of rows) {
-    const button = node('button', undefined, 'editor-file-option' + (selectedFile === item.name ? ' active' : ''));
-    button.type = 'button';
-    button.append(node('span', 'HTML', 'file-type'));
-    button.append(node('span', item.name.replace(/^html\//, ''), 'editor-file-name'));
-    if (item.overridden) button.append(node('i', undefined, 'override-dot'));
-    button.addEventListener('click', () => selectEditorFile(item.name));
-    list.append(button);
-  }
-  if (!rows.length) list.append(node('p', key ? '没有匹配的模板。' : '暂无模板。', 'empty'));
-}
-
-function clearEditorSelection() {
-  selectedFile = null;
-  selectedKind = null;
-  editorMode = 'idle';
-  editorRevision = '';
-  editorOriginal = '';
-  $('editor-file-name').textContent = '选择一个文件';
-  $('editor-file-status').textContent = '未选择';
-  $('editor-content').value = '';
-  $('editor-content').disabled = true;
-  $('editor-new-file-row').hidden = true;
-  $('editor-new-name').value = '';
-  $('editor-message').textContent = '';
-  updateEditorState();
-  drawEditorFiles();
-}
-
-function updateEditorState() {
-  const file = editorFiles.find(item => item.name === selectedFile);
-  const isNew = editorMode === 'new';
-  const dirty = editorHasUnsavedChanges();
-  const canSave = isNew
-    ? Boolean($('editor-new-name').value.trim() && $('editor-content').value.trim())
-    : Boolean(selectedFile && dirty);
-  $('editor-save').disabled = !canSave;
-  $('editor-save').textContent = isNew ? '创建并保存' : '保存修改';
-  $('editor-reset').hidden = isNew || !file || !file.overridden || file.custom || file.version;
-  $('editor-reset').disabled = $('editor-reset').hidden;
-  $('editor-delete').hidden = isNew || !file || !(file.custom || file.version);
-  $('editor-delete').disabled = $('editor-delete').hidden;
-  $('editor-new-file-row').hidden = !isNew;
-  if (isNew) {
-    $('editor-file-status').textContent = '新建独立 HTML 模板';
-  } else if (selectedFile) {
-    $('editor-file-status').textContent = dirty
-      ? '有未保存修改'
-      : (file && file.overridden ? '本地自定义文件' : '安装包内置文件');
-  } else {
-    $('editor-file-status').textContent = '未选择';
-  }
-  $('editor-file-status').classList.toggle('modified', dirty);
-}
-
-async function selectEditorFile(name) {
-  if ((editorMode === 'new' || selectedFile) && editorHasUnsavedChanges()) {
-    if (!window.confirm('当前文件有未保存修改，确定放弃并切换文件吗？')) return;
-  }
-  $('editor-error').textContent = '';
-  try {
-    const data = await api('editor/file?' + new URLSearchParams({ name }));
-    selectedFile = name;
-    selectedKind = 'html';
-    editorMode = 'edit';
-    editorRevision = data.revision;
-    editorOriginal = data.content;
-    $('editor-file-name').textContent = name;
-    $('editor-content').disabled = false;
-    $('editor-content').value = data.content;
-    $('editor-new-name').value = '';
-    $('editor-new-file-row').hidden = true;
-    $('editor-message').textContent = '';
-    drawEditorFiles();
-    updateEditorState();
-  } catch (error) {
-    showError('editor-error', error);
-  }
-}
-
-function startNewEditorFile() {
-  if ((editorMode === 'new' || selectedFile) && editorHasUnsavedChanges()) {
-    if (!window.confirm('当前文件有未保存修改，确定放弃并新建文件吗？')) return;
-  }
-  selectedFile = null;
-  selectedKind = 'html';
-  editorMode = 'new';
-  editorRevision = '';
-  editorOriginal = '<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width,initial-scale=1">\n  <title>{{ card.title }}</title>\n  <style>\n    /* CSS styles for this feature */\n  </style>\n</head>\n<body>\n  <main>\n    <h1>{{ card.title }}</h1>\n  </main>\n  <script>\n    // Optional feature-specific JavaScript\n  </script>\n</body>\n</html>\n';
-  $('editor-file-name').textContent = '新建独立 HTML 模板';
-  $('editor-content').disabled = false;
-  $('editor-content').value = editorOriginal;
-  $('editor-new-name').value = '';
-  $('editor-new-file-row').hidden = false;
-  $('editor-new-file-hint').textContent = '保存时会自动添加 .html 扩展名；样式和脚本直接写在模板文件中。';
-  $('editor-message').textContent = '';
-  $('editor-error').textContent = '';
-  drawEditorFiles();
-  updateEditorState();
-  $('editor-new-name').focus();
-}
-
-$('editor-content').addEventListener('input', updateEditorState);
-$('editor-filter').addEventListener('input', drawEditorFiles);
-$('editor-new-name').addEventListener('input', updateEditorState);
-$('editor-new-html').addEventListener('click', () => startNewEditorFile('html'));
-
-async function saveEditorFile() {
-  const button = $('editor-save');
-  button.disabled = true;
-  $('editor-error').textContent = '';
-  $('editor-message').textContent = '正在保存文件…';
-  try {
-    if (editorMode === 'new') {
-      const data = await api('editor/files', 'POST', {
-        kind: selectedKind,
-        name: $('editor-new-name').value.trim(),
-        content: $('editor-content').value
-      });
-      editorFiles = (await api('editor/files')).items || [];
-      drawEditorFiles();
-      editorMode = 'idle';
-      $('editor-new-name').value = '';
-      $('editor-message').textContent = '新文件已创建。';
-      await selectEditorFile(data.name);
-      toast('文件已创建并保存。');
-      return;
-    }
-    if (!selectedFile) return;
-    const data = await api('editor/file', 'PUT', {
-      name: selectedFile,
-      content: $('editor-content').value,
-      revision: editorRevision
-    });
-    editorRevision = data.revision;
-    editorOriginal = $('editor-content').value;
-    editorFiles = (await api('editor/files')).items || [];
-    drawEditorFiles();
-    updateEditorState();
-    $('editor-message').textContent = '保存成功。';
-    toast('文件修改已保存。');
-  } catch (error) {
-    $('editor-message').textContent = '';
-    showError('editor-error', error);
-  } finally {
-    updateEditorState();
-  }
-}
-
-async function resetEditorFile() {
-  const file = editorFiles.find(item => item.name === selectedFile);
-  if (!selectedFile || !file || !file.overridden || file.custom || file.version) return;
-  if (!window.confirm('恢复这个文件的安装包内置版本？本地覆盖将被删除。')) return;
-  $('editor-reset').disabled = true;
-  try {
-    await api('editor/file?' + new URLSearchParams({ name: selectedFile }), 'DELETE');
-    editorFiles = (await api('editor/files')).items || [];
-    await selectEditorFile(selectedFile);
-    toast('已恢复安装包内置版本。');
-  } catch (error) {
-    showError('editor-error', error);
-  } finally {
-    updateEditorState();
-  }
-}
-
-async function deleteEditorFile() {
-  const file = editorFiles.find(item => item.name === selectedFile);
-  if (!file || !(file.custom || file.version)) return;
-  if (!window.confirm('确定删除自定义文件「' + selectedFile + '」？如果预览中正在使用它，对应选择会自动恢复默认。')) return;
-  try {
-    await api('editor/file?' + new URLSearchParams({ name: selectedFile }), 'DELETE');
-    editorFiles = (await api('editor/files')).items || [];
-    clearEditorSelection();
-    toast('自定义文件已删除。');
-  } catch (error) {
-    showError('editor-error', error);
-  }
-}
-
-$('editor-save').addEventListener('click', saveEditorFile);
-$('editor-reset').addEventListener('click', resetEditorFile);
-$('editor-delete').addEventListener('click', deleteEditorFile);
 
