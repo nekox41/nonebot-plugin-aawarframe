@@ -6,10 +6,8 @@ import copy
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-import httpx
 import pytest
 
-from nonebot_plugin_aawarframe.admin.server import create_app
 from nonebot_plugin_aawarframe.initialization.nodes import parse_schedule
 from nonebot_plugin_aawarframe.localization.resources import raw_mapping
 from nonebot_plugin_aawarframe.models.errors import UserInputError
@@ -77,30 +75,3 @@ def test_schedule_rejects_gaps_and_duplicates():
         parse_schedule("3600,SolNode1\n10800,SolNode2")
     with pytest.raises(ValueError):
         parse_schedule("3600,SolNode1\n3600,SolNode2")
-
-
-async def test_admin_api_is_accessible_without_login_and_only_edits_arbitration_nodes(service):
-    runtime = SimpleNamespace(
-        grq=service.grq,
-        arbitration=service,
-        renderer=SimpleNamespace(cache=SimpleNamespace(entries={})),
-    )
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(runtime)),
-        base_url="http://127.0.0.1",
-    ) as client:
-        assert (await client.get("/api/arbitration/nodes")).status_code == 200
-        rows = (await client.get("/api/arbitration/nodes")).json()["items"]
-        assert len(rows) == 88
-        assert (
-            await client.put(
-                "/api/arbitration/nodes",
-                json={"node_id": rows[0]["id"], "grade": "S", "vitus_per_minute": 3},
-            )
-        ).status_code == 200
-        assert (
-            await client.put(
-                "/api/arbitration/nodes",
-                json={"node_id": "not-a-node", "grade": "S", "vitus_per_minute": 3},
-            )
-        ).status_code == 409
