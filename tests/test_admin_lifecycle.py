@@ -165,7 +165,7 @@ async def test_group_list_uses_qq_openid_and_never_exposes_it_as_group_number(tm
         config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
         renderer=None,
     )
-    app = create_app(runtime, override_dir=tmp_path / "overrides")
+    app = create_app(runtime)
     response = await request(app, "/api/groups")
 
     assert response.status_code == 200
