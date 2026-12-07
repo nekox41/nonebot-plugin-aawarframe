@@ -844,7 +844,7 @@ def create_app(runtime, override_dir: Path | None = None):
         async def create_feature_template(payload: FeatureTemplateInput):
             if payload.feature not in _feature_ids():
                 raise HTTPException(404, "找不到此功能")
-            if not re.fullmatch(r"[\\w-]{1,48}\\.html", payload.template):
+            if not re.fullmatch(r"[\w-]{1,48}\.html", payload.template):
                 raise HTTPException(422, "模板文件名格式无效")
             name = f"html/{payload.feature}/{payload.template}"
             source, override = _editor_paths(name, override_dir)
