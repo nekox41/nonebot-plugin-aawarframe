@@ -214,7 +214,7 @@ async def test_preview_api_uses_fixed_card_and_returns_three_render_stages(grq, 
         assert "{% extends" not in data["raw_template"]
         assert "突击首领" in data["rendered_html"]
         assert "<style>" in data["rendered_html"]
-        assert data["html_template"] == "operations.html"
+        assert data["html_template"] == "sortie/default.html"
         assert data["images"] == ["d2VicC1wcmV2aWV3"]
         renderer.render.assert_awaited_once()
     await renderer.close()
@@ -283,15 +283,15 @@ async def test_feature_template_api_edits_only_selected_feature(grq, tmp_path):
         )
         assert created.status_code == 200
         options = (await client.get("/api/previews")).json()["html_options"]
-        assert any(item["id"] == "compact.html" for item in options["cycles"])
-        assert not any(item["id"] == "compact.html" for item in options["fissures"])
+        assert any(item["id"] == "cycles/compact.html" for item in options["cycles"])
+        assert not any(item["id"] == "cycles/compact.html" for item in options["fissures"])
 
         selected = await client.put(
             "/api/previews/selection",
-            json={"feature": "cycles", "html_template": "compact.html"},
+            json={"feature": "cycles", "html_template": "cycles/compact.html"},
         )
         assert selected.status_code == 200
-        assert renderer._template_name(get_preview_card("cycles")) == "compact.html"
+        assert renderer._template_name(get_preview_card("cycles")) == "cycles/compact.html"
 
         # 不允许跨目录路径或覆盖不存在的模板。
         traversal = await client.post(
