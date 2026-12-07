@@ -39,7 +39,7 @@ include = ["nonebot_plugin_aawarframe*"]
 [tool.setuptools.package-data]
 nonebot_plugin_aawarframe = [
   "assets/offline.tar.gz", "assets/riven_stats.json", "assets/ocr/*",
-  "rendering/html/*.html", "admin/static/*"
+  "rendering/html/*.html", "rendering/html/*/*.html", "admin/static/*"
 ]
 
 [tool.pytest.ini_options]

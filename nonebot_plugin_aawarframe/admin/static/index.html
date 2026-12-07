@@ -89,34 +89,38 @@
     <p id="updates-error" class="error" role="alert"></p>
   </section></section>
 <section id="previews-view" class="page-view" hidden>
-        <div class="page-heading">
-          <div><p class="eyebrow">RENDER LAB / 02</p><h1>渲染与模板</h1></div>
-          <button id="capture-live-previews" class="button primary" type="button">获取真实数据</button><button class="button secondary" data-view="editor">模板编辑器</button><button id="refresh-preview" class="button secondary">重新生成</button>
+  <div class="page-heading">
+    <div><p class="eyebrow">RENDER LAB / 02</p><h1>渲染与模板</h1></div>
+    <button id="capture-live-previews" class="button primary" type="button">获取真实数据</button>
+  </div>
+  <div class="preview-workspace">
+    <aside class="preview-library surface-card">
+      <div class="section-heading"><div><p class="eyebrow">FEATURES</p><h2>功能</h2></div><span id="preview-count" class="subtle-count">—</span></div>
+      <input id="preview-filter" class="search-input" type="search" placeholder="搜索功能…" aria-label="搜索功能">
+      <div id="preview-list" class="preview-list"><p class="empty">正在加载功能…</p></div>
+    </aside>
+    <section class="preview-stage surface-card">
+      <div class="section-heading preview-heading">
+        <div><p class="eyebrow">LIVE PREVIEW</p><h2 id="preview-title">选择功能</h2><p id="preview-description" class="muted"></p><p id="preview-data-meta" class="preview-data-meta">真实数据保存在 data/render-data/，预览优先使用已采集的数据。</p></div>
+        <span class="preview-format">WEBP</span>
+      </div>
+      <div class="preview-image-wrap"><div class="preview-placeholder"><span class="placeholder-glyph">▧</span><strong>等待预览</strong><p id="preview-empty-message">选择左侧功能。</p></div><img id="preview-image" alt="功能渲染预览" hidden></div>
+      <div class="feature-template-editor">
+        <div class="section-heading">
+          <div><p class="eyebrow">FEATURE TEMPLATE</p><h2>当前功能模板</h2></div>
+          <div class="editor-actions">
+            <select id="preview-template-select" aria-label="选择当前功能模板"></select>
+            <button id="new-feature-template" class="button secondary" type="button">新建模板</button>
+            <button id="save-feature-template" class="button primary" type="button">保存并预览</button>
+          </div>
         </div>
-        <div class="preview-workspace">
-          <aside class="preview-library surface-card">
-            <div class="section-heading"><div><p class="eyebrow">COMPONENTS</p><h2>功能模板</h2></div><span id="preview-count" class="subtle-count">—</span></div>
-            <input id="preview-filter" class="search-input" type="search" placeholder="搜索功能…" aria-label="搜索预览功能">
-            <div id="preview-list" class="preview-list"><p class="empty">正在加载模板列表…</p></div>
-          </aside>
-          <section class="preview-stage surface-card">
-            <div class="section-heading preview-heading">
-              <div><p class="eyebrow">LIVE OUTPUT</p><h2 id="preview-title">选择一个功能</h2><p id="preview-description" class="muted">选择功能并预览完整模板。</p><p id="preview-data-meta" class="preview-data-meta">单项预览使用固定样例；点击“获取真实数据”可导出所有功能的实时处理结果。</p></div><span class="preview-format">WEBP</span>
-            </div>
-            <div class="preview-selectors">
-              <label>当前功能 HTML 模板<select id="preview-template-select" aria-label="选择当前功能 HTML 模板"></select></label>
-              <button id="save-preview-selection" class="button primary" type="button">应用选择</button>
-            </div>
-            <p id="preview-template-meta" class="preview-data-meta"></p>
-            <div class="preview-source-grid">
-              <section class="preview-source-panel"><h3>原始 HTML 模板</h3><pre id="preview-raw-template" class="source-code">选择一个功能以查看原始模板。</pre></section>
-              <section class="preview-source-panel"><h3>填充数据后的 HTML</h3><pre id="preview-rendered-html" class="source-code">填充后的 HTML 将显示在这里。</pre></section>
-            </div>
-            <div id="preview-image-wrap" class="preview-image-wrap"><div class="preview-placeholder"><span class="placeholder-glyph">▧</span><strong>正在等待预览</strong><p id="preview-empty-message">选择功能后会自动使用固定数据生成预览。</p></div><img id="preview-image" alt="功能渲染图片预览" hidden></div>
-            <p id="preview-error" class="error" role="alert"></p>
-          </section>
-        </div>
-      </section>
+        <textarea id="feature-template-content" class="code-editor" spellcheck="false" placeholder="选择功能模板后在此实时编辑 HTML / CSS。"></textarea>
+        <p id="preview-template-status" class="preview-data-meta">修改代码后保存，预览会立即更新；模板仅属于当前功能。</p>
+      </div>
+      <p id="preview-error" class="error" role="alert"></p>
+    </section>
+  </div>
+</section>
 
       <section id="aliases-view" class="page-view" hidden>
         <div class="page-heading"><div><p class="eyebrow">RESOURCE CONFIG / 03</p><h1>资源别名</h1><p class="page-description">为游戏物品添加常用称呼，查询时即可使用这些名称。</p></div><span id="alias-count" class="heading-count">— 个别名</span></div>
@@ -141,36 +145,6 @@
         </div>
       </section>
 
-      <section id="editor-view" class="page-view" hidden>
-        <div class="page-heading"><div><p class="eyebrow">FILE MANAGER / 04</p><h1>模板编辑器</h1><p class="page-description">每个功能使用独立完整的 HTML 模板，样式与脚本均内嵌其中。</p></div><span class="live-pill"><i></i> FILE MANAGER</span></div>
-        <div class="editor-workspace">
-          <aside class="editor-files surface-card">
-            <input id="editor-filter" class="search-input" type="search" placeholder="筛选文件…" aria-label="筛选 HTML 模板">
-            <section class="editor-file-group">
-              <div class="editor-file-group-heading">
-                <div><p class="eyebrow">HTML TEMPLATES</p><h2>HTML 模板管理</h2><span id="editor-html-count" class="subtle-count">— 个文件</span></div>
-                <button id="editor-new-html" class="button secondary small-button" type="button">＋ 新建</button>
-              </div>
-              <div id="editor-html-list" class="editor-file-list"><p class="empty">正在读取 HTML 模板…</p></div>
-            </section>
-
-          </aside>
-          <section class="editor-main surface-card">
-            <div class="editor-toolbar">
-              <div class="editor-file-meta"><strong id="editor-file-name">选择一个文件</strong><span id="editor-file-status" class="file-status">未选择</span></div>
-              <div class="editor-actions"><button id="editor-save" class="button primary" type="button" disabled>保存修改</button><button id="editor-reset" class="button secondary" type="button" disabled>恢复内置版本</button><button id="editor-delete" class="button danger" type="button" disabled>删除文件</button></div>
-            </div>
-            <div id="editor-new-file-row" class="editor-new-file-row" hidden>
-              <label for="editor-new-name">新文件名称</label>
-              <input id="editor-new-name" type="text" maxlength="80" placeholder="例如：tenno-layout（无需填写扩展名）" autocomplete="off">
-              <small id="editor-new-file-hint">保存时会自动添加 .html 扩展名。</small>
-            </div>
-            <textarea id="editor-content" class="code-editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="从左侧打开一个 HTML 模板，或新建模板…" disabled></textarea>
-            <div class="editor-footer"><span id="editor-hint">修改只会保存到数据目录，不会覆盖安装包文件。</span><span id="editor-message" role="status"></span></div>
-            <p id="editor-error" class="error" role="alert"></p>
-          </section>
-        </div>
-      </section>
 
       <section id="arbitration-view" class="page-view" hidden>
         <div class="page-heading"><div><p class="eyebrow">GAME DATA / 05</p><h1>仲裁数据</h1><p class="page-description">维护仲裁节点评级与每分钟生息精华掉落记录。</p></div><span class="heading-count">本地覆盖数据</span></div>

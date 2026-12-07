@@ -178,7 +178,7 @@ def test_preview_catalog_has_fixed_complete_cards():
     from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 
     features = {item[0] for item in PREVIEW_CATALOG}
-    assert len(features) == 24
+    assert len(features) == 23
     cards = {feature: get_preview_card(feature) for feature in features}
     assert len({card.title for card in cards.values()}) == len(features)
     assert all(card.source.startswith("AaWarframe") for card in cards.values())
@@ -199,7 +199,11 @@ async def test_preview_api_uses_fixed_card_and_returns_three_render_stages(grq, 
     renderer = CardRenderer()
     renderer.render = AsyncMock(return_value=[b"webp-preview"])
     app = create_app(
-        SimpleNamespace(grq=grq, renderer=renderer),
+        SimpleNamespace(
+            grq=grq,
+            renderer=renderer,
+            config=SimpleNamespace(aawarframe_cache_dir=tmp_path / "cache"),
+        ),
         tmp_path / "admin" / "overrides",
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
@@ -210,167 +214,98 @@ async def test_preview_api_uses_fixed_card_and_returns_three_render_stages(grq, 
         assert "{% extends" not in data["raw_template"]
         assert "突击首领" in data["rendered_html"]
         assert "<style>" in data["rendered_html"]
-        assert data["html_template"] == "operations.html"
+        assert data["html_template"] == "sortie/default.html"
         assert data["images"] == ["d2VicC1wcmV2aWV3"]
         renderer.render.assert_awaited_once()
     await renderer.close()
 
 
-async def test_editor_persists_complete_html_template_overrides(grq, tmp_path):
-    from nonebot_plugin_aawarframe.rendering.preview_data import get_preview_card
-    from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
-
-    renderer = CardRenderer()
-    app = create_app(
-        SimpleNamespace(grq=grq, renderer=renderer),
-        tmp_path / "admin-overrides",
-    )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
-        files = (await client.get("/api/editor/files")).json()["items"]
-        assert any(item["name"] == "html/card.html" for item in files)
-        assert not any(item["kind"] == "css" for item in files)
-        css_file = await client.get("/api/editor/file", params={"name": "css/default.css"})
-        assert css_file.status_code == 404
-
-        template = (await client.get("/api/editor/file", params={"name": "html/card.html"})).json()
-        marker = "\\n<!-- webui-live-override -->"
-        changed = template["content"] + marker
-        saved = await client.put(
-            "/api/editor/file",
-            json={"name": "html/card.html", "content": changed, "revision": template["revision"]},
-        )
-        assert saved.status_code == 200
-        card = get_preview_card("cycles")
-        assert "webui-live-override" in renderer.html(card)
-        current = (await client.get("/api/editor/file", params={"name": "html/card.html"})).json()
-        assert current["overridden"] and current["content"] == changed
-
-        invalid = await client.put(
-            "/api/editor/file",
-            json={"name": "html/card.html", "content": "{% if broken %}", "revision": current["revision"]},
-        )
-        assert invalid.status_code == 422
-        reset = await client.delete("/api/editor/file", params={"name": "html/card.html"})
-        assert reset.status_code == 200
-        assert "webui-live-override" not in renderer.html(card)
-    await renderer.close()
-
-async def test_html_template_versions_can_be_selected_and_deleted(grq, tmp_path):
+async def test_feature_template_api_edits_only_selected_feature(grq, tmp_path):
     from nonebot_plugin_aawarframe.rendering.preview_data import get_preview_card
     from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 
     renderer = CardRenderer()
     override_dir = tmp_path / "admin" / "overrides"
-    app = create_app(SimpleNamespace(grq=grq, renderer=renderer), override_dir)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
-        schema = await client.get("/api/editor/schema", params={"feature": "cycles"})
-        assert schema.status_code == 200
-        assert schema.json()["data_source"] == "rendering/preview_data.py"
-
-        html = await client.post(
-            "/api/editor/versions",
-            json={
-                "kind": "html", "feature": "cycles", "name": "Tenno layout",
-                "content": "<!doctype html><html><head><style>body{color:rgb(12,34,56)}</style></head><body><h1>{{ card.title }}</h1></body></html>",
-            },
-        )
-        assert html.status_code == 200
-        html_name = html.json()["name"]
-        assert html_name == "html/versions/cycles/tenno-layout.html"
-
-        selected = await client.put(
-            "/api/previews/selection",
-            json={"feature": "cycles", "html_template": "versions/cycles/tenno-layout.html"},
-        )
-        assert selected.status_code == 200
-        assert renderer._template_name(get_preview_card("cycles")) == "versions/cycles/tenno-layout.html"
-        assert "rgb(12,34,56)" in renderer.html(get_preview_card("cycles"))
-
-        preview_data = (await client.get("/api/previews")).json()
-        cycles = next(item for item in preview_data["items"] if item["id"] == "cycles")
-        assert cycles["selected_template"] == "versions/cycles/tenno-layout.html"
-        assert "theme" not in preview_data
-
-        blocked = await client.put(
-            "/api/editor/file",
-            json={"name": html_name, "content": "changed", "revision": "0" * 64},
-        )
-        assert blocked.status_code == 409
-
-        deleted_html = await client.delete("/api/editor/file", params={"name": html_name})
-        assert deleted_html.status_code == 200
-        assert "cycles" not in deleted_html.json()["selections"]["templates"]
-
-        rejected_css = await client.post(
-            "/api/editor/versions",
-            json={"kind": "css", "feature": "cycles", "name": "Old theme", "content": "body{}"},
-        )
-        assert rejected_css.status_code == 422
-
-    restored_renderer = CardRenderer()
-    create_app(SimpleNamespace(grq=grq, renderer=restored_renderer), override_dir)
-    assert not restored_renderer.template_selections
-    await restored_renderer.close()
-    await renderer.close()
-
-async def test_editor_creates_only_standalone_html_files(grq, tmp_path):
-    from nonebot_plugin_aawarframe.rendering.preview_data import get_preview_card
-    from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
-
-    renderer = CardRenderer()
-    override_dir = tmp_path / "admin-overrides"
-    app = create_app(
-        SimpleNamespace(grq=grq, renderer=renderer),
-        override_dir,
+    runtime = SimpleNamespace(
+        grq=grq,
+        renderer=renderer,
+        config=SimpleNamespace(aawarframe_cache_dir=tmp_path / "cache"),
     )
-    html_content = (
-        "<!doctype html><html><head><title>{{ card.title }}</title>"
-        "<style>body { color: rgb(12, 34, 56); }</style></head>"
-        "<body><h1>{{ card.title }}</h1></body></html>"
-    )
+    app = create_app(runtime, override_dir)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
     ) as client:
-
-        created_html = await client.post(
-            "/api/editor/files",
-            json={"kind": "html", "name": "Tenno layout", "content": html_content},
+        # 每个功能只读取自己的完整模板。
+        original = await client.get(
+            "/api/previews/template",
+            params={"feature": "cycles", "template": "default.html"},
         )
-        assert created_html.status_code == 200
-        html_name = created_html.json()["name"]
-        assert html_name == "html/custom/tenno-layout.html"
-        listed = (await client.get("/api/editor/files")).json()["items"]
-        assert any(item["name"] == html_name and item["custom"] for item in listed)
-        assert not any(item["kind"] == "css" for item in listed)
+        assert original.status_code == 200
+        data = original.json()
+        assert data["feature"] == "cycles"
+        assert "<!doctype html>" in data["content"].lower()
+        assert data["revision"]
 
-        source = (await client.get("/api/editor/file", params={"name": html_name})).json()
-        changed_html = html_content.replace("<h1>", "<h2>").replace("</h1>", "</h2>")
+        # 保存必须携带当前 revision，且模板只能属于当前功能目录。
+        edited = data["content"] + "\\n<!-- cycles-template-test -->"
         saved = await client.put(
-            "/api/editor/file",
-            json={"name": html_name, "content": changed_html, "revision": source["revision"]},
+            "/api/previews/template",
+            json={
+                "feature": "cycles",
+                "template": "default.html",
+                "content": edited,
+                "revision": data["revision"],
+            },
         )
         assert saved.status_code == 200
-        assert (await client.get("/api/editor/file", params={"name": html_name})).json()["content"] == changed_html
+        assert "cycles-template-test" in renderer.html(get_preview_card("cycles"))
+        assert "cycles-template-test" not in renderer.html(get_preview_card("fissures"))
+
+        stale = await client.put(
+            "/api/previews/template",
+            json={
+                "feature": "cycles",
+                "template": "default.html",
+                "content": edited,
+                "revision": data["revision"],
+            },
+        )
+        assert stale.status_code == 409
+
+        # 新模板创建在功能目录下，并可被该功能选择。
+        created = await client.post(
+            "/api/previews/template",
+            json={
+                "feature": "cycles",
+                "template": "compact.html",
+                "content": "<!doctype html><html><head><style>body{color:rgb(1,2,3)}</style></head><body>{{ card.title }}</body></html>",
+            },
+        )
+        assert created.status_code == 200
+        options = (await client.get("/api/previews")).json()["html_options"]
+        assert any(item["id"] == "cycles/compact.html" for item in options["cycles"])
+        assert not any(item["id"] == "cycles/compact.html" for item in options["fissures"])
 
         selected = await client.put(
             "/api/previews/selection",
-            json={"feature": "cycles", "html_template": "custom/tenno-layout.html"},
+            json={"feature": "cycles", "html_template": "cycles/compact.html"},
         )
         assert selected.status_code == 200
-        assert renderer._template_name(get_preview_card("cycles")) == "custom/tenno-layout.html"
-        assert "rgb(12, 34, 56)" in renderer.html(get_preview_card("cycles"))
+        assert renderer._template_name(get_preview_card("cycles")) == "cycles/compact.html"
 
-        rejected_css = await client.post(
-            "/api/editor/files",
-            json={"kind": "css", "name": "Soft colors", "content": "body { color: red; }"},
+        # 不允许跨目录路径或覆盖不存在的模板。
+        traversal = await client.post(
+            "/api/previews/template",
+            json={
+                "feature": "cycles",
+                "template": "../fissures/evil.html",
+                "content": "<html></html>",
+            },
         )
-        assert rejected_css.status_code == 422
-
-        deleted_html = await client.delete("/api/editor/file", params={"name": html_name})
-        assert deleted_html.status_code == 200
-        assert "cycles" not in deleted_html.json()["selections"]["templates"]
+        assert traversal.status_code == 422
 
     await renderer.close()
+
 
 async def test_admin_webui_mounts_on_plain_http(grq, tmp_path):
     from fastapi import FastAPI

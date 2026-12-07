@@ -90,6 +90,13 @@ class PreviewSelectionInput(BaseModel):
     html_template: str = Field(min_length=1, max_length=240)
 
 
+class FeatureTemplateInput(BaseModel):
+    feature: str = Field(min_length=1, max_length=80)
+    template: str = Field(min_length=1, max_length=240)
+    content: str = Field(max_length=1_000_000)
+    revision: str | None = Field(default=None, min_length=64, max_length=64)
+
+
 class EditorVersionInput(BaseModel):
     kind: Literal["html"]
     feature: str = Field(default="global", min_length=1, max_length=80)
@@ -97,38 +104,30 @@ class EditorVersionInput(BaseModel):
     content: str = Field(max_length=1_000_000)
 
 
-EDITOR_TEMPLATES = {
-    "arbitration.html", "archimedea.html", "attributes.html", "bounties.html",
-    "card.html", "challenge_bounties.html", "commands.html", "fissures.html",
-    "market.html", "nightwave.html", "operations.html", "relics.html",
-    "riven_analysis.html", "riven_market.html", "riven_values.html", "trend.html",
-    "void_trader.html", "weekly.html",
-}
 PREVIEW_CATALOG = [
-    ("card", "通用信息卡片", "card.html", "基础信息、表格和说明"),
-    ("cycles", "环境周期", "card.html", "地球、夜灵平原等周期状态"),
-    ("fissures", "虚空裂缝", "fissures.html", "裂缝等级、任务与剩余时间"),
-    ("steel_fissures", "钢铁裂缝", "fissures.html", "钢铁之路裂缝任务"),
-    ("railjack_fissures", "九重天裂缝", "fissures.html", "九重天虚空风暴任务"),
-    ("arbitration", "仲裁排期", "arbitration.html", "当前仲裁和后续轮换"),
-    ("market", "Market 挂单", "market.html", "在线卖家与买家列表"),
-    ("sortie", "突击任务", "operations.html", "阶段任务与特殊条件"),
-    ("archon", "执刑官猎杀", "operations.html", "执刑官弱点与阶段任务"),
-    ("invasions", "入侵任务", "operations.html", "阵营进度与任务奖励"),
-    ("parts", "Prime 部件来源", "relics.html", "部件对应的遗物来源"),
-    ("relics", "遗物奖励", "relics.html", "遗物奖励概率和白金价格"),
-    ("trend", "成交趋势", "trend.html", "成交量与价格变化"),
-    ("riven_analysis", "紫卡分析", "riven_analysis.html", "词条评估与分析结果"),
-    ("attributes", "紫卡词条表", "attributes.html", "词条缩写和名称"),
-    ("commands", "命令列表", "commands.html", "可用命令速查"),
-    ("riven_market", "紫卡市场", "riven_market.html", "紫卡挂单和筛选条件"),
-    ("riven_values", "紫卡数值", "riven_values.html", "武器家族词条数值"),
-    ("void_trader", "虚空商人", "void_trader.html", "货单和杜卡德价格"),
-    ("weekly", "每周轮换", "weekly.html", "每周奖励与轮换表"),
-    ("nightwave", "午夜电波", "nightwave.html", "挑战任务与声望"),
-    ("archimedea", "深层科研", "archimedea.html", "偏差与精英风险"),
-    ("bounties", "普通赏金", "bounties.html", "赏金等级与声望"),
-    ("challenge_bounties", "挑战赏金", "challenge_bounties.html", "任务目标与奖励"),
+    ("cycles", "环境周期", "cycles/default.html", "地球、夜灵平原等周期状态"),
+    ("fissures", "虚空裂缝", "fissures/default.html", "裂缝等级、任务与剩余时间"),
+    ("steel_fissures", "钢铁裂缝", "steel_fissures/default.html", "钢铁之路裂缝任务"),
+    ("railjack_fissures", "九重天裂缝", "railjack_fissures/default.html", "九重天虚空风暴任务"),
+    ("arbitration", "仲裁排期", "arbitration/default.html", "当前仲裁和后续轮换"),
+    ("market", "Market 挂单", "market/default.html", "在线卖家与买家列表"),
+    ("sortie", "突击任务", "sortie/default.html", "阶段任务与特殊条件"),
+    ("archon", "执刑官猎杀", "archon/default.html", "执刑官弱点与阶段任务"),
+    ("invasions", "入侵任务", "invasions/default.html", "阵营进度与任务奖励"),
+    ("parts", "Prime 部件来源", "parts/default.html", "部件对应的遗物来源"),
+    ("relics", "遗物奖励", "relics/default.html", "遗物奖励概率和白金价格"),
+    ("trend", "成交趋势", "trend/default.html", "成交量与价格变化"),
+    ("riven_analysis", "紫卡分析", "riven_analysis/default.html", "词条评估与分析结果"),
+    ("attributes", "紫卡词条表", "attributes/default.html", "词条缩写和名称"),
+    ("commands", "命令列表", "commands/default.html", "可用命令速查"),
+    ("riven_market", "紫卡市场", "riven_market/default.html", "紫卡挂单和筛选条件"),
+    ("riven_values", "紫卡数值", "riven_values/default.html", "武器家族词条数值"),
+    ("void_trader", "虚空商人", "void_trader/default.html", "货单和杜卡德价格"),
+    ("weekly", "每周轮换", "weekly/default.html", "每周奖励与轮换表"),
+    ("nightwave", "午夜电波", "nightwave/default.html", "挑战任务与声望"),
+    ("archimedea", "深层科研", "archimedea/default.html", "偏差与精英风险"),
+    ("bounties", "普通赏金", "bounties/default.html", "赏金等级与声望"),
+    ("challenge_bounties", "挑战赏金", "challenge_bounties/default.html", "任务目标与奖励"),
 ]
 
 
@@ -141,33 +140,22 @@ def _rendering_root() -> Path:
 
 
 def _editor_paths(name: str, override_dir: Path):
-    html_root = _rendering_root()
-    if name.startswith("html/"):
-        relative = name.removeprefix("html/")
-        if relative in EDITOR_TEMPLATES:
-            return html_root / relative, override_dir / "html" / relative
-        match = re.fullmatch(r"versions/([a-z0-9_-]+)/([\w-]+)\.html", relative)
-        if match:
-            feature, filename = match.groups()
-            if feature not in _feature_ids():
-                raise HTTPException(404, "找不到此 HTML 模板")
-            path = override_dir / "html" / relative
-            if path.is_file():
-                return path, path
-        if re.fullmatch(r"custom/[\w-]+\.html", relative):
-            path = override_dir / "html" / relative
-            if path.is_file():
-                return path, path
-    raise HTTPException(404, "找不到此 HTML 模板")
+    match = re.fullmatch(r"html/([a-z0-9_-]+)/([\w-]+)\.html", name)
+    if not match or match.group(1) not in _feature_ids():
+        raise HTTPException(404, "模板必须位于对应功能的模板目录中")
+    relative = Path(match.group(1)) / (match.group(2) + ".html")
+    return _rendering_root() / relative, override_dir / "html" / relative
 
 
-def _html_options(override_dir: Path) -> list[dict[str, str]]:
-    html_root = _rendering_root()
-    names = {path.name for path in html_root.glob("*.html") if path.is_file()}
-    custom_root = override_dir / "html"
-    if custom_root.exists():
-        names.update(path.relative_to(custom_root).as_posix() for path in custom_root.rglob("*.html") if path.is_file())
-    return [{"id": name, "title": name} for name in sorted(names)]
+def _html_options(override_dir: Path, feature: str) -> list[dict[str, str]]:
+    if feature not in _feature_ids():
+        raise HTTPException(404, "找不到此功能")
+    roots = [_rendering_root() / feature, override_dir / "html" / feature]
+    names = set()
+    for root in roots:
+        if root.is_dir():
+            names.update(path.relative_to(root.parent).as_posix() for path in root.glob("*.html") if path.is_file())
+    return [{"id": name, "title": Path(name).name} for name in sorted(names)]
 
 
 def _file_revision(content: str) -> str:
@@ -695,10 +683,7 @@ def create_app(runtime, override_dir: Path | None = None):
 
     @app.get("/api/previews", dependencies=auth)
     async def previews():
-        html_options = _html_options(override_dir) if override_dir is not None else [
-            {"id": path.name, "title": path.name}
-            for path in sorted((Path(__file__).parents[1] / "rendering" / "html").glob("*.html"))
-        ]
+        html_options = {feature: _html_options(override_dir, feature) for feature in _feature_ids()} if override_dir is not None else {}
         items = []
         for key, title, template, description in PREVIEW_CATALOG:
             items.append({
@@ -707,65 +692,40 @@ def create_app(runtime, override_dir: Path | None = None):
                 "template": template,
                 "description": description,
                 "selected_template": selections["templates"].get(key, template),
+                "templates": html_options.get(key, []),
                 "has_data": True,
             })
         return {"items": items, "html_options": html_options}
 
     @app.post("/api/previews/capture", dependencies=auth)
     async def capture_previews():
-        """Capture real service output for every renderable feature and return JSON files."""
+        """Fetch real feature data and persist JSON files under the plugin data directory."""
         if getattr(runtime, "renderer", None) is None:
             raise HTTPException(503, "图片渲染器尚未启动")
         try:
             payloads = await capture_live_previews(runtime)
+            data_dir = runtime.config.aawarframe_cache_dir / "render-data"
+            data_dir.mkdir(parents=True, exist_ok=True)
+            for feature, payload in payloads.items():
+                target = data_dir / f"{feature}.json"
+                temporary = target.with_suffix(".json.tmp")
+                temporary.write_text(
+                    json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n",
+                    encoding="utf-8",
+                )
+                temporary.chmod(0o600)
+                temporary.replace(target)
+            return {
+                "ok": True,
+                "directory": str(data_dir),
+                "saved": sorted(payloads),
+                "success": sum(item.get("status") in {"ok", "empty"} for item in payloads.values()),
+                "errors": sum(item.get("status") == "error" for item in payloads.values()),
+                "skipped": sum(item.get("status") == "skipped" for item in payloads.values()),
+            }
         except Exception as exc:
             logger.exception("WebUI 真实预览数据采集失败")
             raise HTTPException(503, "真实数据采集失败：" + str(exc)[:160]) from exc
-
-        generated_at = datetime.now(timezone.utc).isoformat()
-        manifest = {
-            "schema_version": 1,
-            "capture_mode": "live",
-            "generated_at": generated_at,
-            "repository": "nekox41/nonebot-plugin-aawarframe",
-            "description": "每个 renderer_input 均为对应功能 Service 处理后交给 CardRenderer 的真实 Card 数据；失败和需要用户输入的功能会明确标记。",
-            "features": {
-                feature: {
-                    "file": feature + ".json",
-                    "status": payload.get("status", "unknown"),
-                    "template": payload.get("template"),
-                    "source": payload.get("source"),
-                    "stale": payload.get("stale"),
-                }
-                for feature, payload in payloads.items()
-            },
-            "summary": {
-                "total": len(payloads),
-                "success": sum(1 for item in payloads.values() if item.get("status") in {"ok", "empty"}),
-                "error": sum(1 for item in payloads.values() if item.get("status") == "error"),
-                "skipped": sum(1 for item in payloads.values() if item.get("status") == "skipped"),
-            },
-        }
-        buffer = BytesIO()
-        with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
-            archive.writestr(
-                "manifest.json",
-                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-            )
-            for feature, payload in payloads.items():
-                archive.writestr(
-                    feature + ".json",
-                    json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n",
-                )
-        buffer.seek(0)
-        return StreamingResponse(
-            buffer,
-            media_type="application/zip",
-            headers={
-                "Content-Disposition": 'attachment; filename="aawarframe-live-preview-data.zip"',
-                "Cache-Control": "no-store",
-            },
-        )
 
     @app.post("/api/previews", dependencies=auth)
     async def render_preview(payload: PreviewInput):
@@ -775,7 +735,15 @@ def create_app(runtime, override_dir: Path | None = None):
         if renderer is None:
             raise HTTPException(503, "图片渲染器尚未启动")
         try:
-            card = get_preview_card(payload.template)
+            data_file = runtime.config.aawarframe_cache_dir / "render-data" / f"{payload.template}.json"
+            if data_file.is_file():
+                saved = json.loads(data_file.read_text(encoding="utf-8"))
+                if saved.get("renderer_input"):
+                    card = Card.model_validate(saved["renderer_input"])
+                else:
+                    card = get_preview_card(payload.template)
+            else:
+                card = get_preview_card(payload.template)
             raw_template = renderer.template_source(card)
             rendered_html = renderer.html(card)
             images = await renderer.render(card)
@@ -805,10 +773,9 @@ def create_app(runtime, override_dir: Path | None = None):
                         selections["templates"] = templates
             except (OSError, ValueError):
                 logger.warning("管理台模板选择配置无法读取，将使用默认配置。")
-        html_names = {item["id"] for item in _html_options(override_dir)}
         selections["templates"] = {
             feature: value for feature, value in selections["templates"].items()
-            if feature in _feature_ids() and isinstance(value, str) and value in html_names
+            if feature in _feature_ids() and isinstance(value, str) and value in {item["id"] for item in _html_options(override_dir, feature)}
         }
         if getattr(runtime, "renderer", None):
             runtime.renderer.configure_admin_overrides(override_dir)
@@ -828,13 +795,70 @@ def create_app(runtime, override_dir: Path | None = None):
         async def save_preview_selection(payload: PreviewSelectionInput):
             if payload.feature not in _feature_ids():
                 raise HTTPException(404, "找不到此预览功能")
-            if payload.html_template not in {item["id"] for item in _html_options(override_dir)}:
+            if payload.html_template not in {item["id"] for item in _html_options(override_dir, payload.feature)}:
                 raise HTTPException(404, "找不到所选 HTML 模板")
             selections["templates"][payload.feature] = payload.html_template
             persist_selections()
             runtime.renderer.configure_admin_selections(selections["templates"])
             return {"ok": True, "feature": payload.feature,
                     "html_template": payload.html_template}
+
+        @app.get("/api/previews/template", dependencies=auth)
+        async def get_feature_template(feature: str, template: str = "default.html"):
+            if feature not in _feature_ids():
+                raise HTTPException(404, "找不到此功能")
+            name = f"html/{feature}/{template}"
+            source, override = _editor_paths(name, override_dir)
+            selected = override if override.is_file() else source
+            content = selected.read_text(encoding="utf-8")
+            return {"feature": feature, "template": template, "content": content,
+                    "revision": _file_revision(content), "overridden": override.is_file()}
+
+        @app.put("/api/previews/template", dependencies=auth)
+        async def save_feature_template(payload: FeatureTemplateInput):
+            if payload.feature not in _feature_ids() or "/" in payload.template or not payload.template.endswith(".html"):
+                raise HTTPException(422, "模板必须是当前功能目录中的 HTML 文件名")
+            name = f"html/{payload.feature}/{payload.template}"
+            source, override = _editor_paths(name, override_dir)
+            current = override if override.is_file() else source
+            if not current.is_file():
+                raise HTTPException(404, "模板不存在")
+            if not payload.revision or not hmac.compare_digest(_file_revision(current.read_text(encoding="utf-8")), payload.revision):
+                raise HTTPException(409, "模板已在其他位置修改，请重新载入后再保存")
+            if "{% extends" in payload.content or "{% block " in payload.content:
+                raise HTTPException(422, "模板必须是独立完整 HTML，不支持继承")
+            try:
+                runtime.renderer.environment.from_string(payload.content)
+            except TemplateSyntaxError as exc:
+                raise HTTPException(422, f"Jinja 模板语法错误：{exc.message}") from exc
+            override.parent.mkdir(parents=True, exist_ok=True)
+            temporary = override.with_name(override.name + ".tmp")
+            temporary.write_text(payload.content, encoding="utf-8")
+            temporary.chmod(0o600)
+            temporary.replace(override)
+            runtime.renderer.configure_admin_overrides(override_dir)
+            runtime.renderer.configure_admin_selections(selections["templates"])
+            return {"ok": True, "revision": _file_revision(payload.content)}
+
+        @app.post("/api/previews/template", dependencies=auth)
+        async def create_feature_template(payload: FeatureTemplateInput):
+            if payload.feature not in _feature_ids():
+                raise HTTPException(404, "找不到此功能")
+            if not re.fullmatch(r"[\w-]{1,48}\.html", payload.template):
+                raise HTTPException(422, "模板文件名格式无效")
+            name = f"html/{payload.feature}/{payload.template}"
+            source, override = _editor_paths(name, override_dir)
+            if source.exists() or override.exists():
+                raise HTTPException(409, "模板文件已存在")
+            try:
+                runtime.renderer.environment.from_string(payload.content)
+            except TemplateSyntaxError as exc:
+                raise HTTPException(422, f"Jinja 模板语法错误：{exc.message}") from exc
+            override.parent.mkdir(parents=True, exist_ok=True)
+            override.write_text(payload.content, encoding="utf-8")
+            override.chmod(0o600)
+            runtime.renderer.configure_admin_overrides(override_dir)
+            return {"ok": True, "template": payload.template, "revision": _file_revision(payload.content)}
 
         @app.get("/api/editor/schema", dependencies=auth)
         async def editor_schema(feature: str):
@@ -850,12 +874,13 @@ def create_app(runtime, override_dir: Path | None = None):
         @app.get("/api/editor/files", dependencies=auth)
         async def editor_files():
             result = []
-            for name in sorted(EDITOR_TEMPLATES):
-                relative = "html/" + name
-                source, override = _editor_paths(relative, override_dir)
-                content = override.read_text(encoding="utf-8") if override.is_file() else source.read_text(encoding="utf-8")
-                result.append({"name": relative, "kind": "html",
-                               "overridden": override.is_file(), "revision": _file_revision(content)})
+            for feature in sorted(_feature_ids()):
+                for option in _html_options(override_dir, feature):
+                    relative = "html/" + option["id"]
+                    source, override = _editor_paths(relative, override_dir)
+                    content = override.read_text(encoding="utf-8") if override.is_file() else source.read_text(encoding="utf-8")
+                    result.append({"name": relative, "feature": feature, "kind": "html",
+                                   "overridden": override.is_file(), "revision": _file_revision(content)})
             custom_html = override_dir / "html" / "versions"
             if custom_html.is_dir():
                 for path in sorted(custom_html.rglob("*.html")):
