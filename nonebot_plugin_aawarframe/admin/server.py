@@ -7,6 +7,7 @@ import re
 import sys
 from pathlib import Path
 from time import monotonic
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException
@@ -29,6 +30,19 @@ OCR_STATUS_CACHE_SECONDS = 30
 OCR_REQUIRED_DEPENDENCIES = frozenset({"PIL", "cv2", "numpy", "rapidocr", "onnxruntime"})
 
 GROUP_AVATAR_HOSTS = frozenset({"p.qlogo.cn", "gchat.qpic.cn", "q.qlogo.cn"})
+
+
+def safe_proxy_display(value) -> str:
+    """Return proxy endpoint details without exposing credentials or URL paths."""
+    if not value:
+        return ""
+    parts = urlsplit(str(value))
+    host = parts.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    return f"{parts.scheme}://{host}"
 
 
 def safe_group_avatar(value):
@@ -54,12 +68,19 @@ def safe_group_avatar(value):
 
 class RuntimeConfigInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=0)
     http_timeout: float | None = Field(default=None, gt=0, le=60)
     network_proxy: str | None = Field(default=None, max_length=2048)
     render_concurrency: int | None = Field(default=None, ge=1, le=2)
     riven_passive: bool | None = None
     riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
     riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
+
+
+class ConfigResetInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=0)
+    group: Literal["network", "render", "riven", "all"]
 
 
 class GroupInput(BaseModel):
@@ -220,21 +241,56 @@ def create_app(runtime):
     @app.get("/api/config")
     async def get_config():
         config = runtime.config
-        return {"revision": runtime.config_revision, "values": {
-            "http_timeout": config.aawarframe_http_timeout,
-            "network_proxy": str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else "",
-            "worldstate_ttl": 300, "market_ttl": 60,
-            "render_concurrency": config.aawarframe_render_concurrency,
-            "riven_passive": config.aawarframe_riven_passive,
-            "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
-            "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
-            "data_dir": str(config.aawarframe_cache_dir),
-        }}
+        return {
+            "revision": runtime.config_revision,
+            "values": {
+                "http_timeout": config.aawarframe_http_timeout,
+                "network_proxy_configured": bool(config.aawarframe_network_proxy),
+                "network_proxy_display": safe_proxy_display(config.aawarframe_network_proxy),
+                "worldstate_ttl": 300,
+                "market_ttl": 60,
+                "render_concurrency": config.aawarframe_render_concurrency,
+                "riven_passive": config.aawarframe_riven_passive,
+                "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
+                "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
+                "ocr_python": config.aawarframe_ocr_python or sys.executable,
+                "data_dir": str(config.aawarframe_cache_dir),
+            },
+            "metadata": {
+                "http_timeout": {"default": 30, "min": 1, "max": 60, "effect": "立即生效"},
+                "network_proxy": {"sensitive": True, "effect": "重启后生效"},
+                "render_concurrency": {"default": 2, "min": 1, "max": 2, "effect": "重启后生效"},
+                "riven_passive": {"default": False, "effect": "立即生效"},
+                "riven_passive_threshold": {"default": 0.72, "min": 0, "max": 1, "effect": "立即生效"},
+                "riven_passive_cooldown": {"default": 60, "min": 0, "max": 3600, "effect": "立即生效"},
+            },
+        }
+
+    async def persist_runtime_config(updated, expected_revision):
+        revision = await asyncio.to_thread(
+            grq.write_setting, "app_config", updated.persisted(), expected_revision
+        )
+        runtime.config_revision = revision
+        runtime.config = updated
+        control = getattr(runtime, "control", None)
+        if control:
+            # RuntimeConfig is authoritative; Control keeps only an in-memory compatibility mirror.
+            control.settings.options.http_timeout = updated.aawarframe_http_timeout
+        runtime.apply_runtime_config()
+        return revision
+
+    def config_restart_requirements(previous, updated):
+        changed = {
+            "network_proxy": previous.aawarframe_network_proxy != updated.aawarframe_network_proxy,
+            "render_concurrency": previous.aawarframe_render_concurrency != updated.aawarframe_render_concurrency,
+        }
+        return sorted(key for key, value in changed.items() if value)
 
     @app.put("/api/config")
     async def save_config(payload: RuntimeConfigInput):
         from ..config import RuntimeConfig
-        fields = payload.model_dump(exclude_unset=True)
+
+        fields = payload.model_dump(exclude_unset=True, exclude={"revision"})
         aliases = {
             "http_timeout": "aawarframe_http_timeout",
             "network_proxy": "aawarframe_network_proxy",
@@ -247,21 +303,45 @@ def create_app(runtime):
         for key, value in fields.items():
             current[aliases[key]] = None if key == "network_proxy" and value == "" else value
         updated = RuntimeConfig.model_validate(current)
-        changed = {
-            key for key, field in aliases.items()
-            if getattr(runtime.config, field) != getattr(updated, field)
+        restart_required = config_restart_requirements(runtime.config, updated)
+        revision = await persist_runtime_config(updated, payload.revision)
+        return {
+            "ok": True,
+            "revision": revision,
+            "restart_required": restart_required,
         }
-        runtime.config_revision = await asyncio.to_thread(
-            grq.write_setting, "app_config", updated.persisted(), runtime.config_revision
+
+    @app.post("/api/config/reset")
+    async def reset_config(payload: ConfigResetInput):
+        from ..config import RuntimeConfig
+
+        groups = {
+            "network": ("aawarframe_http_timeout", "aawarframe_network_proxy"),
+            "render": ("aawarframe_render_concurrency",),
+            "riven": (
+                "aawarframe_riven_passive",
+                "aawarframe_riven_passive_threshold",
+                "aawarframe_riven_passive_cooldown",
+            ),
+        }
+        fields = (
+            tuple(field for names in groups.values() for field in names)
+            if payload.group == "all"
+            else groups[payload.group]
         )
-        runtime.config = updated
-        control = getattr(runtime, "control", None)
-        if control and "http_timeout" in fields:
-            options = control.settings.options.model_copy(update={"http_timeout": fields["http_timeout"]})
-            settings = control.settings.model_copy(update={"options": options})
-            await control.update_async(settings.model_dump(), control.revision)
-        runtime.apply_runtime_config()
-        return {"ok": True, "restart_required": sorted({"network_proxy", "render_concurrency"} & changed)}
+        defaults = RuntimeConfig()
+        current = runtime.config.model_dump()
+        for field in fields:
+            current[field] = getattr(defaults, field)
+        updated = RuntimeConfig.model_validate(current)
+        restart_required = config_restart_requirements(runtime.config, updated)
+        revision = await persist_runtime_config(updated, payload.revision)
+        return {
+            "ok": True,
+            "revision": revision,
+            "restart_required": restart_required,
+            "group": payload.group,
+        }
 
     @app.get("/api/overview")
     async def overview():
