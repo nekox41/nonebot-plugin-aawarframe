@@ -80,3 +80,10 @@ def test_design_system_has_light_dark_themes_and_accessible_responsive_rules():
     assert "@media(max-width:720px)" in stylesheet
     assert "@media(prefers-reduced-motion:reduce)" in stylesheet
     assert ":focus-visible" in stylesheet
+
+def test_subscription_row_group_name_is_resolved_in_each_render_scope():
+    script = (ROOT / "app.js").read_text(encoding="utf-8")
+
+    assert "function subscriptionGroupName(item)" in script
+    assert script.count("const groupName=subscriptionGroupName(item)") == 2
+
