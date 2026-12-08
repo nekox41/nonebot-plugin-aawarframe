@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.common import DataStatus, Snapshot
 from nonebot_plugin_aawarframe.services.fissures import build_fissures, build_void_storms
 from nonebot_plugin_aawarframe.services.worldstate import WorldStateService

@@ -1,7 +1,9 @@
 """OCR capacity is shared across all adapters by the single Runtime."""
 import asyncio
-from nonebot_plugin_aawarframe.infrastructure.riven_ocr import MAX_ANALYSES, RivenOCR
+
 import pytest
+
+from nonebot_plugin_aawarframe.infrastructure.riven_ocr import MAX_ANALYSES, RivenOCR
 
 @pytest.mark.asyncio
 async def test_admission_limit_and_recovery():

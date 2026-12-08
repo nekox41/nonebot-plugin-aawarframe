@@ -1,12 +1,18 @@
 """QQ official session and media regression after single-package conversion."""
+
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+
 import pytest
-pytest.importorskip("nonebot.adapters.qq")
-from nonebot.adapters.qq import GroupMessageCreateEvent, Message, MessageSegment
+
+from nonebot_plugin_aawarframe import router
 from nonebot_plugin_aawarframe.protocols.message import Message as CoreMessage
 from nonebot_plugin_aawarframe.protocols.message import MessageSegment as CoreSegment
-from nonebot_plugin_aawarframe import router
+
+qq = pytest.importorskip("nonebot.adapters.qq")
+GroupMessageCreateEvent = qq.GroupMessageCreateEvent
+Message = qq.Message
+MessageSegment = qq.MessageSegment
 
 GROUP = "g_openid-example_1234"
 MEMBER = "m_openid-example_4567"

@@ -1,7 +1,5 @@
 """Issue #9: verified identities, isolated offers and fixed Riven disposition."""
 
-import sqlite3
-
 from nonebot_plugin_aawarframe.grq.models import Resource
 from nonebot_plugin_aawarframe.grq.storage import connect
 from nonebot_plugin_aawarframe.grq.unified import load_catalog, persist_catalog, report_unmatched
