@@ -185,3 +185,19 @@ async def test_admin_webui_mounts_on_plain_http(grq, tmp_path):
 
     assert response.status_code == 200
     assert "Aa Warframe" in response.text
+
+def test_multi_setting_write_is_atomic_on_revision_conflict(grq):
+    assert grq.write_setting("atomic_test_a", {"value": 1}, 0) == 1
+
+    with pytest.raises(ValueError, match="配置已修改"):
+        grq.write_settings(
+            {
+                "atomic_test_a": {"value": 2},
+                "atomic_test_b": {"value": 3},
+            },
+            {"atomic_test_a": 0, "atomic_test_b": 0},
+        )
+
+    assert grq.read_setting("atomic_test_a", None) == ({"value": 1}, 1)
+    assert grq.read_setting("atomic_test_b", None) == (None, 0)
+

@@ -498,16 +498,31 @@ class GameResourceQuery:
             ).fetchone()
         return (json.loads(row[0]), row[1]) if row else (default, 0)
 
-    def write_setting(self, key, value, revision):
+    def write_settings(self, values, revisions):
+        """Atomically update several revisioned settings after validating every revision."""
+        if set(values) != set(revisions):
+            raise ValueError("配置值与 revision 集合不匹配")
+        if not values:
+            return {}
         with self.lock, self.db:
-            old = self.db.execute("SELECT revision FROM settings WHERE key=?", (key,)).fetchone()
-            if (old[0] if old else 0) != revision:
-                raise ValueError("配置已修改，请刷新后重试")
-            self.db.execute(
-                "INSERT OR REPLACE INTO settings VALUES(?,?,?)",
-                (key, json.dumps(value), revision + 1),
-            )
-        return revision + 1
+            for key, revision in revisions.items():
+                old = self.db.execute(
+                    "SELECT revision FROM settings WHERE key=?", (key,)
+                ).fetchone()
+                if (old[0] if old else 0) != revision:
+                    raise ValueError("配置已修改，请刷新后重试")
+            next_revisions = {}
+            for key, value in values.items():
+                next_revision = revisions[key] + 1
+                self.db.execute(
+                    "INSERT OR REPLACE INTO settings VALUES(?,?,?)",
+                    (key, json.dumps(value), next_revision),
+                )
+                next_revisions[key] = next_revision
+        return next_revisions
+
+    def write_setting(self, key, value, revision):
+        return self.write_settings({key: value}, {key: revision})[key]
 
     def close(self):
         with self.lock:
