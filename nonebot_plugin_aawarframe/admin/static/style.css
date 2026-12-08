@@ -661,3 +661,23 @@ input:disabled,textarea:disabled,select:disabled{background:var(--surface-second
   .subscription-create-grid{grid-template-columns:1fr}
   .subscription-create-grid .button{height:40px}
 }
+
+.subscription-matrix-card{margin-bottom:15px}
+.subscription-matrix-card .section-heading{margin-bottom:13px}
+.subscription-matrix-card .section-heading h2{font-size:14px}
+.subscription-matrix-card .section-heading .muted{margin-top:4px;font-size:10px}
+.matrix-wrap{max-width:100%;overflow:auto}
+.matrix-table{width:100%;min-width:900px;border-collapse:separate;border-spacing:0;font-size:10px}
+.matrix-table th,.matrix-table td{padding:9px 10px;text-align:center;border-bottom:1px solid var(--line)}
+.matrix-table th{background:var(--surface-secondary);color:var(--muted);font-weight:650;white-space:nowrap}
+.matrix-table th:first-child,.matrix-table td:first-child{position:sticky;left:0;z-index:1;text-align:left;background:var(--paper)}
+.matrix-table th:first-child{background:var(--surface-secondary)}
+.matrix-group{min-width:130px}
+.matrix-group strong,.matrix-group small{display:block}
+.matrix-group strong{font-size:10px;color:var(--ink)}
+.matrix-group small{margin-top:3px;font-size:9px;color:var(--muted)}
+.matrix-cell-button{min-width:29px;height:27px;padding:0 7px;border:0;border-radius:8px;background:var(--accent-soft);color:var(--accent-dark);font-size:10px;font-weight:750;font-variant-numeric:tabular-nums}
+.matrix-cell-button:hover{background:var(--accent);color:#fff}
+.matrix-zero{color:var(--soft)}
+:root[data-theme="dark"] .matrix-table th:first-child{background:var(--surface-secondary)}
+:root[data-theme="dark"] .matrix-cell-button:hover{color:#101722}

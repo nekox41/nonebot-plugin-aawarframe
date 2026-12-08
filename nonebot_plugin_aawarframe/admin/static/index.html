@@ -128,6 +128,10 @@
         <p id="subscription-form-error" class="error" role="alert"></p>
       </form>
     </section>
+    <section class="surface-card subscription-matrix-card">
+      <div class="section-heading"><div><h2>订阅矩阵</h2><p class="muted">按群组和模块查看个人订阅数量；点击有数据的单元格可筛选明细。</p></div></div>
+      <div id="subscription-matrix" class="matrix-wrap" aria-label="按群组和模块统计订阅数量"></div>
+    </section>
     <section class="surface-card subscription-list-card">
       <div class="list-toolbar"><div><h2>全部订阅</h2><p class="muted">状态来自订阅调度器最近一次检查。</p></div><div class="subscription-filters"><label class="sr-only" for="subscription-group-filter">按群组筛选</label><select id="subscription-group-filter" class="compact-select"><option value="all">全部群组</option></select><label class="sr-only" for="subscription-kind-filter">按模块筛选</label><select id="subscription-kind-filter" class="compact-select"><option value="all">全部模块</option></select><label class="search-field"><span class="sr-only">搜索订阅</span><input id="subscription-search" type="search" placeholder="搜索订阅内容或用户" autocomplete="off"></label></div></div>
       <div class="table-wrap"><table class="data-table subscription-table"><thead><tr><th>群组</th><th>订阅模块</th><th>订阅规则</th><th>订阅用户</th><th>最近状态</th><th>创建时间</th><th>操作</th></tr></thead><tbody id="subscription-list"></tbody></table></div>

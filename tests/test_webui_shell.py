@@ -59,6 +59,7 @@ def test_shell_has_accessible_main_navigation_and_theme_control():
     assert theme_attrs.get("aria-label")
     assert theme_attrs.get("aria-pressed") == "false"
     assert any(attrs.get("aria-current") == "page" for _, attrs in parser.nav_items)
+    assert "subscription-matrix" in parser.ids
 
 
 def test_theme_toggle_is_persisted_without_making_storage_mandatory():
