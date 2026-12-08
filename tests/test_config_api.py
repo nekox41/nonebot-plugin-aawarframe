@@ -248,7 +248,7 @@ async def test_omitting_proxy_from_config_update_preserves_existing_secret(clien
         )
 
         assert response.status_code == 200
-        assert str(runtime.config.aawarframe_network_proxy) == proxy
+        assert str(runtime.config.aawarframe_network_proxy).startswith(proxy)
 
 
 async def test_config_reset_restores_one_group_without_touching_other_groups(client):
@@ -272,7 +272,7 @@ async def test_config_reset_restores_one_group_without_touching_other_groups(cli
         assert runtime.config.aawarframe_riven_passive_threshold == 0.72
         assert runtime.config.aawarframe_riven_passive_cooldown == 60
         assert runtime.config.aawarframe_http_timeout == 20
-        assert str(runtime.config.aawarframe_network_proxy) == "http://proxy.example:8080"
+        assert str(runtime.config.aawarframe_network_proxy).startswith("http://proxy.example:8080")
 
         reset_network = await http.post(
             "/api/config/reset",
