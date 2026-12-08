@@ -257,5 +257,17 @@ async def test_webui_csp_allows_only_known_qq_avatar_hosts(tmp_path):
     assert "https://p.qlogo.cn" in policy
     assert "https://gchat.qpic.cn" in policy
     assert "https://q.qlogo.cn" in policy
-    assert "img-src 'self' data: https:" not in policy
+    img_sources = next(
+        directive.strip().split()[1:]
+        for directive in policy.split(";")
+        if directive.strip().startswith("img-src ")
+    )
+    assert img_sources == [
+        "'self'",
+        "data:",
+        "https://p.qlogo.cn",
+        "https://gchat.qpic.cn",
+        "https://q.qlogo.cn",
+    ]
+    assert "https:" not in img_sources
 
