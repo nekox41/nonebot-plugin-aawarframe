@@ -17,6 +17,8 @@ async def test_route_and_query_are_protocol_independent(monkeypatch):
         control=SimpleNamespace(
             route=Mock(return_value=("riven_analysis", "紫卡")),
             settings=SimpleNamespace(commands=[SimpleNamespace(feature="riven_analysis")]),
+            permits_feature=Mock(return_value=True),
+            group_enabled=Mock(return_value=True),
         )
     )
     monkeypatch.setattr(api, "get_runtime", lambda: core)
@@ -66,7 +68,9 @@ async def test_route_and_query_are_protocol_independent(monkeypatch):
 @pytest.mark.asyncio
 async def test_query_rejects_unsupported_feature_and_large_images(monkeypatch):
     core = SimpleNamespace(control=SimpleNamespace(
-        settings=SimpleNamespace(commands=[SimpleNamespace(feature="riven_analysis")])
+        settings=SimpleNamespace(commands=[SimpleNamespace(feature="riven_analysis")]),
+        permits_feature=Mock(return_value=True),
+        group_enabled=Mock(return_value=True),
     ))
     monkeypatch.setattr(api, "get_runtime", lambda: core)
     async with httpx.AsyncClient(

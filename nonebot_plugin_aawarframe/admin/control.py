@@ -164,6 +164,18 @@ class Control:
     def group_enabled(self, bot_id, group_id):
         return self.groups.get(f"{bot_id}/{group_id}", True)
 
+    def permits_feature(self, feature, user, group=None):
+        command = next(
+            (item for item in self.settings.commands if item.feature == feature),
+            None,
+        )
+        return bool(
+            command
+            and command.enabled
+            and self.settings.acl.permits(user, group)
+            and command.acl.permits(user, group)
+        )
+
     def set_group(self, bot_id, group_id, enabled):
         key = f"{bot_id}/{group_id}"
         updated = {**self.groups, key: enabled}

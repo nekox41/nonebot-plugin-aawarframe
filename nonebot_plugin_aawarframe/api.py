@@ -90,8 +90,18 @@ async def route(payload: RouteRequest):
 
 @app.post("/v1/query")
 async def query(payload: QueryRequest):
-    if payload.feature not in {cmd.feature for cmd in get_runtime().control.settings.commands}:
+    runtime = get_runtime()
+    control = runtime.control
+    if payload.feature not in {cmd.feature for cmd in control.settings.commands}:
         raise HTTPException(400, detail="未知查询功能")
+    if not control.permits_feature(payload.feature, payload.user_id, payload.group_id):
+        raise HTTPException(403, detail="当前用户无权使用此功能")
+    if (
+        payload.group_id
+        and payload.group_id.startswith("qq-group:")
+        and not control.group_enabled(payload.bot_id, payload.group_id)
+    ):
+        raise HTTPException(403, detail="当前群组已停用")
     image = None
     if payload.image_base64 is not None:
         if len(payload.image_base64) > (MAX_IMAGE_BYTES + 2) // 3 * 4 + 16:
