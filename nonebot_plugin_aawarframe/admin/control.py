@@ -212,7 +212,10 @@ class Control:
             for prefix in prefixes:
                 token = prefix + name
                 if text.startswith(token):
-                    matches.append((len(token), command, text[len(token) :].strip()))
+                    remainder = text[len(token) :]
+                    if remainder and not remainder[0].isspace():
+                        continue
+                    matches.append((len(token), command, remainder.strip()))
         if not matches:
             return None
         _, command, args = max(matches, key=lambda m: m[0])
