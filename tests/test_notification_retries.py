@@ -1,0 +1,77 @@
+"""Notification retry count and exponential backoff regressions."""
+
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from nonebot_plugin_aawarframe import router
+from nonebot_plugin_aawarframe.subscriptions.sources import Event
+from nonebot_plugin_aawarframe.subscriptions.store import SubscriptionStore
+
+UTC = timezone.utc
+
+
+@pytest.mark.asyncio
+async def test_notification_failure_uses_attempt_count_claimed_by_store(monkeypatch):
+    bot = SimpleNamespace(type="OneBot V11", self_id="bot")
+    item = SimpleNamespace(id=12, attempts=1, bot_id="bot", group_id="100")
+    store = SimpleNamespace(
+        claim_due=Mock(
+            side_effect=lambda now, ids, protocol=None: [item] if protocol == "onebot" else []
+        ),
+        mark_failed=Mock(),
+        mark_sent=Mock(),
+    )
+    runtime = SimpleNamespace(subscriptions=SimpleNamespace(store=store))
+    monkeypatch.setattr(router, "get_bots", lambda: {"bot": bot})
+    monkeypatch.setattr(router, "get_runtime", lambda: runtime)
+    monkeypatch.setattr(router, "deliver", AsyncMock(side_effect=RuntimeError("send failed")))
+
+    class StopLoop(Exception):
+        pass
+
+    async def stop_sleep(_seconds):
+        raise StopLoop
+
+    monkeypatch.setattr(router.asyncio, "sleep", stop_sleep)
+
+    with pytest.raises(StopLoop):
+        await router.notifications()
+
+    args = store.mark_failed.call_args.args
+    assert args[0] == item.id
+    assert args[1] == item.attempts
+    assert args[3] == "RuntimeError"
+
+
+def test_delivery_retries_exactly_five_claimed_attempts(tmp_path):
+    store = SubscriptionStore(tmp_path / "subscriptions.sqlite3")
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+    sub, _ = store.subscribe("bot", "100", "200", "market_user", {"user": "alice"})
+    event = Event("market-rank:test", "被压价", "详情", now, now)
+    assert store.observe_changes(sub.id, [event], now, notify_initial=True) == 1
+
+    for attempt in range(1, 6):
+        claimed = store.claim_due(now, {"bot"}, protocol="onebot")
+        assert len(claimed) == 1
+        delivery = claimed[0]
+        assert delivery.attempts == attempt
+
+        store.mark_failed(delivery.id, delivery.attempts, now, "RuntimeError")
+        row = store.db.execute(
+            "SELECT status,attempts,next_attempt_at FROM subscription_deliveries WHERE id=?",
+            (delivery.id,),
+        ).fetchone()
+        assert row["attempts"] == attempt
+        if attempt < 5:
+            assert row["status"] == "pending"
+            delay = 5 * 2 ** (attempt - 1)
+            assert row["next_attempt_at"] == pytest.approx(now.timestamp() + delay)
+            now += timedelta(seconds=delay)
+        else:
+            assert row["status"] == "failed"
+
+    assert store.claim_due(now + timedelta(days=1), {"bot"}, protocol="onebot") == []
+    store.close()
