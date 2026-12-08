@@ -51,7 +51,7 @@ def test_legacy_config_is_imported_once_without_authentication_secrets(tmp_path,
 def test_runtime_config_validates_persisted_values():
     config = RuntimeConfig.model_validate({"aawarframe_http_timeout": 18})
     assert config.aawarframe_http_timeout == 18
-    fresh = RuntimeConfig()
+    assert RuntimeConfig().aawarframe_http_timeout == 30
 
 
 def test_relative_data_directory_pointer_survives_deployment_move(tmp_path, monkeypatch):

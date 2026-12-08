@@ -1,7 +1,6 @@
 """Core JSON/HTTP API, message envelope and protocol-only outbound adapters."""
 
 import base64
-from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -9,7 +8,6 @@ import httpx
 import pytest
 
 from nonebot_plugin_aawarframe import api
-from nonebot_plugin_aawarframe.models.errors import UserInputError
 from nonebot_plugin_aawarframe.protocols.message import Message, MessageSegment
 
 
