@@ -704,3 +704,10 @@ input:disabled,textarea:disabled,select:disabled{background:var(--surface-second
   .settings-toolbar{align-items:stretch;flex-direction:column}
   .settings-search{width:100%}
 }
+
+.migration-notice{margin:0 0 14px;padding:13px 16px;border:1px solid #e5c98a;border-radius:11px;background:#fff8e8;color:#725018}
+.migration-notice strong{display:block;font-size:11px}
+.migration-notice p{margin:6px 0 0;font-size:10px;line-height:1.65}
+.migration-notice small{display:block;margin-top:7px;color:#92733c;font-size:9px;overflow-wrap:anywhere}
+:root[data-theme="dark"] .migration-notice{border-color:#69542e;background:#2c2518;color:#f0d59b}
+:root[data-theme="dark"] .migration-notice small{color:#d3b878}
