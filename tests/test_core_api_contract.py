@@ -30,6 +30,8 @@ def test_response_segments_keep_order_and_image_payload():
 async def test_query_serializes_output_and_validates_base64(monkeypatch):
     runtime = SimpleNamespace(control=SimpleNamespace(
         settings=SimpleNamespace(commands=[SimpleNamespace(feature="help")]),
+        permits_feature=lambda feature, user, group: True,
+        group_enabled=lambda bot, group: True,
     ))
     dispatch = AsyncMock(return_value=Message(MessageSegment.text("ok")))
     monkeypatch.setattr(api, "get_runtime", lambda: runtime)
