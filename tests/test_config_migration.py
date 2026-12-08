@@ -97,13 +97,19 @@ def test_fresh_install_initializes_defaults_without_secrets(tmp_path, monkeypatc
     assert not (settings.aawarframe_cache_dir / "admin" / "password").exists()
 
 
-def test_old_persisted_config_migrates_with_backup_and_report(tmp_path, monkeypatch):
+def test_old_persisted_config_migrates_with_backup_and_field_report(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     registry = SettingsRegistry()
     original = {
         "aawarframe_cache_dir": str(tmp_path / "data"),
-        "aawarframe_worldstate_proxy": "http://old-proxy.example:8080",
+        "aawarframe_worldstate_proxy": "http://alice:secret@old-proxy.example:8080",
         "aawarframe_http_timeout": 12,
+        "aawarframe_worldstate_ttl": 45,
+        "aawarframe_market_ttl": 30,
+        "aawarframe_admin_enabled": False,
+        "aawarframe_admin_host": "0.0.0.0",
+        "aawarframe_admin_port": 9999,
+        "legacy_unknown_setting": "private-value",
     }
     registry.values["app_config"] = (original, 1)
 
@@ -111,6 +117,8 @@ def test_old_persisted_config_migrates_with_backup_and_report(tmp_path, monkeypa
 
     assert migrated.aawarframe_http_timeout == 12
     assert migrated.aawarframe_network_proxy is None
+    assert migrated.aawarframe_worldstate_ttl == 300
+    assert migrated.aawarframe_market_ttl == 60
     assert migrated.aawarframe_network_policy_version == 1
     assert migrated.aawarframe_config_schema_version == 1
     assert registry.values["app_config"][1] == 2
@@ -120,7 +128,24 @@ def test_old_persisted_config_migrates_with_backup_and_report(tmp_path, monkeypa
     assert registry.values[backup_key][0] == original
     report = registry.values["config_migration_report"][0]
     assert report["backup_key"] == backup_key
+    assert "aawarframe_http_timeout" in report["preserved_fields"]
+    assert "aawarframe_network_proxy" in report["defaulted_fields"]
+    assert set(report["normalized_fields"]) == {
+        "aawarframe_worldstate_ttl",
+        "aawarframe_market_ttl",
+    }
+    assert {
+        "aawarframe_worldstate_proxy",
+        "aawarframe_admin_enabled",
+        "aawarframe_admin_host",
+        "aawarframe_admin_port",
+        "legacy_unknown_setting",
+    }.issubset(report["ignored_fields"])
     assert any("未自动启用" in warning for warning in report["warnings"])
+    # The WebUI report must not disclose the old proxy credentials or arbitrary values.
+    serialized_report = json.dumps(report)
+    for secret in ("alice", "secret", "private-value"):
+        assert secret not in serialized_report
 
     # Migration is idempotent and does not bump the revision on every restart.
     revision = registry.values["app_config"][1]

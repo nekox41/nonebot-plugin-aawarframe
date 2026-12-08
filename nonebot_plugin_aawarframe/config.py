@@ -107,26 +107,56 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
     if schema_version < current_schema or network_policy_version < current_network_policy:
         original = dict(raw)
         warnings = []
-        if raw.get("aawarframe_worldstate_proxy") and not raw.get("aawarframe_network_proxy"):
+        deprecated = sorted(
+            key
+            for key in (
+                "aawarframe_worldstate_proxy",
+                "aawarframe_admin_enabled",
+                "aawarframe_admin_host",
+                "aawarframe_admin_port",
+            )
+            if key in raw
+        )
+        if raw.get("aawarframe_worldstate_proxy"):
             warnings.append(
                 "检测到旧版世界状态代理配置。为避免将原本仅用于世界状态的代理意外扩大为全局代理，"
                 "该值未自动启用；请在网络设置中重新配置。旧配置快照已备份。"
             )
-        deprecated = sorted(
-            key
-            for key in ("aawarframe_admin_enabled", "aawarframe_admin_host", "aawarframe_admin_port")
-            if key in raw
-        )
-        if deprecated:
+        if any(key.startswith("aawarframe_admin_") for key in deprecated):
             warnings.append(
                 "旧版独立管理服务配置已废弃，WebUI 现在复用 NoneBot FastAPI Driver。"
             )
+
+        # These cache intervals are now fixed runtime policy, not user settings.
+        normalized_fields = []
+        for field, fixed_value in (
+            ("aawarframe_worldstate_ttl", 300),
+            ("aawarframe_market_ttl", 60),
+        ):
+            if raw.get(field, fixed_value) != fixed_value:
+                normalized_fields.append(field)
+            raw[field] = fixed_value
 
         raw["aawarframe_config_schema_version"] = current_schema
         raw["aawarframe_network_policy_version"] = current_network_policy
         settings = RuntimeConfig.model_validate(raw)
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
 
+        current_fields = set(RuntimeConfig.model_fields)
+        internal_fields = {
+            "aawarframe_config_schema_version",
+            "aawarframe_network_policy_version",
+        }
+        preserved_fields = sorted(
+            key for key in original if key in current_fields and key not in internal_fields
+        )
+        defaulted_fields = sorted(
+            key
+            for key in current_fields - set(original) - internal_fields
+        )
+        ignored_fields = sorted(
+            key for key in original if key not in current_fields
+        )
         backup_key = f"app_config_legacy_s{schema_version}_n{network_policy_version}"
         backup, backup_revision = registry.read_setting(backup_key, None)
         _, report_revision = registry.read_setting("config_migration_report", None)
@@ -138,6 +168,10 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
                 "to_schema_version": current_schema,
                 "to_network_policy_version": current_network_policy,
                 "backup_key": backup_key,
+                "preserved_fields": preserved_fields,
+                "defaulted_fields": defaulted_fields,
+                "normalized_fields": sorted(normalized_fields),
+                "ignored_fields": ignored_fields,
                 "warnings": warnings,
                 "summary": "配置格式已自动升级；迁移前的完整快照已保留，可用于排查和恢复。",
             },

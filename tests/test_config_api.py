@@ -11,6 +11,10 @@ class SettingsRegistry:
     def __init__(self):
         self.values = {}
 
+    def read_setting(self, key, default):
+        value = self.values.get(key)
+        return (value[0], value[1]) if value else (default, 0)
+
     def write_setting(self, key, value, revision):
         current = self.values.get(key, (None, 0))[1]
         if current != revision:
@@ -36,6 +40,31 @@ def client():
     app = create_app(runtime)
     transport = httpx.ASGITransport(app=app)
     return runtime, httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1")
+
+
+async def test_runtime_config_api_exposes_safe_migration_report(client):
+    runtime, http = client
+    runtime.grq.values["config_migration_report"] = (
+        {
+            "summary": "配置格式已自动升级。",
+            "backup_key": "app_config_legacy_s0_n0",
+            "warnings": ["旧代理未自动启用。"],
+            "preserved_fields": ["aawarframe_http_timeout"],
+            "defaulted_fields": ["aawarframe_network_proxy"],
+            "normalized_fields": ["aawarframe_worldstate_ttl"],
+            "ignored_fields": ["aawarframe_worldstate_proxy"],
+        },
+        1,
+    )
+    async with http:
+        response = await http.get("/api/config")
+        assert response.status_code == 200
+        report = response.json()["migration_report"]
+        assert report["backup_key"] == "app_config_legacy_s0_n0"
+        assert report["preserved_fields"] == ["aawarframe_http_timeout"]
+        assert "worldstate_proxy" in response.text
+        assert "alice" not in response.text
+        assert "secret" not in response.text
 
 
 async def test_runtime_config_api_persists_and_applies(client):

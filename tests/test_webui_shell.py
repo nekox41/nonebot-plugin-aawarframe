@@ -107,4 +107,6 @@ def test_config_migration_notice_is_exposed_without_legacy_secret_values():
     assert "config-migration-message" in script
     assert 'id="config-migration-notice"' in markup
     assert 'id="config-migration-backup"' in markup
+    assert 'id="config-migration-fields"' in markup
+    assert "report.preserved_fields" in script
 
