@@ -148,7 +148,11 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
             "aawarframe_network_policy_version",
         }
         preserved_fields = sorted(
-            key for key in original if key in current_fields and key not in internal_fields
+            key
+            for key in original
+            if key in current_fields
+            and key not in internal_fields
+            and key not in normalized_fields
         )
         defaulted_fields = sorted(
             key
