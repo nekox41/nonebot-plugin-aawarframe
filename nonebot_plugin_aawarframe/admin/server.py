@@ -13,6 +13,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..models.errors import UserInputError
+from .control import ACL
+
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 OCR_MODEL_ROOT = Path(__file__).parents[1] / "assets" / "ocr"
@@ -60,9 +63,43 @@ class RuntimeConfigInput(BaseModel):
 
 
 class GroupInput(BaseModel):
-    bot_id: str
-    group_id: str
+    model_config = ConfigDict(extra="forbid")
+    bot_id: str = Field(min_length=1, max_length=128)
+    group_id: str = Field(min_length=1, max_length=256)
     enabled: bool
+
+
+class GroupBatchItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bot_id: str = Field(min_length=1, max_length=128)
+    group_id: str = Field(min_length=1, max_length=256)
+    enabled: bool
+
+
+class GroupBatchInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[GroupBatchItem] = Field(min_length=1, max_length=500)
+
+
+class AccessInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=0)
+    acl: ACL
+
+
+class SubscriptionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bot_id: str = Field(min_length=1, max_length=128)
+    group_id: str = Field(min_length=1, max_length=256)
+    user_id: str = Field(min_length=1, max_length=256)
+    rule: str = Field(min_length=1, max_length=500)
+
+
+def mask_user_id(value: str) -> str:
+    value = str(value)
+    if len(value) <= 4:
+        return "****"
+    return value[:2] + "***" + value[-2:]
 
 
 def inspect_ocr_models(model_root: Path):
@@ -396,6 +433,8 @@ print(json.dumps(data))
         from nonebot import get_bots
         now = monotonic()
         cache = getattr(app.state, "group_info_cache", {})
+        subscription_store = getattr(getattr(runtime, "subscriptions", None), "store", None)
+        subscription_counts = subscription_store.group_counts() if subscription_store else {}
         bots = get_bots()
         items = []
         for key, enabled in sorted(runtime.control.groups.items()):
@@ -421,15 +460,101 @@ print(json.dumps(data))
                           "avatar":avatar,"checked_at":now}
                 cache[key] = cached
             items.append({"bot_id":bot_id,"group_id":group_id,"name":cached["name"],
-                          "number":cached["number"],"avatar":cached["avatar"],"enabled":enabled})
+                          "number":cached["number"],"avatar":cached["avatar"],"enabled":enabled,
+                          "subscription_count":subscription_counts.get(key, 0)})
         app.state.group_info_cache = cache
         return {"items":items}
+
+    @app.put("/api/groups/batch")
+    async def update_groups(payload: GroupBatchInput):
+        updates = {}
+        for item in payload.items:
+            key = f"{item.bot_id}/{item.group_id}"
+            if key in updates:
+                raise HTTPException(422, "批量操作中包含重复群组")
+            if key not in runtime.control.groups:
+                raise HTTPException(404, "批量操作包含未知群组")
+            updates[(item.bot_id, item.group_id)] = item.enabled
+        runtime.control.set_groups(updates)
+        return {"ok": True, "updated": len(updates)}
 
     @app.put("/api/groups")
     async def update_group(payload: GroupInput):
         if f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
             raise HTTPException(404, "未知群组")
         runtime.control.set_group(payload.bot_id, payload.group_id, payload.enabled)
+        return {"ok": True}
+
+    @app.get("/api/access")
+    async def get_access():
+        control = runtime.control
+        return {"revision": control.revision, "acl": control.settings.acl.model_dump()}
+
+    @app.put("/api/access")
+    async def update_access(payload: AccessInput):
+        control = runtime.control
+        settings = control.settings.model_copy(update={"acl": payload.acl})
+        revision = await control.update_async(settings.model_dump(), payload.revision)
+        return {"ok": True, "revision": revision}
+
+    @app.get("/api/subscriptions")
+    async def list_subscriptions():
+        service = getattr(runtime, "subscriptions", None)
+        store = getattr(service, "store", None)
+        if store is None:
+            return {"items": [], "total": 0}
+        group_cache = getattr(app.state, "group_info_cache", {})
+        rows = store.all_active_with_status()
+        items = []
+        for subscription, status in rows:
+            key = f"{subscription.bot_id}/{subscription.group_id}"
+            group = group_cache.get(key, {})
+            fallback_name = (
+                f"QQ群 {subscription.group_id}"
+                if subscription.group_id.isdigit()
+                else "QQ群"
+            )
+            items.append({
+                "id": subscription.id,
+                "number": subscription.number,
+                "bot_id": subscription.bot_id,
+                "group_id": subscription.group_id,
+                "group_name": group.get("name") or fallback_name,
+                "user_hint": mask_user_id(subscription.user_id),
+                "kind": subscription.kind,
+                "label": subscription.label,
+                "status": status,
+                "created_at": subscription.created_at.isoformat(timespec="seconds"),
+            })
+        return {"items": items, "total": len(items)}
+
+    @app.post("/api/subscriptions")
+    async def create_subscription(payload: SubscriptionInput):
+        service = getattr(runtime, "subscriptions", None)
+        if service is None:
+            raise HTTPException(503, "订阅服务暂不可用")
+        if f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
+            raise HTTPException(404, "未知群组")
+        if any(char.isspace() or ord(char) < 32 for char in payload.user_id):
+            raise HTTPException(400, "用户 ID 不能包含空白或控制字符")
+        try:
+            message = await service.handle(
+                "subscribe",
+                payload.rule.strip(),
+                (payload.bot_id, payload.group_id, payload.user_id),
+            )
+        except UserInputError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True, "message": message}
+
+    @app.delete("/api/subscriptions/{subscription_id}")
+    async def delete_subscription(subscription_id: int):
+        service = getattr(runtime, "subscriptions", None)
+        store = getattr(service, "store", None)
+        if store is None:
+            raise HTTPException(503, "订阅服务暂不可用")
+        if not store.remove_admin(subscription_id):
+            raise HTTPException(404, "未找到该订阅")
         return {"ok": True}
 
     @app.get("/api/status")

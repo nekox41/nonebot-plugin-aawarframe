@@ -176,11 +176,19 @@ class Control:
             and command.acl.permits(user, group)
         )
 
-    def set_group(self, bot_id, group_id, enabled):
-        key = f"{bot_id}/{group_id}"
-        updated = {**self.groups, key: enabled}
-        self.groups_revision = self.registry.write_setting("qq_groups", updated, self.groups_revision)
+    def set_groups(self, updates):
+        if not updates:
+            return self.groups_revision
+        updated = dict(self.groups)
+        for (bot_id, group_id), enabled in updates.items():
+            updated[f"{bot_id}/{group_id}"] = bool(enabled)
+        revision = self.registry.write_setting("qq_groups", updated, self.groups_revision)
         self.groups = updated
+        self.groups_revision = revision
+        return revision
+
+    def set_group(self, bot_id, group_id, enabled):
+        return self.set_groups({(bot_id, group_id): enabled})
 
     def _compile(self):
         self.routes = tuple(

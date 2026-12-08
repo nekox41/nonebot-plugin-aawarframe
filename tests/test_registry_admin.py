@@ -102,8 +102,11 @@ async def test_removed_admin_features_are_not_exposed(grq):
         dashboard = (await client.get("/api/status")).json()
         assert dashboard["ok"] and dashboard["resource_count"] >= 20000
         assert any(item["name"] == "Market" for item in dashboard["resources"])
+        subscriptions = await client.get("/api/subscriptions")
+        assert subscriptions.status_code == 200
+        assert subscriptions.json() == {"items": [], "total": 0}
         for endpoint in (
-            "items", "aliases", "arbitration/nodes", "subscriptions",
+            "items", "aliases", "arbitration/nodes",
             "previews", "previews/capture", "previews/template",
             "control", "editor/files", "editor/file", "editor/schema",
         ):
