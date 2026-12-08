@@ -91,11 +91,15 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         return settings
 
     raw = dict(raw)
-    try:
-        schema_version = int(raw.get("aawarframe_config_schema_version", 0))
-        network_policy_version = int(raw.get("aawarframe_network_policy_version", 0))
-    except (TypeError, ValueError) as exc:
-        raise RuntimeError("AaWarframe 配置版本字段损坏，已停止启动以保护现有配置。") from exc
+    schema_version = raw.get("aawarframe_config_schema_version", 0)
+    network_policy_version = raw.get("aawarframe_network_policy_version", 0)
+    if (
+        type(schema_version) is not int
+        or schema_version < 0
+        or type(network_policy_version) is not int
+        or network_policy_version < 0
+    ):
+        raise RuntimeError("AaWarframe 配置版本字段损坏，已停止启动以保护现有配置。")
 
     current_schema = 1
     current_network_policy = 1
