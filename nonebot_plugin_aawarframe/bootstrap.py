@@ -43,7 +43,7 @@ from .subscriptions import SubscriptionService
 class Runtime:
     def __init__(self, config: Config | RuntimeConfig, grq: GameResourceQuery | None = None):
         if isinstance(config, Config):
-            config = RuntimeConfig.model_validate(config.model_dump())
+            config = RuntimeConfig.from_legacy(config)
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
         self.grq = grq or GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")

@@ -221,3 +221,18 @@ def test_first_import_reports_ignored_legacy_environment_fields(tmp_path, monkey
     assert "alice" not in serialized_report
     assert "secret" not in serialized_report
 
+def test_runtime_config_from_legacy_discards_deprecated_cache_and_proxy_fields():
+    legacy = Config(
+        aawarframe_http_timeout=17,
+        aawarframe_worldstate_proxy="http://old-proxy.example:8080",
+        aawarframe_worldstate_ttl=45,
+        aawarframe_market_ttl=30,
+    )
+
+    current = RuntimeConfig.from_legacy(legacy)
+
+    assert current.aawarframe_http_timeout == 17
+    assert current.aawarframe_network_proxy is None
+    assert current.aawarframe_worldstate_ttl == 300
+    assert current.aawarframe_market_ttl == 60
+

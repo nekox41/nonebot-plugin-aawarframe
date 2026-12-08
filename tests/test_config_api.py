@@ -46,6 +46,7 @@ async def test_runtime_config_api_exposes_safe_migration_report(client):
     runtime, http = client
     runtime.grq.values["config_migration_report"] = (
         {
+            "status": "migrated",
             "summary": "配置格式已自动升级。",
             "backup_key": "app_config_legacy_s0_n0",
             "warnings": ["旧代理未自动启用。"],

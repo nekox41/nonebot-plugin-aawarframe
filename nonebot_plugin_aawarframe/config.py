@@ -43,6 +43,20 @@ class RuntimeConfig(BaseModel):
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
     aawarframe_riven_passive_cooldown: float = Field(default=60.0, ge=0.0, le=3600.0)
 
+    @classmethod
+    def from_legacy(cls, legacy: Config) -> "RuntimeConfig":
+        values = legacy.model_dump()
+        for field in (
+            "aawarframe_worldstate_proxy",
+            "aawarframe_worldstate_ttl",
+            "aawarframe_market_ttl",
+            "aawarframe_admin_enabled",
+            "aawarframe_admin_host",
+            "aawarframe_admin_port",
+        ):
+            values.pop(field, None)
+        return cls.model_validate(values)
+
     def persisted(self) -> dict:
         return self.model_dump(mode="json")
 
@@ -88,7 +102,7 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
     """Load, validate, and safely migrate persisted runtime configuration."""
     raw, revision = registry.read_setting("app_config", None)
     if raw is None:
-        settings = RuntimeConfig.model_validate(legacy.model_dump())
+        settings = RuntimeConfig.from_legacy(legacy)
         settings.aawarframe_cache_dir = Path(settings.aawarframe_cache_dir).expanduser().resolve()
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
 
@@ -102,7 +116,7 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         provided_fields = set(getattr(legacy, "model_fields_set", set()))
         imported_fields = sorted(provided_fields & reportable_fields)
         defaulted_fields = sorted(reportable_fields - provided_fields)
-        ignored_fields = sorted(provided_fields - set(RuntimeConfig.model_fields))
+        ignored_fields = sorted(provided_fields - reportable_fields)
         warnings = []
         if getattr(legacy, "aawarframe_worldstate_proxy", None):
             warnings.append(
@@ -208,6 +222,8 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         internal_fields = {
             "aawarframe_config_schema_version",
             "aawarframe_network_policy_version",
+            "aawarframe_worldstate_ttl",
+            "aawarframe_market_ttl",
         }
         preserved_fields = sorted(
             key
