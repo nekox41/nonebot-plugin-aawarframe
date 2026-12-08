@@ -199,3 +199,25 @@ def test_malformed_config_schema_version_is_rejected_without_mutation(
 
     assert registry.values["app_config"] == (original, 3)
 
+def test_first_import_reports_ignored_legacy_environment_fields(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    registry = SettingsRegistry()
+    legacy = Config(
+        aawarframe_worldstate_proxy="http://alice:secret@old-proxy.example:8080",
+        aawarframe_worldstate_ttl=45,
+        aawarframe_market_ttl=30,
+    )
+
+    settings = load_runtime_config(registry, legacy)
+
+    assert settings.aawarframe_network_proxy is None
+    report = registry.values["config_migration_report"][0]
+    assert "aawarframe_worldstate_proxy" in report["ignored_fields"]
+    assert "aawarframe_worldstate_ttl" in report["ignored_fields"]
+    assert "aawarframe_market_ttl" in report["ignored_fields"]
+    assert any("未自动启用" in warning for warning in report["warnings"])
+    assert any("固定为当前策略" in warning for warning in report["warnings"])
+    serialized_report = json.dumps(report)
+    assert "alice" not in serialized_report
+    assert "secret" not in serialized_report
+

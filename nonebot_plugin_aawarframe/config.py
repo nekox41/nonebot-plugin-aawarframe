@@ -12,6 +12,10 @@ class Config(BaseModel):
 
     aawarframe_cache_dir: Path = Path("data/aawarframe")
     aawarframe_network_proxy: HttpUrl | None = Field(default=None, repr=False)
+    # Transitional aliases: accepted only to report old environment settings, never applied.
+    aawarframe_worldstate_proxy: str | None = Field(default=None, repr=False)
+    aawarframe_worldstate_ttl: float | None = None
+    aawarframe_market_ttl: float | None = None
     aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
@@ -100,6 +104,16 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         defaulted_fields = sorted(reportable_fields - provided_fields)
         ignored_fields = sorted(provided_fields - set(RuntimeConfig.model_fields))
         warnings = []
+        if getattr(legacy, "aawarframe_worldstate_proxy", None):
+            warnings.append(
+                "检测到旧版世界状态代理配置。为避免将其意外扩大为全局代理，该值未自动启用；"
+                "请在网络设置中重新配置。"
+            )
+        if (
+            getattr(legacy, "aawarframe_worldstate_ttl", None) is not None
+            or getattr(legacy, "aawarframe_market_ttl", None) is not None
+        ):
+            warnings.append("旧版缓存 TTL 已固定为当前策略，原有自定义值不会继续生效。")
         if ignored_fields:
             warnings.append(
                 "以下旧配置字段已不再生效：" + "、".join(ignored_fields) + "。"
