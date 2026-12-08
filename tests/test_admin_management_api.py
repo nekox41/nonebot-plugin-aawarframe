@@ -199,9 +199,7 @@ async def test_subscription_create_uses_existing_command_validation(tmp_path):
 @pytest.mark.asyncio
 async def test_subscription_create_returns_user_facing_validation_error(tmp_path):
     handler = AsyncMock(side_effect=UserInputError("订阅规则无效。"))
-    runtime = make_runtime(
-        tmp_path, subscriptions=SimpleNamespace(store=object(), handle=handler)
-    )
+    runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=object(), handle=handler))
     runtime.control.set_group("bot-1", "123456789", True)
     response = await request_json(
         create_app(runtime),
@@ -258,4 +256,3 @@ async def test_subscription_create_rejects_whitespace_in_user_id(tmp_path):
 
     assert response.status_code == 400
     handler.assert_not_awaited()
-
