@@ -87,10 +87,12 @@ async def test_group_batch_validates_every_target_before_atomic_update(tmp_path)
         app,
         "PUT",
         "/api/groups/batch",
-        {"items": [
-            {"bot_id": "bot-1", "group_id": "111", "enabled": False},
-            {"bot_id": "bot-1", "group_id": "missing", "enabled": False},
-        ]},
+        {
+            "items": [
+                {"bot_id": "bot-1", "group_id": "111", "enabled": False},
+                {"bot_id": "bot-1", "group_id": "missing", "enabled": False},
+            ]
+        },
     )
 
     assert invalid.status_code == 404
@@ -101,10 +103,12 @@ async def test_group_batch_validates_every_target_before_atomic_update(tmp_path)
         app,
         "PUT",
         "/api/groups/batch",
-        {"items": [
-            {"bot_id": "bot-1", "group_id": "111", "enabled": False},
-            {"bot_id": "bot-1", "group_id": "222", "enabled": False},
-        ]},
+        {
+            "items": [
+                {"bot_id": "bot-1", "group_id": "111", "enabled": False},
+                {"bot_id": "bot-1", "group_id": "222", "enabled": False},
+            ]
+        },
     )
 
     assert updated.status_code == 200
@@ -146,9 +150,7 @@ async def test_subscription_overview_masks_user_ids_and_admin_cancel_is_scoped_t
 ):
     store = SubscriptionStore(tmp_path / "subscriptions.sqlite3")
     first, _ = store.subscribe("bot-1", "123456789", "1234567890")
-    second, _ = store.subscribe(
-        "bot-1", "123456789", "9876543210", "fissure", {"mode": "normal"}
-    )
+    second, _ = store.subscribe("bot-1", "123456789", "9876543210", "fissure", {"mode": "normal"})
     store.set_status(first.id, "目前白天 · 下次黑夜 12-09 02:00")
     runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=store))
     app = create_app(runtime)
@@ -191,15 +193,15 @@ async def test_subscription_create_uses_existing_command_validation(tmp_path):
     )
 
     assert response.status_code == 200
-    handler.assert_awaited_once_with(
-        "subscribe", "夜灵", ("bot-1", "123456789", "10001")
-    )
+    handler.assert_awaited_once_with("subscribe", "夜灵", ("bot-1", "123456789", "10001"))
 
 
 @pytest.mark.asyncio
 async def test_subscription_create_returns_user_facing_validation_error(tmp_path):
     handler = AsyncMock(side_effect=UserInputError("订阅规则无效。"))
-    runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=object(), handle=handler))
+    runtime = make_runtime(
+        tmp_path, subscriptions=SimpleNamespace(store=object(), handle=handler)
+    )
     runtime.control.set_group("bot-1", "123456789", True)
     response = await request_json(
         create_app(runtime),
@@ -215,6 +217,7 @@ async def test_subscription_create_returns_user_facing_validation_error(tmp_path
 
     assert response.status_code == 400
     assert response.json()["detail"] == "订阅规则无效。"
+
 
 @pytest.mark.asyncio
 async def test_subscription_create_rejects_unknown_group_before_calling_service(tmp_path):
