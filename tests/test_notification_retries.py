@@ -18,7 +18,9 @@ async def test_notification_failure_uses_attempt_count_claimed_by_store(monkeypa
     bot = SimpleNamespace(type="OneBot V11", self_id="bot")
     item = SimpleNamespace(id=12, attempts=1, bot_id="bot", group_id="100")
     store = SimpleNamespace(
-        claim_due=Mock(side_effect=lambda now, ids, protocol=None: [item] if protocol == "onebot" else []),
+        claim_due=Mock(
+            side_effect=lambda now, ids, protocol=None: [item] if protocol == "onebot" else []
+        ),
         mark_failed=Mock(),
         mark_sent=Mock(),
     )
