@@ -28,15 +28,15 @@ from .rendering.renderer import CardRenderer
 from .services.arbitration import ArbitrationService
 from .services.market import MarketService
 from .services.relics import RelicService
-from .services.riven_market import RivenMarketService
-from .services.riven_values import RivenValuesService
 from .services.riven_analysis import RivenAnalysisService
 from .services.riven_detector import ImageCooldownCache
+from .services.riven_market import RivenMarketService
+from .services.riven_values import RivenValuesService
 from .services.rivens import RivenService
 from .services.trend import TrendService
+from .services.void_trader import VoidTraderService
 from .services.wiki import WikiService
 from .services.worldstate import WorldStateService
-from .services.void_trader import VoidTraderService
 from .subscriptions import SubscriptionService
 
 

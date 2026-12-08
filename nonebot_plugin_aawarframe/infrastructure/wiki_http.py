@@ -14,6 +14,7 @@ from ..models.errors import WikiChallengeError
 from .http import retry_after
 from .wiki_transport import WikiCurlTransport
 
+
 def _package_version(name: str) -> str:
     """源码部署时不要求安装发行包元数据。"""
     try:
