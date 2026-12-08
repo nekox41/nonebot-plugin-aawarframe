@@ -65,17 +65,20 @@ class RivenOCR:
             raise RuntimeError("OCR 初始化失败")
 
     @asynccontextmanager
-    async def admission(self):
+    async def admission(self, max_pending: int = MAX_ANALYSES):
         """Reserve one slot BEFORE fetching media; nested calls in the same task reuse it.
 
+        max_pending lets passive work reserve a smaller share of the global queue.
         asyncio tasks inherit ContextVars, so ownership also checks current_task().
         The counter changes without awaits and is atomic within the event loop.
         """
+        if not 1 <= max_pending <= MAX_ANALYSES:
+            raise ValueError("OCR admission limit must be between 1 and MAX_ANALYSES")
         task = asyncio.current_task()
         if task is not None and self._admission_owner.get() is task:
             yield
             return
-        if self.pending >= MAX_ANALYSES:
+        if self.pending >= max_pending:
             raise UserInputError("分析队列已满，请稍后再发。")
         self.pending += 1
         token = self._admission_owner.set(task)
