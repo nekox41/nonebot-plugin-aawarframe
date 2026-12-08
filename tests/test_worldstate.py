@@ -144,8 +144,6 @@ async def test_provider_rejects_expired_disk_snapshot_when_offline(worldstate, t
 
 @pytest.mark.parametrize("contents", ["{broken", "[]", "{}", "null"])
 async def test_provider_ignores_corrupt_or_incomplete_disk_snapshot(worldstate, tmp_path, contents):
-    from nonebot_plugin_aawarframe.providers.worldstate import WORLDSTATE_URL
-
     (tmp_path / "worldstate-latest.json").write_text(contents, encoding="utf-8")
 
     class OfflineHttp:

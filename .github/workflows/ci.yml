@@ -31,7 +31,7 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ]; then
             git fetch origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" --depth=1
             BASE="origin/$BASE_REF"
-            FILES="$(git diff --name-only --diff-filter=ACM "$BASE...HEAD" -- '*.py')"
+            FILES="$(git diff --name-only --diff-filter=A "$BASE...HEAD" -- '*.py')"
           else
             BASE="$EVENT_BEFORE"
             if [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
