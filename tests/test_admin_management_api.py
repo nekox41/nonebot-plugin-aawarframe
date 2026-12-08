@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from fastapi import FastAPI
 
 from nonebot_plugin_aawarframe.admin.control import Control
 from nonebot_plugin_aawarframe.admin.server import create_app
