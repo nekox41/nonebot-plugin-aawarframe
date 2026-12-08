@@ -47,7 +47,7 @@ jobs:
       - run: python -m compileall -q nonebot_plugin_aawarframe scripts tests
       - name: Check WebUI JavaScript syntax
         run: node --check nonebot_plugin_aawarframe/admin/static/app.js
-      - run: python -m pytest -q
+      - run: python -m pytest -n 2 --dist loadfile --durations=10 -q
       - name: Build and validate distributions
         run: |
           mkdir -p dist/ci
