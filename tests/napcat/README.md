@@ -1,6 +1,6 @@
 # NapCat 实际联调
 
-此目录提供独立的 Python 3.12 / NoneBot2 正向 WebSocket 测试入口；不会修改生产配置。
+此目录提供独立的 Python 3.12 / NoneBot2 NapCat WebSocket 客户端联调入口。测试入口使用 FastAPI Driver 并启用 httpx/websockets mixins，以满足插件 WebUI 的挂载要求；NapCat 仍由 OneBot 适配器通过客户端 WebSocket 主动连接，不会修改生产配置。
 
 ## 安装
 
