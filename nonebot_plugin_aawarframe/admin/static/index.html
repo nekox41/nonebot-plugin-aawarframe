@@ -124,7 +124,7 @@
           <label>订阅规则<input id="subscription-rule" type="text" maxlength="500" placeholder="例如：夜灵、虚空裂缝、仲裁、wm 用户名" required></label>
           <button id="create-subscription" class="button primary" type="submit">创建订阅</button>
         </div>
-        <p class="settings-hint">填写规则内容即可，不需要输入“订阅”前缀。市场用户和紫卡订阅仍会经过现有业务校验。</p>
+        <p class="settings-hint">填写规则内容即可，不需要输入“订阅”前缀。用户 ID 应属于所选群组；系统会复用现有规则校验，但不会自动查询群成员名单。</p>
         <p id="subscription-form-error" class="error" role="alert"></p>
       </form>
     </section>

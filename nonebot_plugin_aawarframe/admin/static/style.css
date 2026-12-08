@@ -643,6 +643,7 @@ input:disabled,textarea:disabled,select:disabled{background:var(--surface-second
 :root[data-theme="dark"] .bulk-toolbar{background:var(--surface-secondary)}
 :root[data-theme="dark"] .group-summary-card{background:var(--paper)}
 :root[data-theme="dark"] .acl-grid textarea{background:var(--surface-secondary);color:var(--ink)}
+:root[data-theme="dark"] .button.danger{background:var(--danger-soft);color:var(--danger);border-color:#68434b}
 @media(max-width:900px){
   .subscription-create-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .subscription-create-grid .button{width:100%}
