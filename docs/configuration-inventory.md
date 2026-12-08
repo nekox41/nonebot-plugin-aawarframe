@@ -23,7 +23,7 @@
 2. 首次启动时，`Config` 作为旧环境配置/默认值来源，`load_runtime_config()` 将其转换为 `RuntimeConfig`，写入 `registry.sqlite3` 的 `settings` 表 `app_config` 项，并创建数据目录定位文件。
 3. 定位文件存在后，启动过程根据其中的 `data_dir` 找回数据目录，不再读取插件环境变量；SQLite 中的 `app_config` 成为运行时权威配置。
 4. WebUI 通过 `/api/config` 读取设置，通过带 revision 的 `PUT /api/config` 保存设置。服务端使用 Pydantic 模型校验，并返回需要重启的字段。
-5. 当前持久化配置若缺少 `aawarframe_network_policy_version >= 1`，启动会拒绝加载并要求用户手动删除 `app_config` 记录。**这不是最终需要的迁移体验**；后续必须改成显式、可验证、可回滚的 schema migration，不能把删除配置记录当作常规升级步骤。
+5. 旧版持久化配置会自动升级到当前 schema：迁移前快照与新配置、迁移报告通过同一 SQLite 事务写入；旧版仅供世界状态使用的代理不会自动扩大为全局代理，WebUI 会展示需要人工确认的提示。高于当前版本的 schema 会明确拒绝启动，但不会修改或删除原数据。
 
 ### 2.2 当前数据文件
 
@@ -52,6 +52,7 @@
 | `aawarframe_worldstate_ttl` | `300` 秒；范围大于 0 且不超过 300 | 存在于 RuntimeConfig，但运行时固定使用 300 秒；API 也返回固定值 | 内部缓存策略，不作为用户设置 |
 | `aawarframe_market_ttl` | `60` 秒；范围大于 0 且不超过 60 | 存在于 RuntimeConfig，但运行时固定使用 60 秒；API 也返回固定值 | 内部缓存策略，不作为用户设置 |
 | `aawarframe_network_policy_version` | `1` | 配置 schema / 网络策略迁移标记，不是运行参数 | 内部 schema 元数据，不在 UI 展示 |
+| `aawarframe_config_schema_version` | `1` | RuntimeConfig 配置结构版本；旧版本自动迁移并保留快照 | 内部 schema 元数据，不在 UI 展示 |
 | `aawarframe_admin_enabled` | `True` | 仅存在于旧 `Config`；当前 WebUI 无独立启停配置 | 已过时字段；确认兼容窗口后从旧 Config 移除 |
 | `aawarframe_admin_host` | `127.0.0.1` | 仅存在于旧 `Config`；WebUI 实际挂载在 NoneBot FastAPI Driver 上 | 已过时字段；不迁入 WebUI |
 | `aawarframe_admin_port` | `8443`；旧模型范围 1024–65535 | 仅存在于旧 `Config`；实际端口由 NoneBot Driver 的 `PORT` 决定 | 宿主端口配置，不属于插件；从旧 Config 移除 |
@@ -64,8 +65,8 @@
 
 - `aawarframe_ocr_python` 没有编辑入口；目标是只读显示实际解释器，不增加模型管理功能。
 - `aawarframe_cache_dir` 只读；修改数据目录不能作为普通热更新设置。
-- `http_timeout` 同时存在于 `app_config` 与 `control.options`，虽然当前保存逻辑会同步两份，但仍是重复数据源。
-- `network_proxy` 当前 GET 响应会返回完整 URL。代理地址可能包含认证信息，后续设置 API 必须改成脱敏返回，并只在用户明确提交新值时更新。
+- `http_timeout` 以 `app_config` 中的 RuntimeConfig 为权威来源；Control 中只保留同步的运行时兼容镜像，不再单独作为配置来源。
+- `network_proxy` 已改为脱敏展示 scheme/host/port；用户名、密码、路径和查询参数不通过 GET API 返回。未提交新值时保留原代理，清除操作需要显式勾选。
 - TTL 字段在 schema 中存在，但运行时实际固定为 300 / 60 秒；不应把“显示字段”误当作可调配置。
 
 ## 4. 控制、群组与订阅数据
@@ -128,11 +129,11 @@
 
 最终移除插件专属环境变量前，必须完成以下迁移路径：
 
-1. 盘点并读取旧 `Config` 字段，只在首次迁移时导入；后续启动以 SQLite 为唯一来源。
-2. 生成逐字段迁移报告，列出导入值、默认值、忽略的废弃字段和失败原因。
-3. 对已有数据库执行带版本号的 schema migration；不得要求用户删除整个 `registry.sqlite3`，也不得无提示删除 `app_config`。
-4. 对冲突值提供明确选择或确定性的优先级；迁移前保留可恢复备份。
-5. 验证运行时已切换到新配置服务后，再删除旧环境变量读取、旧 Config 字段和过渡文档。
+1. 旧 `Config` 环境值只在首次初始化时导入；之后 SQLite 是唯一运行时来源。
+2. 已有配置按 `aawarframe_config_schema_version` 与 `aawarframe_network_policy_version` 自动迁移。
+3. 迁移前的完整快照使用独立 setting key 备份；新 `app_config`、备份和 `config_migration_report` 通过单次 SQLite 事务提交。
+4. 旧版世界状态专用代理不会自动扩大为全局代理；迁移报告会说明需要重新配置的项目。废弃的独立 admin 字段会被忽略并给出提示。
+5. 不支持高于当前版本的 schema 时明确停止启动并保护现有数据；绝不要求用户删除 `app_config` 或整个 `registry.sqlite3`。
 6. 迁移完成后，插件自己的 `AAWARFRAME_*` 环境变量不再是配置来源；NoneBot / 适配器 / 部署环境变量仍保留。
 
 ## 8. 后续实施顺序
