@@ -1,38 +1,126 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
-<link rel="icon" type="image/svg+xml" href="favicon.svg"><title>Aa Warframe · 管理控制台</title>
-<link rel="stylesheet" href="style.css"><script src="app.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f6fa">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<title>Aa Warframe · 管理控制台</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
 </head>
 <body>
+<a class="skip-link" href="#main-content">跳转到主要内容</a>
 <div id="console" class="app-shell" hidden>
-<header class="topbar"><a class="brand-lockup" href="./" aria-label="Aa Warframe 控制台首页"><img class="brand-mark" src="favicon.svg" alt="Aa Warframe"><span><strong>Aa Warframe</strong><small>PLUGIN CONTROL CENTER</small></span></a><div class="topbar-actions"><span class="connection"><i></i><span id="connection-label">已连接</span></span></div></header>
-<aside class="sidebar"><div class="sidebar-caption">WORKSPACE</div><nav aria-label="管理功能">
-<button class="nav-item active" data-view="dashboard"><span class="nav-icon">⌂</span><span>首页</span></button>
-<button class="nav-item" data-view="groups"><span class="nav-icon">▦</span><span>QQ群配置</span></button>
-<div class="sidebar-caption nav-section-label">CONFIGURATION</div>
-<button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span><span>功能设置</span></button>
-<button class="nav-item" data-view="ocr"><span class="nav-icon">◎</span><span>OCR 状态监控</span></button>
-<button class="nav-item" data-view="updates"><span class="nav-icon">⇧</span><span>版本与更新</span></button>
-</nav><div class="sidebar-bottom"><div class="sidebar-status"><span class="status-dot"></span><div><strong>本机管理服务</strong><small>无需登录</small></div></div><span class="sidebar-version">AAWARFRAME · WEBUI</span></div></aside>
-<main class="main-content">
-<section id="dashboard-view" class="page-view"><div class="page-heading"><h1>首页</h1><button id="refresh-dashboard" class="button secondary">刷新</button></div>
-<div class="stat-grid redesign-stats"><article class="stat-card"><div class="stat-top">QQ 群数量</div><strong id="group-count">—</strong></article><article class="stat-card"><div class="stat-top">插件版本</div><strong id="plugin-version">—</strong></article><article class="stat-card"><div class="stat-top">OCR 运行状态</div><strong id="ocr-state">—</strong></article></div><button class="button secondary" data-view="groups">QQ群配置</button><p id="dashboard-error" class="error"></p></section>
-<section id="groups-view" class="page-view" hidden><div class="page-heading"><h1>QQ群配置</h1></div><section class="surface-card"><input id="group-search" type="search" placeholder="搜索群名称或群号"><div class="table-wrap"><table class="data-table"><thead><tr><th>群名称 / 群头像 / 群号</th><th>群消息</th></tr></thead><tbody id="group-list"></tbody></table></div><p id="groups-error" class="error"></p></section></section>
-<section id="settings-view" class="page-view" hidden><div class="page-heading"><h1>功能设置</h1><button id="save-settings" class="button primary" type="submit" form="settings-form">保存设置</button></div>
-<form id="settings-form" class="settings-grid">
-<section class="surface-card settings-card"><h2>网络与缓存</h2><label>HTTP 请求超时（秒）<input id="cfg-http-timeout" type="number" min="1" max="60" step="1" required></label><label>网络代理地址<input id="cfg-network-proxy" type="url" placeholder="留空表示不使用代理"></label><label>世界状态缓存（秒）<input type="number" value="300" disabled></label><label>市场数据缓存（秒）<input type="number" value="60" disabled></label><p class="settings-hint">Wiki 搜索优先查询本地 SQLite 页面索引；未命中时请求 Wiki API。Wiki 请求独立直连，不经过网络代理。</p></section>
-<section class="surface-card settings-card"><h2>渲染</h2><label>最大渲染并发<select id="cfg-render-concurrency"><option value="1">1</option><option value="2">2</option></select></label><p class="settings-hint">并发修改后需要重启生效。</p></section>
-<section class="surface-card settings-card"><h2>紫卡识别</h2><label class="settings-check"><input id="cfg-riven-passive" type="checkbox">启用图片被动识别</label><label>识别阈值<input id="cfg-riven-threshold" type="number" min="0" max="1" step="0.01" required></label><label>重复识别冷却（秒）<input id="cfg-riven-cooldown" type="number" min="0" max="3600" step="1" required></label></section>
-<section class="surface-card settings-card"><h2>管理台</h2><p class="settings-hint">WebUI 与机器人共用 NoneBot FastAPI Driver 的监听地址和端口。</p><p class="settings-hint">访问路径：/aawarframe/。仅允许本机访问，无需登录。远程管理请使用 SSH 本地端口转发。</p><label>数据目录<input id="cfg-data-dir" type="text" readonly></label></section>
-<p id="settings-error" class="error" role="alert"></p><div class="form-footer"><span id="settings-status" class="muted">—</span><button class="button primary" type="submit">保存设置</button></div></form></section>
-<section id="ocr-view" class="page-view" hidden><div class="page-heading"><div><h1>OCR 状态监控</h1><p class="page-description">监控识别进程、Python 环境、运行依赖与模型文件。</p></div><button id="refresh-ocr" class="button secondary">立即刷新</button></div>
-<div class="stat-grid"><article class="stat-card"><div class="stat-top">识别进程</div><strong id="ocr-process-state">检查中…</strong><p id="ocr-process-detail" class="settings-hint">—</p></article><article class="stat-card"><div class="stat-top">Python 环境</div><strong id="ocr-python-state">检查中…</strong><p id="ocr-python-detail" class="settings-hint">—</p></article><article class="stat-card"><div class="stat-top">整体可用性</div><strong id="ocr-ready-state">检查中…</strong><p id="ocr-ready-detail" class="settings-hint">—</p></article></div>
-<section class="surface-card settings-extra"><div class="section-heading"><div><h2>运行依赖</h2><p class="muted">由 OCR 实际使用的 Python 解释器检测。</p></div><span id="ocr-dependency-count" class="heading-count">—</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>依赖</th><th>版本</th><th>状态</th></tr></thead><tbody id="ocr-dependencies"></tbody></table></div></section>
-<section class="surface-card settings-extra"><div class="section-heading"><div><h2>模型文件</h2><p class="muted">随插件发布的模型与词典文件。</p></div><span id="ocr-model-count" class="heading-count">—</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>文件</th><th>大小</th><th>状态</th></tr></thead><tbody id="ocr-models"></tbody></table></div></section>
-<section id="ocr-diagnostics" class="surface-card settings-extra" hidden><h2>诊断信息</h2><pre id="ocr-diagnostics-text"></pre></section><p id="ocr-updated-at" class="muted">—</p><p id="ocr-error" class="error" role="alert"></p></section>
-<section id="updates-view" class="page-view" hidden><div class="page-heading"><h1>版本与更新</h1><button id="check-updates" class="button secondary">检查更新</button></div><section class="surface-card settings-card"><h2>当前安装版本：<span id="installed-version">—</span></h2><p id="update-status" class="settings-hint">尚未检查最新版本。</p><p>最新 Release：<strong id="latest-version">—</strong></p><p id="release-published" class="settings-hint"></p><a id="release-link" href="https://github.com/nekox41/nonebot-plugin-aawarframe/releases" target="_blank" rel="noopener noreferrer">查看 Release 与更新说明</a><p id="release-notes" class="settings-hint"></p><p class="settings-hint">此页面仅检查版本并查看更新说明；插件更新请通过你的 NoneBot 部署方式完成。</p><p id="updates-error" class="error" role="alert"></p></section></section>
-<footer class="page-footer"><span>AA WARFRAME · BUILT FOR TENNO</span><span>By. Aameow</span></footer>
-</main></div><div id="toast" class="toast" role="status" aria-live="polite"></div>
-</body></html>
+<header class="topbar">
+  <a class="brand-lockup" href="./" aria-label="Aa Warframe 控制台首页">
+    <img class="brand-mark" src="favicon.svg" alt="">
+    <span><strong>Aa Warframe</strong><small>PLUGIN CONTROL CENTER</small></span>
+  </a>
+  <div class="topbar-actions">
+    <span class="connection" role="status"><i aria-hidden="true"></i><span id="connection-label">本机管理</span></span>
+    <span class="topbar-divider" aria-hidden="true"></span>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换深色主题" aria-pressed="false" title="切换深色主题">
+      <span class="theme-toggle-icon" aria-hidden="true">◐</span><span class="theme-toggle-label">深色模式</span>
+    </button>
+  </div>
+</header>
+
+<aside class="sidebar" aria-label="主导航">
+  <div class="sidebar-nav-group">
+    <div class="sidebar-caption">WORKSPACE</div>
+    <nav aria-label="工作区">
+      <button class="nav-item active" type="button" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span><span>总览</span></button>
+      <button class="nav-item" type="button" data-view="groups"><span class="nav-icon" aria-hidden="true">▦</span><span>QQ群管理</span></button>
+    </nav>
+  </div>
+  <div class="sidebar-nav-group">
+    <div class="sidebar-caption">CONFIGURATION</div>
+    <nav aria-label="配置与运行">
+      <button class="nav-item" type="button" data-view="settings"><span class="nav-icon" aria-hidden="true">⚙</span><span>功能设置</span></button>
+      <button class="nav-item" type="button" data-view="ocr"><span class="nav-icon" aria-hidden="true">◎</span><span>OCR 状态</span></button>
+      <button class="nav-item" type="button" data-view="updates"><span class="nav-icon" aria-hidden="true">⇧</span><span>版本与更新</span></button>
+    </nav>
+  </div>
+  <div class="sidebar-bottom">
+    <div class="sidebar-status">
+      <span class="status-dot" aria-hidden="true"></span>
+      <div><strong>本机访问保护</strong><small>仅允许本机访问</small></div>
+    </div>
+    <span class="sidebar-version">AAWARFRAME · WEBUI</span>
+  </div>
+</aside>
+
+<main id="main-content" class="main-content" tabindex="-1">
+  <div class="page-context" aria-live="polite"><span>控制中心</span><span aria-hidden="true">/</span><strong id="current-page-name">总览</strong></div>
+
+  <section id="dashboard-view" class="page-view" aria-labelledby="dashboard-title">
+    <div class="page-heading">
+      <div><p class="eyebrow">WORKSPACE</p><h1 id="dashboard-title">总览</h1><p class="page-description">在这里查看 Aa Warframe 的运行概况，并快速进入常用管理功能。</p></div>
+      <button id="refresh-dashboard" class="button secondary" type="button"><span aria-hidden="true">↻</span>刷新状态</button>
+    </div>
+    <div class="stat-grid redesign-stats">
+      <article class="stat-card"><div class="stat-top">QQ 群数量<span class="stat-icon" aria-hidden="true">▦</span></div><strong id="group-count">—</strong><small>已接入管理的群组</small></article>
+      <article class="stat-card"><div class="stat-top">插件版本<span class="stat-icon" aria-hidden="true">⇧</span></div><strong id="plugin-version">—</strong><small>当前安装版本</small></article>
+      <article class="stat-card"><div class="stat-top">OCR 运行状态<span class="stat-icon" aria-hidden="true">◎</span></div><strong id="ocr-state">—</strong><small>识别工作进程状态</small></article>
+    </div>
+    <div class="dashboard-grid">
+      <section class="surface-card dashboard-quick-access" aria-labelledby="quick-access-title">
+        <div class="section-heading"><div><p class="eyebrow">QUICK ACCESS</p><h2 id="quick-access-title">常用管理入口</h2></div></div>
+        <div class="quick-access-list">
+          <button class="quick-link" type="button" data-view="groups"><span class="quick-link-icon" aria-hidden="true">群</span><span><strong>QQ 群管理</strong><small>查看已接入群组并控制群消息开关</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></button>
+          <button class="quick-link" type="button" data-view="settings"><span class="quick-link-icon" aria-hidden="true">设</span><span><strong>功能设置</strong><small>管理网络、渲染和紫卡识别参数</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></button>
+          <button class="quick-link" type="button" data-view="ocr"><span class="quick-link-icon" aria-hidden="true">OCR</span><span><strong>OCR 状态</strong><small>检查 Python 依赖与模型完整性</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></button>
+          <button class="quick-link" type="button" data-view="updates"><span class="quick-link-icon" aria-hidden="true">版</span><span><strong>版本与更新</strong><small>查看当前版本和最新 Release</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></button>
+        </div>
+      </section>
+      <section class="surface-card dashboard-info" aria-labelledby="dashboard-info-title">
+        <div class="section-heading"><div><p class="eyebrow">ABOUT THIS CONSOLE</p><h2 id="dashboard-info-title">管理控制台</h2></div><span class="live-pill"><i aria-hidden="true"></i>LOCAL</span></div>
+        <p>Aa Warframe WebUI 由 NoneBot 的 FastAPI 服务承载，与机器人共用服务入口。</p>
+        <div class="dashboard-info-note"><strong>安全提示</strong><span>管理接口仅接受本机访问。需要远程管理时，请使用 SSH 本地端口转发，不要直接暴露服务端口。</span></div>
+      </section>
+    </div>
+    <p id="dashboard-error" class="error" role="alert"></p>
+  </section>
+
+  <section id="groups-view" class="page-view" aria-labelledby="groups-title" hidden>
+    <div class="page-heading"><div><p class="eyebrow">WORKSPACE</p><h1 id="groups-title">QQ群管理</h1><p class="page-description">查看机器人已接入的群组，并控制是否接收该群的消息。</p></div><span id="groups-count" class="heading-count">—</span></div>
+    <section class="surface-card">
+      <div class="list-toolbar"><div><h2>已接入群组</h2><p class="muted">群资料由当前 OneBot 适配器提供。</p></div><label class="search-field"><span class="sr-only">搜索群名称或群号</span><input id="group-search" type="search" placeholder="搜索群名称或群号" autocomplete="off"></label></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>群组</th><th>群消息</th></tr></thead><tbody id="group-list"></tbody></table></div>
+      <p id="groups-error" class="error" role="alert"></p>
+    </section>
+  </section>
+
+  <section id="settings-view" class="page-view" aria-labelledby="settings-title" hidden>
+    <div class="page-heading"><div><p class="eyebrow">CONFIGURATION</p><h1 id="settings-title">功能设置</h1><p class="page-description">调整插件运行参数。保存后会明确提示设置是否需要重启生效。</p></div><button id="save-settings" class="button primary" type="submit" form="settings-form">保存设置</button></div>
+    <form id="settings-form" class="settings-grid">
+      <section class="surface-card settings-card"><h2>网络与缓存</h2><label>HTTP 请求超时（秒）<input id="cfg-http-timeout" type="number" min="1" max="60" step="1" required></label><label>网络代理地址<input id="cfg-network-proxy" type="url" placeholder="留空表示不使用代理"></label><label>世界状态缓存（秒）<input type="number" value="300" disabled></label><label>市场数据缓存（秒）<input type="number" value="60" disabled></label><p class="settings-hint">Wiki 搜索优先查询本地 SQLite 页面索引；未命中时请求 Wiki API。Wiki 请求独立直连，不经过网络代理。</p></section>
+      <section class="surface-card settings-card"><h2>渲染</h2><label>最大渲染并发<select id="cfg-render-concurrency"><option value="1">1</option><option value="2">2</option></select></label><p class="settings-hint">并发修改后需要重启生效。</p></section>
+      <section class="surface-card settings-card"><h2>紫卡识别</h2><label class="settings-check"><input id="cfg-riven-passive" type="checkbox">启用图片被动识别</label><label>识别阈值<input id="cfg-riven-threshold" type="number" min="0" max="1" step="0.01" required></label><label>重复识别冷却（秒）<input id="cfg-riven-cooldown" type="number" min="0" max="3600" step="1" required></label></section>
+      <section class="surface-card settings-card"><h2>管理服务</h2><p class="settings-hint">WebUI 与机器人共用 NoneBot FastAPI Driver 的监听地址和端口。</p><p class="settings-hint">访问路径：/aawarframe/。仅允许本机访问，无需登录。远程管理请使用 SSH 本地端口转发。</p><label>数据目录<input id="cfg-data-dir" type="text" readonly></label></section>
+      <p id="settings-error" class="error" role="alert"></p>
+      <div class="form-footer"><span id="settings-status" class="muted" role="status">—</span><button class="button primary" type="submit">保存设置</button></div>
+    </form>
+  </section>
+
+  <section id="ocr-view" class="page-view" aria-labelledby="ocr-title" hidden>
+    <div class="page-heading"><div><p class="eyebrow">RIVEN RECOGNITION</p><h1 id="ocr-title">OCR 状态</h1><p class="page-description">监控识别进程、Python 环境、运行依赖与模型文件。</p></div><button id="refresh-ocr" class="button secondary" type="button">立即刷新</button></div>
+    <div class="stat-grid"><article class="stat-card"><div class="stat-top">识别进程</div><strong id="ocr-process-state">检查中…</strong><p id="ocr-process-detail" class="settings-hint">—</p></article><article class="stat-card"><div class="stat-top">Python 环境</div><strong id="ocr-python-state">检查中…</strong><p id="ocr-python-detail" class="settings-hint">—</p></article><article class="stat-card"><div class="stat-top">整体可用性</div><strong id="ocr-ready-state">检查中…</strong><p id="ocr-ready-detail" class="settings-hint">—</p></article></div>
+    <section class="surface-card settings-extra"><div class="section-heading"><div><h2>运行依赖</h2><p class="muted">由 OCR 实际使用的 Python 解释器检测。</p></div><span id="ocr-dependency-count" class="heading-count">—</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>依赖</th><th>版本</th><th>状态</th></tr></thead><tbody id="ocr-dependencies"></tbody></table></div></section>
+    <section class="surface-card settings-extra"><div class="section-heading"><div><h2>模型文件</h2><p class="muted">随插件发布的模型与词典文件。</p></div><span id="ocr-model-count" class="heading-count">—</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>文件</th><th>大小</th><th>状态</th></tr></thead><tbody id="ocr-models"></tbody></table></div></section>
+    <section id="ocr-diagnostics" class="surface-card settings-extra" hidden><h2>诊断信息</h2><pre id="ocr-diagnostics-text"></pre></section><p id="ocr-updated-at" class="muted">—</p><p id="ocr-error" class="error" role="alert"></p>
+  </section>
+
+  <section id="updates-view" class="page-view" aria-labelledby="updates-title" hidden>
+    <div class="page-heading"><div><p class="eyebrow">RELEASES</p><h1 id="updates-title">版本与更新</h1><p class="page-description">查看当前安装版本、最新正式 Release 和更新说明。</p></div><button id="check-updates" class="button secondary" type="button">检查更新</button></div>
+    <section class="surface-card settings-card"><h2>当前安装版本：<span id="installed-version">—</span></h2><p id="update-status" class="settings-hint">尚未检查最新版本。</p><p>最新 Release：<strong id="latest-version">—</strong></p><p id="release-published" class="settings-hint"></p><a id="release-link" href="https://github.com/nekox41/nonebot-plugin-aawarframe/releases" target="_blank" rel="noopener noreferrer">查看 Release 与更新说明</a><p id="release-notes" class="settings-hint"></p><p class="settings-hint">此页面仅检查版本并查看更新说明；插件更新请通过你的 NoneBot 部署方式完成。</p><p id="updates-error" class="error" role="alert"></p></section>
+  </section>
+
+  <footer class="page-footer"><span>AA WARFRAME · BUILT FOR TENNO</span><span>By. Aameow</span></footer>
+</main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
