@@ -84,13 +84,28 @@ async def _download_segment_image(bot, segment) -> bytes | None:
     return None
 
 
-async def extract_message_images(bot, event) -> list[bytes]:
-    """提取消息正文中的所有图片字节，用于被动匹配（忽略引用消息）。"""
+async def extract_message_images(
+    bot,
+    event,
+    *,
+    max_images: int = 2,
+    max_total_bytes: int = 24 * 1024 * 1024,
+) -> list[bytes]:
+    """提取有限数量的消息正文图片，并限制累计字节数（忽略引用消息）。"""
     results = []
+    total_bytes = 0
+    examined = 0
     for segment in image_segments(event.message):
+        if examined >= max_images:
+            break
+        examined += 1
         data = await _download_segment_image(bot, segment)
-        if data is not None:
-            results.append(data)
+        if data is None:
+            continue
+        if total_bytes + len(data) > max_total_bytes:
+            break
+        results.append(data)
+        total_bytes += len(data)
     return results
 
 

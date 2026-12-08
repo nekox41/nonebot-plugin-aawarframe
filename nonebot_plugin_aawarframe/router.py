@@ -19,11 +19,15 @@ from nonebot.typing import T_State
 from nonebot_plugin_aawarframe.bootstrap import get_runtime
 from nonebot_plugin_aawarframe.commands.router import dispatch, response
 from nonebot_plugin_aawarframe.infrastructure.riven_ocr import MAX_ANALYSES
+from nonebot_plugin_aawarframe.models.errors import UserInputError
 from nonebot_plugin_aawarframe.protocols.message import Message, MessageSegment
 from nonebot_plugin_aawarframe.services.riven_detector import riven_confidence
 
 logger = logging.getLogger(__name__)
 _task: asyncio.Task | None = None
+MAX_PASSIVE_ANALYSES = max(1, MAX_ANALYSES // 2)
+MAX_PASSIVE_IMAGES = 2
+MAX_PASSIVE_IMAGE_BYTES = 24 * 1024 * 1024
 
 def protocol(bot: Bot) -> str | None:
     name = getattr(bot, "type", None)
@@ -64,24 +68,41 @@ async def read_image(bot: Bot, event: Event) -> bytes:
 
 
 async def read_message_images(bot: Bot, event: Event) -> list[bytes]:
-    """提取消息正文中的所有图片字节，用于被动匹配（忽略引用消息）。"""
+    """提取有限数量的消息正文图片，限制累计字节数并忽略引用消息。"""
     if protocol(bot) == "onebot":
         from .media_onebot import extract_message_images
-        return await extract_message_images(bot, event)
+
+        return await extract_message_images(
+            bot,
+            event,
+            max_images=MAX_PASSIVE_IMAGES,
+            max_total_bytes=MAX_PASSIVE_IMAGE_BYTES,
+        )
     if protocol(bot) == "qq":
         from .media_qq import download_image
+
         results = []
+        total_bytes = 0
+        examined = 0
         for item in event.get_message():
             if item.type != "image":
                 continue
+            if examined >= MAX_PASSIVE_IMAGES:
+                break
+            examined += 1
             url = item.data.get("url")
-            if isinstance(url, str):
-                try:
-                    data = await download_image(url)
-                except Exception:
-                    continue
-                if data is not None:
-                    results.append(data)
+            if not isinstance(url, str):
+                continue
+            try:
+                data = await download_image(url)
+            except Exception:
+                continue
+            if data is None:
+                continue
+            if total_bytes + len(data) > MAX_PASSIVE_IMAGE_BYTES:
+                break
+            results.append(data)
+            total_bytes += len(data)
         return results
     return []
 
@@ -287,7 +308,7 @@ def setup():
         riven_cmd = next((c for c in control.settings.commands if c.feature == "riven_analysis"), None)
         if riven_cmd is not None and (not riven_cmd.enabled or not riven_cmd.acl.permits(user_id, group_id)):
             return False
-        return runtime.ocr.pending < max(1, MAX_ANALYSES // 2)
+        return runtime.ocr.pending < MAX_PASSIVE_ANALYSES
 
     passive_matcher = on_message(rule=passive_rule, block=False, priority=50)
 
@@ -295,49 +316,54 @@ def setup():
     async def passive_handle(bot: Bot, event: Event):
         runtime = get_runtime()
         ocr = runtime.ocr
-        if ocr.pending >= max(1, MAX_ANALYSES // 2):
-            return
         try:
-            async with asyncio.timeout(25):
-                async with ocr.download_slots:
-                    images = await read_message_images(bot, event)
+            # 先原子占用被动识别配额，再下载媒体；与主动 OCR 共用全局计数。
+            async with ocr.admission(max_pending=MAX_PASSIVE_ANALYSES):
+                async with asyncio.timeout(25):
+                    async with ocr.download_slots:
+                        images = await read_message_images(bot, event)
+                if not images:
+                    return
+
+                _, group_id, user_id = session(bot, event)
+                scope = group_id or f"user:{user_id}"
+                threshold = runtime.config.aawarframe_riven_passive_threshold
+                cooldown = runtime.config.aawarframe_riven_passive_cooldown
+                msg_id = _event_message_id(bot, event)
+
+                for image in images:
+                    # 模板匹配是同步 CPU 工作，不能阻塞 NoneBot 的事件循环。
+                    hit = await asyncio.to_thread(riven_confidence, image)
+                    if hit is None:
+                        continue
+                    score, dhash = hit
+                    if score < threshold:
+                        continue
+                    if runtime.riven_cooldown.seen_recently(scope, image, dhash, cooldown):
+                        continue
+                    runtime.riven_cooldown.mark(scope, image, dhash, cooldown)
+                    try:
+                        card = await runtime.riven_analysis.query(image)
+                    except Exception:
+                        logger.debug("被动紫卡识别未通过校验 (score=%.3f)", score, exc_info=True)
+                        continue
+
+                    rendered = await response(card, runtime)
+                    out = Message()
+                    if msg_id is not None and (
+                        protocol(bot) == "onebot" or getattr(event, "channel_id", None)
+                    ):
+                        out.append(MessageSegment.reply(msg_id))
+                    out.extend(rendered)
+                    try:
+                        await reply(bot, event, out)
+                    except Exception:
+                        logger.debug("被动紫卡回复发送失败", exc_info=True)
+        except UserInputError:
+            # 被动识别队列已满时静默丢弃，不影响正常群聊。
+            return
         except Exception:
-            logger.debug("被动紫卡匹配下载图片失败", exc_info=True)
-            return
-        if not images:
-            return
-
-        _, group_id, user_id = session(bot, event)
-        scope = group_id or f"user:{user_id}"
-        threshold = runtime.config.aawarframe_riven_passive_threshold
-        cooldown = runtime.config.aawarframe_riven_passive_cooldown
-        msg_id = _event_message_id(bot, event)
-
-        for image in images:
-            hit = riven_confidence(image)
-            if hit is None:
-                continue
-            score, dhash = hit
-            if score < threshold:
-                continue
-            if runtime.riven_cooldown.seen_recently(scope, image, dhash, cooldown):
-                continue
-            runtime.riven_cooldown.mark(scope, image, dhash, cooldown)
-            try:
-                card = await runtime.riven_analysis.query(image)
-            except Exception:
-                logger.debug("被动紫卡识别未通过校验 (score=%.3f)", score, exc_info=True)
-                continue
-
-            rendered = await response(card, runtime)
-            out = Message()
-            if msg_id is not None and (protocol(bot) == "onebot" or getattr(event, "channel_id", None)):
-                out.append(MessageSegment.reply(msg_id))
-            out.extend(rendered)
-            try:
-                await reply(bot, event, out)
-            except Exception:
-                logger.debug("被动紫卡回复发送失败", exc_info=True)
+            logger.debug("被动紫卡识别任务失败", exc_info=True)
 
     driver = get_driver()
 
