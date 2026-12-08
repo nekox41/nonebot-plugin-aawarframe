@@ -11,7 +11,8 @@
 - NoneBot 自身的 Driver、HTTP 监听端口、插件加载列表、命令前缀等宿主配置，例如 `DRIVER`、`PORT`、`command_start`。
 - QQ 官方、OneBot 等适配器的 AppID、Token、Secret、反向/正向 WebSocket 地址及平台凭据。
 - Python 解释器、虚拟环境、系统字体、Playwright 浏览器和容器挂载等部署环境。
-- 测试联调专用的 `NAPCAT_*`、`TEST_QQ`、`TEST_GROUP`、`FONTCONFIG_FILE`、`PLAYWRIGHT_BROWSERS_PATH` 和 `AAWARFRAME_WORLDSTATE_PROXY`。这些变量只服务于 `tests/napcat`，不应进入生产 WebUI。
+- 测试联调专用的 `NAPCAT_*`、`TEST_QQ`、`TEST_GROUP`、`FONTCONFIG_FILE` 和 `PLAYWRIGHT_BROWSERS_PATH`。这些变量只服务于 `tests/napcat`，不应进入生产 WebUI。
+- `AAWARFRAME_WORLDSTATE_PROXY` 是历史版本的插件配置名；升级时只捕获并在迁移报告中提示，不会自动应用为全局代理。
 
 **不要将宿主环境变量或适配器凭据复制到插件配置中心。** WebUI 继续只允许本机访问；远程访问应使用 SSH 本地端口转发。
 
@@ -43,6 +44,7 @@
 |---|---|---|---|
 | `aawarframe_cache_dir` | `data/aawarframe`；Path | 首次启动确定数据目录，随后由 bootstrap 指针定位；WebUI 只读展示 | 系统 / 数据目录；迁移或更改目录必须有独立、可验证的搬迁流程 |
 | `aawarframe_network_proxy` | `None`；HttpUrl 或空值 | WebUI 可修改；普通 HTTP、市场、世界状态、图片等使用，Wiki 使用独立直连客户端 | 网络设置；若 URL 含用户名/密码，必须脱敏显示，读取接口不得回显凭据 |
+| `aawarframe_worldstate_proxy` | 旧版可选 URL | 仅作为迁移识别字段；不自动迁入全局代理，避免改变旧配置的代理作用范围 | 迁移报告中提示用户人工确认后重新配置 |
 | `aawarframe_http_timeout` | `30`；大于 0 且不超过 60 秒 | WebUI 可修改并立即应用；同时还存在 `Control.Settings.options.http_timeout` 的重复副本 | 网络设置；合并为唯一权威字段，删除重复存储 |
 | `aawarframe_render_concurrency` | `2`；范围 1–2 | WebUI 可修改；当前变更需要重启渲染器 | 性能 / 渲染设置；明确标记生效方式 |
 | `aawarframe_ocr_python` | `None`；可选解释器路径 | 不在设置表单中编辑；OCR 状态页展示实际使用的解释器，未指定时使用当前 Python | OCR 状态信息；保持只读，不扩展为模型下载、导入或切换功能 |
