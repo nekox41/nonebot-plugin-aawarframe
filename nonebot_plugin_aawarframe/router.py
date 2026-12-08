@@ -217,8 +217,10 @@ async def notifications():
                         raise
                     except Exception as exc:
                         logger.exception("订阅通知发送失败")
-                        store.mark_failed(item.id, item.attempts + 1,
-                                          datetime.now(timezone.utc), type(exc).__name__)
+                        store.mark_failed(
+                            item.id, item.attempts,
+                            datetime.now(timezone.utc), type(exc).__name__,
+                        )
                     else:
                         store.mark_sent(item.id, datetime.now(timezone.utc))
         except asyncio.CancelledError:
