@@ -274,6 +274,39 @@ class SubscriptionStore:
             rows = self.db.execute("SELECT * FROM subscriptions").fetchall()
         return [self._subscription(row) for row in rows]
 
+    def all_active_with_status(self) -> list[tuple[Subscription, str]]:
+        """Admin overview: subscriptions with their latest poll status in one query."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT s.*, p.last_status FROM subscriptions s "
+                "LEFT JOIN subscription_poll_state p ON p.subscription_id=s.id "
+                "ORDER BY s.bot_id, s.group_id, s.kind, s.id"
+            ).fetchall()
+        return [
+            (self._subscription(row), row["last_status"] or "等待首次检查")
+            for row in rows
+        ]
+
+    def group_counts(self) -> dict[str, int]:
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT bot_id, group_id, COUNT(*) AS total "
+                "FROM subscriptions GROUP BY bot_id, group_id"
+            ).fetchall()
+        return {
+            f"{row['bot_id']}/{row['group_id']}": row["total"]
+            for row in rows
+        }
+
+    def remove_admin(self, subscription_id: int) -> bool:
+        """Remove one subscription from the local-only admin console."""
+        with self.lock, self.db:
+            return bool(
+                self.db.execute(
+                    "DELETE FROM subscriptions WHERE id=?", (subscription_id,)
+                ).rowcount
+            )
+
     def remove(self, subscription_id: int, bot_id: str, group_id: str, user_id: str) -> bool:
         with self.lock, self.db:
             return bool(self.db.execute(
