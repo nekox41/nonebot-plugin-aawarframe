@@ -47,7 +47,13 @@ class Runtime:
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
         self.grq = grq or GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
-        self.config_revision = self.grq.read_setting("app_config", config.persisted())[1]
+        stored_config, stored_revision = self.grq.read_setting("app_config", None)
+        if stored_config is None or stored_config != config.persisted():
+            self.config_revision = self.grq.write_setting(
+                "app_config", config.persisted(), stored_revision
+            )
+        else:
+            self.config_revision = stored_revision
         configure_grq(self.grq)
         self.arbitration = ArbitrationService(self.grq, config.aawarframe_cache_dir)
         self.control = Control(
@@ -56,9 +62,6 @@ class Runtime:
         )
         # app_config 是网络超时的权威来源；缓存 TTL 已固定，不再从旧 Control 配置读取。
         self.control.settings.options.http_timeout = self.config.aawarframe_http_timeout
-        self.config_revision = self.grq.write_setting(
-            "app_config", self.config.persisted(), self.config_revision
-        )
         self.http = HttpClient(30, proxy=str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None)
         # 普通 HTTP 请求共用网络代理；Wiki 使用独立直连客户端。
         self.world_http = self.http

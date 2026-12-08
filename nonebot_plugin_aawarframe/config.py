@@ -32,6 +32,7 @@ class RuntimeConfig(BaseModel):
     aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
     aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
     aawarframe_network_policy_version: int = 1
+    aawarframe_config_schema_version: int = 1
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
@@ -80,7 +81,7 @@ def resolve_data_dir(legacy_dir: Path) -> Path:
 
 
 def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
-    """Load the current config schema. Older persisted schemas require a clean reset."""
+    """Load, validate, and safely migrate persisted runtime configuration."""
     raw, revision = registry.read_setting("app_config", None)
     if raw is None:
         settings = RuntimeConfig.model_validate(legacy.model_dump())
@@ -90,11 +91,67 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         return settings
 
     raw = dict(raw)
-    if int(raw.get("aawarframe_network_policy_version", 0)) < 1:
+    try:
+        schema_version = int(raw.get("aawarframe_config_schema_version", 0))
+        network_policy_version = int(raw.get("aawarframe_network_policy_version", 0))
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("AaWarframe 配置版本字段损坏，已停止启动以保护现有配置。") from exc
+
+    current_schema = 1
+    current_network_policy = 1
+    if schema_version > current_schema or network_policy_version > current_network_policy:
         raise RuntimeError(
-            "AaWarframe 配置格式已更新且不再兼容旧配置。请备份后删除旧的 app_config 配置记录，"
-            "再重新启动插件以生成全新配置。"
+            "当前插件版本不支持更高版本的配置格式。请升级插件，不要删除或覆盖现有配置。"
         )
+
+    if schema_version < current_schema or network_policy_version < current_network_policy:
+        original = dict(raw)
+        warnings = []
+        if raw.get("aawarframe_worldstate_proxy") and not raw.get("aawarframe_network_proxy"):
+            warnings.append(
+                "检测到旧版世界状态代理配置。为避免将原本仅用于世界状态的代理意外扩大为全局代理，"
+                "该值未自动启用；请在网络设置中重新配置。旧配置快照已备份。"
+            )
+        deprecated = sorted(
+            key
+            for key in ("aawarframe_admin_enabled", "aawarframe_admin_host", "aawarframe_admin_port")
+            if key in raw
+        )
+        if deprecated:
+            warnings.append(
+                "旧版独立管理服务配置已废弃，WebUI 现在复用 NoneBot FastAPI Driver。"
+            )
+
+        raw["aawarframe_config_schema_version"] = current_schema
+        raw["aawarframe_network_policy_version"] = current_network_policy
+        settings = RuntimeConfig.model_validate(raw)
+        settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
+
+        backup_key = f"app_config_legacy_s{schema_version}_n{network_policy_version}"
+        backup, backup_revision = registry.read_setting(backup_key, None)
+        _, report_revision = registry.read_setting("config_migration_report", None)
+        updates = {
+            "app_config": settings.persisted(),
+            "config_migration_report": {
+                "from_schema_version": schema_version,
+                "from_network_policy_version": network_policy_version,
+                "to_schema_version": current_schema,
+                "to_network_policy_version": current_network_policy,
+                "backup_key": backup_key,
+                "warnings": warnings,
+                "summary": "配置格式已自动升级；迁移前的完整快照已保留，可用于排查和恢复。",
+            },
+        }
+        revisions = {
+            "app_config": revision,
+            "config_migration_report": report_revision,
+        }
+        if backup is None:
+            updates[backup_key] = original
+            revisions[backup_key] = backup_revision
+        registry.write_settings(updates, revisions)
+        return settings
+
     settings = RuntimeConfig.model_validate(raw)
     settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
     return settings

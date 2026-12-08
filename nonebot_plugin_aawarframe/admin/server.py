@@ -241,8 +241,12 @@ def create_app(runtime):
     @app.get("/api/config")
     async def get_config():
         config = runtime.config
+        migration_report = None
+        if hasattr(grq, "read_setting"):
+            migration_report, _ = grq.read_setting("config_migration_report", None)
         return {
             "revision": runtime.config_revision,
+            "migration_report": migration_report,
             "values": {
                 "http_timeout": config.aawarframe_http_timeout,
                 "network_proxy_configured": bool(config.aawarframe_network_proxy),
