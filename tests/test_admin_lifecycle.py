@@ -223,3 +223,39 @@ async def test_ocr_status_monitor_uses_safe_python_path_and_reports_models(tmp_p
     assert data["ready"] is True
     assert len(data["models"]) == 4
     assert all(item["exists"] and item["verified"] for item in data["models"])
+
+async def test_group_list_rejects_untrusted_avatar_urls(tmp_path, monkeypatch):
+    from nonebot_plugin_aawarframe.admin.server import create_app
+
+    class Bot:
+        async def get_group_info(self, *, group_id):
+            return {
+                "group_id": group_id,
+                "group_name": "Warframe Tenno",
+                "group_avatar": "https://attacker.example/avatar.png",
+            }
+
+    monkeypatch.setattr("nonebot.get_bots", lambda: {"bot-1": Bot()})
+    runtime = SimpleNamespace(
+        grq=object(),
+        control=SimpleNamespace(groups={"bot-1/123456789": True}),
+        config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
+        renderer=None,
+    )
+    response = await request(create_app(runtime), "/api/groups")
+
+    assert response.status_code == 200
+    assert response.json()["items"][0]["avatar"] is None
+
+
+async def test_webui_csp_allows_only_known_qq_avatar_hosts(tmp_path):
+    from nonebot_plugin_aawarframe.admin.server import create_app
+
+    response = await request(create_app(SimpleNamespace(grq=object())), "/api/session")
+    policy = response.headers["content-security-policy"]
+
+    assert "https://p.qlogo.cn" in policy
+    assert "https://gchat.qpic.cn" in policy
+    assert "https://q.qlogo.cn" in policy
+    assert "img-src 'self' data: https:" not in policy
+

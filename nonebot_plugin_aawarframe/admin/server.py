@@ -25,6 +25,29 @@ OCR_MODEL_FILES = (
 OCR_STATUS_CACHE_SECONDS = 30
 OCR_REQUIRED_DEPENDENCIES = frozenset({"PIL", "cv2", "numpy", "rapidocr", "onnxruntime"})
 
+GROUP_AVATAR_HOSTS = frozenset({"p.qlogo.cn", "gchat.qpic.cn", "q.qlogo.cn"})
+
+
+def safe_group_avatar(value):
+    """Only expose QQ's known HTTPS avatar hosts to the WebUI."""
+    if not isinstance(value, str):
+        return None
+    candidate = value.strip()
+    try:
+        parsed = urlsplit(candidate)
+        port = parsed.port
+    except ValueError:
+        return None
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in GROUP_AVATAR_HOSTS
+        or parsed.username is not None
+        or parsed.password is not None
+        or port not in (None, 443)
+    ):
+        return None
+    return candidate
+
 
 class RuntimeConfigInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -129,7 +152,7 @@ def create_app(runtime):
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
             "X-Frame-Options": "DENY",
-            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://p.qlogo.cn https://gchat.qpic.cn https://q.qlogo.cn; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         })
         return response
 
@@ -393,8 +416,9 @@ print(json.dumps(data))
                 avatar = info.get("group_avatar") or info.get("avatar_url") or info.get("avatar")
                 if not avatar and number:
                     avatar = f"https://p.qlogo.cn/gh/{number}/{number}/100/"
+                avatar = safe_group_avatar(avatar)
                 cached = {"name":name or (f"QQ群 {number}" if number else ""),"number":number,
-                          "avatar":str(avatar) if avatar else None,"checked_at":now}
+                          "avatar":avatar,"checked_at":now}
                 cache[key] = cached
             items.append({"bot_id":bot_id,"group_id":group_id,"name":cached["name"],
                           "number":cached["number"],"avatar":cached["avatar"],"enabled":enabled})
