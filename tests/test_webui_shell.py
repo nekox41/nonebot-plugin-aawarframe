@@ -87,3 +87,15 @@ def test_subscription_row_group_name_is_resolved_in_each_render_scope():
     assert "function subscriptionGroupName(item)" in script
     assert script.count("const groupName=subscriptionGroupName(item)") == 2
 
+def test_settings_ui_uses_revision_safe_secret_aware_proxy_and_reset_controls():
+    script = (ROOT / "app.js").read_text(encoding="utf-8")
+    markup = (ROOT / "index.html").read_text(encoding="utf-8")
+
+    assert "configRevision" in script
+    assert "network_proxy_configured" in script
+    assert "cfg-network-proxy-clear" in script
+    assert "config/reset" in script
+    assert 'id="settings-search"' in markup
+    assert 'id="reset-all-settings"' in markup
+    assert 'data-reset-group="network"' in markup
+

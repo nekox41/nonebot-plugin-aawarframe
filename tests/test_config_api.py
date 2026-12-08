@@ -46,8 +46,12 @@ async def test_runtime_config_api_persists_and_applies(client):
         assert initial.json()["values"]["http_timeout"] == 30
         assert initial.json()["values"]["worldstate_ttl"] == 300
         assert initial.json()["values"]["market_ttl"] == 60
+        assert initial.json()["revision"] == 0
+        assert initial.json()["values"]["network_proxy_configured"] is False
+        assert "network_proxy" not in initial.json()["values"]
 
         saved = await http.put("/api/config", json={
+            "revision": initial.json()["revision"],
             "http_timeout": 24,
             "network_proxy": "",
             "riven_passive": True,
@@ -70,6 +74,7 @@ async def test_runtime_config_api_marks_restart_required(client):
     runtime, http = client
     async with http:
         response = await http.put("/api/config", json={
+            "revision": 0,
             "network_proxy": "http://proxy.example:8080",
             "render_concurrency": 1,
         })
@@ -196,6 +201,85 @@ async def test_webui_rejects_dns_rebinding_and_cross_origin_requests():
         cross_origin = await client.put(
             "/api/config",
             headers={"Origin": "https://attacker.example"},
-            json={"http_timeout": 20},
+            json={"revision": 0, "http_timeout": 20},
         )
         assert cross_origin.status_code == 403
+
+async def test_runtime_config_api_rejects_stale_revisions(client):
+    runtime, http = client
+    async with http:
+        first = await http.put(
+            "/api/config", json={"revision": 0, "http_timeout": 25}
+        )
+        stale = await http.put(
+            "/api/config", json={"revision": 0, "http_timeout": 40}
+        )
+
+        assert first.status_code == 200
+        assert first.json()["revision"] == 1
+        assert stale.status_code == 409
+        assert runtime.config.aawarframe_http_timeout == 25
+        assert runtime.config_revision == 1
+
+
+async def test_runtime_config_api_never_returns_proxy_credentials_or_path(client):
+    runtime, http = client
+    runtime.config = RuntimeConfig(
+        aawarframe_network_proxy="http://alice:secret@proxy.example:8080/path?token=private"
+    )
+    async with http:
+        response = await http.get("/api/config")
+        body = response.text
+        values = response.json()["values"]
+
+        assert values["network_proxy_configured"] is True
+        assert values["network_proxy_display"] == "http://proxy.example:8080"
+        for secret in ("alice", "secret", "private", "/path"):
+            assert secret not in body
+
+
+async def test_omitting_proxy_from_config_update_preserves_existing_secret(client):
+    runtime, http = client
+    proxy = "http://alice:secret@proxy.example:8080"
+    runtime.config = RuntimeConfig(aawarframe_network_proxy=proxy)
+    async with http:
+        response = await http.put(
+            "/api/config", json={"revision": 0, "http_timeout": 22}
+        )
+
+        assert response.status_code == 200
+        assert str(runtime.config.aawarframe_network_proxy) == proxy
+
+
+async def test_config_reset_restores_one_group_without_touching_other_groups(client):
+    runtime, http = client
+    runtime.config = RuntimeConfig(
+        aawarframe_http_timeout=20,
+        aawarframe_network_proxy="http://proxy.example:8080",
+        aawarframe_render_concurrency=1,
+        aawarframe_riven_passive=True,
+        aawarframe_riven_passive_threshold=0.91,
+        aawarframe_riven_passive_cooldown=120,
+    )
+    async with http:
+        reset = await http.post(
+            "/api/config/reset", json={"revision": 0, "group": "riven"}
+        )
+
+        assert reset.status_code == 200
+        assert reset.json()["restart_required"] == []
+        assert runtime.config.aawarframe_riven_passive is False
+        assert runtime.config.aawarframe_riven_passive_threshold == 0.72
+        assert runtime.config.aawarframe_riven_passive_cooldown == 60
+        assert runtime.config.aawarframe_http_timeout == 20
+        assert str(runtime.config.aawarframe_network_proxy) == "http://proxy.example:8080"
+
+        reset_network = await http.post(
+            "/api/config/reset",
+            json={"revision": reset.json()["revision"], "group": "network"},
+        )
+        assert reset_network.status_code == 200
+        assert set(reset_network.json()["restart_required"]) == {"network_proxy"}
+        assert runtime.config.aawarframe_http_timeout == 30
+        assert runtime.config.aawarframe_network_proxy is None
+
