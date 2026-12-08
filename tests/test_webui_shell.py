@@ -74,7 +74,7 @@ def test_theme_toggle_is_persisted_without_making_storage_mandatory():
 def test_design_system_has_light_dark_themes_and_accessible_responsive_rules():
     stylesheet = (ROOT / "style.css").read_text(encoding="utf-8")
 
-    assert '--canvas:#f4f6fa' in stylesheet
+    assert "--canvas:#f4f6fa" in stylesheet
     assert ':root[data-theme="dark"]' in stylesheet
     assert "@media(max-width:720px)" in stylesheet
     assert "@media(prefers-reduced-motion:reduce)" in stylesheet
