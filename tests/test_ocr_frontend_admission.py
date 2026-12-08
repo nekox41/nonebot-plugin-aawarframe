@@ -5,6 +5,7 @@ import pytest
 
 from nonebot_plugin_aawarframe.infrastructure.riven_ocr import MAX_ANALYSES, RivenOCR
 
+
 @pytest.mark.asyncio
 async def test_admission_limit_and_recovery():
     ocr = RivenOCR()
