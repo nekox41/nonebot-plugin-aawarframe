@@ -23,6 +23,7 @@ OCR_MODEL_FILES = (
     "riven_template_32.json",
 )
 OCR_STATUS_CACHE_SECONDS = 30
+OCR_REQUIRED_DEPENDENCIES = frozenset({"PIL", "cv2", "numpy", "rapidocr", "onnxruntime"})
 
 
 class RuntimeConfigInput(BaseModel):
@@ -286,7 +287,9 @@ print(json.dumps(data))
             except Exception as exc:
                 check_error = str(exc)[:500]
 
-            models, model_error, models_ready = inspect_ocr_models(OCR_MODEL_ROOT)
+            models, model_error, models_ready = await asyncio.to_thread(
+                inspect_ocr_models, OCR_MODEL_ROOT
+            )
             diagnostics = {
                 "python": python,
                 "dependencies": dependencies,
@@ -304,8 +307,9 @@ print(json.dumps(data))
             )
 
         dependencies = diagnostics["dependencies"]
-        deps_ready = bool(dependencies) and all(
-            item.get("installed", False) for item in dependencies.values()
+        deps_ready = OCR_REQUIRED_DEPENDENCIES.issubset(dependencies) and all(
+            isinstance(item, dict) and item.get("installed", False)
+            for item in dependencies.values()
         )
         running = process is not None and process.returncode is None
         crashed = process is not None and process.returncode is not None
