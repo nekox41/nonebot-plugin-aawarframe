@@ -33,6 +33,7 @@
     <nav aria-label="工作区">
       <button class="nav-item active" type="button" data-view="dashboard" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span><span>总览</span></button>
       <button class="nav-item" type="button" data-view="groups"><span class="nav-icon" aria-hidden="true">▦</span><span>QQ群管理</span></button>
+      <button class="nav-item" type="button" data-view="subscriptions"><span class="nav-icon" aria-hidden="true">◷</span><span>订阅中心</span></button>
     </nav>
   </div>
   <div class="sidebar-nav-group">
@@ -70,6 +71,7 @@
         <div class="section-heading"><div><p class="eyebrow">QUICK ACCESS</p><h2 id="quick-access-title">常用管理入口</h2></div></div>
         <div class="quick-access-list">
           <button class="quick-link" type="button" data-view="groups"><span class="quick-link-icon" aria-hidden="true">群</span><span><strong>QQ 群管理</strong><small>查看已接入群组并控制群消息开关</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></button>
+          <button class="quick-link" type="button" data-view="subscriptions"><span class="quick-link-icon" aria-hidden="true">订</span><span><strong>订阅中心</strong><small>按群组和模块查看、创建或取消订阅</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></button>
           <button class="quick-link" type="button" data-view="settings"><span class="quick-link-icon" aria-hidden="true">设</span><span><strong>功能设置</strong><small>管理网络、渲染和紫卡识别参数</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></button>
           <button class="quick-link" type="button" data-view="ocr"><span class="quick-link-icon" aria-hidden="true">OCR</span><span><strong>OCR 状态</strong><small>检查 Python 依赖与模型完整性</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></button>
           <button class="quick-link" type="button" data-view="updates"><span class="quick-link-icon" aria-hidden="true">版</span><span><strong>版本与更新</strong><small>查看当前版本和最新 Release</small></span><span class="quick-link-arrow" aria-hidden="true">→</span></button>
@@ -85,11 +87,51 @@
   </section>
 
   <section id="groups-view" class="page-view" aria-labelledby="groups-title" hidden>
-    <div class="page-heading"><div><p class="eyebrow">WORKSPACE</p><h1 id="groups-title">QQ群管理</h1><p class="page-description">查看机器人已接入的群组，并控制是否接收该群的消息。</p></div><span id="groups-count" class="heading-count">—</span></div>
+    <div class="page-heading"><div><p class="eyebrow">WORKSPACE</p><h1 id="groups-title">QQ群管理</h1><p class="page-description">查看机器人已接入的群组、订阅数量和群消息开关，并支持批量操作。</p></div><span id="groups-count" class="heading-count">—</span></div>
+    <div class="group-summary-grid">
+      <article class="group-summary-card"><strong id="group-enabled-count">—</strong><span>已启用群组</span></article>
+      <article class="group-summary-card"><strong id="group-subscription-count">—</strong><span>当前订阅总数</span></article>
+    </div>
     <section class="surface-card">
-      <div class="list-toolbar"><div><h2>已接入群组</h2><p class="muted">群资料由当前 OneBot 适配器提供。</p></div><label class="search-field"><span class="sr-only">搜索群名称或群号</span><input id="group-search" type="search" placeholder="搜索群名称或群号" autocomplete="off"></label></div>
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>群组</th><th>群消息</th></tr></thead><tbody id="group-list"></tbody></table></div>
+      <div class="list-toolbar"><div><h2>已接入群组</h2><p class="muted">群资料由当前 OneBot 适配器提供。</p></div><div class="group-filters"><label class="search-field"><span class="sr-only">搜索群名称或群号</span><input id="group-search" type="search" placeholder="搜索群名称或群号" autocomplete="off"></label><label class="sr-only" for="group-filter">群组状态筛选</label><select id="group-filter" class="compact-select"><option value="all">全部状态</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select></div></div>
+      <div class="bulk-toolbar"><label class="bulk-select"><input id="select-visible-groups" type="checkbox">选择当前结果</label><span id="selected-groups-count" class="muted">已选 0 个</span><div class="bulk-actions"><button id="bulk-enable-groups" class="button secondary" type="button" disabled>批量启用</button><button id="bulk-disable-groups" class="button secondary" type="button" disabled>批量停用</button></div></div>
+      <div class="table-wrap"><table class="data-table group-table"><thead><tr><th>选择</th><th>群组</th><th>订阅</th><th>群消息</th></tr></thead><tbody id="group-list"></tbody></table></div>
       <p id="groups-error" class="error" role="alert"></p>
+    </section>
+    <details class="surface-card access-rules">
+      <summary><span><strong>全局白名单与黑名单</strong><small>黑名单优先；白名单为空时默认允许未被拉黑的对象。</small></span><span class="details-chevron" aria-hidden="true">⌄</span></summary>
+      <form id="access-form">
+        <div class="acl-grid">
+          <label>允许的 QQ 用户 ID<textarea id="acl-allow-users" rows="4" placeholder="每行一个用户 ID"></textarea></label>
+          <label>允许的群组 ID<textarea id="acl-allow-groups" rows="4" placeholder="每行一个群组 ID"></textarea></label>
+          <label>禁止的 QQ 用户 ID<textarea id="acl-deny-users" rows="4" placeholder="每行一个用户 ID"></textarea></label>
+          <label>禁止的群组 ID<textarea id="acl-deny-groups" rows="4" placeholder="每行一个群组 ID"></textarea></label>
+        </div>
+        <div class="form-footer"><span id="access-status" class="muted" role="status">—</span><button id="save-access" class="button primary" type="submit">保存访问规则</button></div>
+        <p id="access-error" class="error" role="alert"></p>
+      </form>
+    </details>
+  </section>
+
+  <section id="subscriptions-view" class="page-view" aria-labelledby="subscriptions-title" hidden>
+    <div class="page-heading"><div><p class="eyebrow">WORKSPACE</p><h1 id="subscriptions-title">订阅中心</h1><p class="page-description">集中查看各群组的个人订阅，按群组或模块筛选，并可直接创建或取消订阅。</p></div><span id="subscriptions-count" class="heading-count">—</span></div>
+    <section class="surface-card subscription-create">
+      <div class="section-heading"><div><h2>创建订阅</h2><p class="muted">订阅归属于指定群组中的 QQ 用户，规则语法与群聊订阅命令一致。</p></div></div>
+      <form id="subscription-form">
+        <div class="subscription-create-grid">
+          <label>目标群组<select id="subscription-group" required><option value="">加载群组中…</option></select></label>
+          <label>QQ 用户 ID<input id="subscription-user" type="text" maxlength="256" placeholder="QQ 号或适配器用户 ID" required></label>
+          <label>订阅规则<input id="subscription-rule" type="text" maxlength="500" placeholder="例如：夜灵、虚空裂缝、仲裁、wm 用户名" required></label>
+          <button id="create-subscription" class="button primary" type="submit">创建订阅</button>
+        </div>
+        <p class="settings-hint">填写规则内容即可，不需要输入“订阅”前缀。市场用户和紫卡订阅仍会经过现有业务校验。</p>
+        <p id="subscription-form-error" class="error" role="alert"></p>
+      </form>
+    </section>
+    <section class="surface-card subscription-list-card">
+      <div class="list-toolbar"><div><h2>全部订阅</h2><p class="muted">状态来自订阅调度器最近一次检查。</p></div><div class="subscription-filters"><label class="sr-only" for="subscription-group-filter">按群组筛选</label><select id="subscription-group-filter" class="compact-select"><option value="all">全部群组</option></select><label class="sr-only" for="subscription-kind-filter">按模块筛选</label><select id="subscription-kind-filter" class="compact-select"><option value="all">全部模块</option></select><label class="search-field"><span class="sr-only">搜索订阅</span><input id="subscription-search" type="search" placeholder="搜索订阅内容或用户" autocomplete="off"></label></div></div>
+      <div class="table-wrap"><table class="data-table subscription-table"><thead><tr><th>群组</th><th>订阅模块</th><th>订阅规则</th><th>订阅用户</th><th>最近状态</th><th>创建时间</th><th>操作</th></tr></thead><tbody id="subscription-list"></tbody></table></div>
+      <p id="subscriptions-error" class="error" role="alert"></p>
     </section>
   </section>
 
