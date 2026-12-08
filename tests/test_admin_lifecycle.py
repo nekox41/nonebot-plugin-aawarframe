@@ -218,6 +218,8 @@ async def test_ocr_status_monitor_uses_safe_python_path_and_reports_models(tmp_p
     assert response.status_code == 200
     data = response.json()
     assert calls[0][0] == sys.executable and calls[0][1] == "-P"
+    assert "importlib.import_module" in calls[0][3]
     assert data["python"]["available"] and data["state"] == "stopped"
     assert data["ready"] is True
-    assert all(item["exists"] for item in data["models"])
+    assert len(data["models"]) == 4
+    assert all(item["exists"] and item["verified"] for item in data["models"])

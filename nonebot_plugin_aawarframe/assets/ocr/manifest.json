@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "files": {
+    "det.onnx": "1b2c48c193af6553c34732d89422a2dfcbb6b617c58cd84c673b7a52f530dea2",
+    "rec.onnx": "4dfabd430838d11e132f764c68dae18909b07d90f83d62d31de3dc9209217342",
+    "warframe_riven_dict.txt": "0cece7dd1d22943bfabfbc9c95a856bca00aa21159437e475cc33fe4b835c229",
+    "riven_template_32.json": "70101d60b71d9027acb13c7911b247ce7ff69428eb294a4d79aeefd57aa997cf"
+  }
+}

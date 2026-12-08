@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import ipaddress
 import json
 import logging
@@ -14,6 +15,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
+OCR_MODEL_ROOT = Path(__file__).parents[1] / "assets" / "ocr"
+OCR_MODEL_FILES = (
+    "det.onnx",
+    "rec.onnx",
+    "warframe_riven_dict.txt",
+    "riven_template_32.json",
+)
+OCR_STATUS_CACHE_SECONDS = 30
 
 
 class RuntimeConfigInput(BaseModel):
@@ -32,10 +41,53 @@ class GroupInput(BaseModel):
     enabled: bool
 
 
+def inspect_ocr_models(model_root: Path):
+    """Verify every packaged OCR model and passive-recognition template."""
+    expected = {}
+    model_error = None
+    try:
+        manifest = json.loads((model_root / "manifest.json").read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict) or manifest.get("version") != 1:
+            raise ValueError("OCR 模型清单版本无效")
+        files = manifest.get("files")
+        if not isinstance(files, dict):
+            raise ValueError("OCR 模型清单缺少 files 映射")
+        expected = files
+    except (OSError, ValueError, TypeError) as exc:
+        model_error = f"OCR 模型清单不可用：{exc}"
+
+    models = []
+    for name in OCR_MODEL_FILES:
+        path = model_root / name
+        exists = path.is_file()
+        size = 0
+        digest = None
+        if exists:
+            try:
+                size = path.stat().st_size
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            except OSError:
+                exists = False
+                size = 0
+        models.append(
+            {
+                "name": name,
+                "exists": exists,
+                "size": size,
+                "verified": bool(exists and digest and expected.get(name) == digest),
+            }
+        )
+    ready = bool(models) and all(item["verified"] for item in models)
+    if not ready and model_error is None:
+        model_error = "OCR 模型文件缺失或 SHA-256 校验不匹配"
+    return models, model_error, ready
+
+
 def create_app(runtime):
     """Create the loopback-only WebUI application; no login or API token is required."""
     grq = runtime.grq
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    ocr_status_cache = {"interpreter": None, "expires": 0.0, "diagnostics": None}
 
     @app.middleware("http")
     async def protect(request, call_next):
@@ -167,56 +219,104 @@ def create_app(runtime):
         process = getattr(getattr(runtime, "ocr", None), "process", None)
         config = getattr(runtime, "config", None)
         interpreter = str(getattr(config, "aawarframe_ocr_python", None) or sys.executable)
-        script = """
-import importlib.metadata as md, importlib.util, json, sys
-modules = {"PIL":"Pillow","cv2":"opencv-python-headless","numpy":"numpy","rapidocr":"rapidocr","onnxruntime":"onnxruntime"}
-data = {"python":sys.version.split()[0],"executable":sys.executable,"dependencies":{}}
+        now = monotonic()
+        diagnostics = ocr_status_cache["diagnostics"]
+        if (
+            diagnostics is None
+            or ocr_status_cache["interpreter"] != interpreter
+            or now >= ocr_status_cache["expires"]
+        ):
+            script = """
+import importlib, importlib.metadata as md, json, sys
+modules = {
+    "PIL": "Pillow",
+    "cv2": "opencv-python-headless",
+    "numpy": "numpy",
+    "rapidocr": "rapidocr",
+    "onnxruntime": "onnxruntime",
+}
+data = {"python": sys.version.split()[0], "executable": sys.executable, "dependencies": {}}
 for module, package in modules.items():
-    try: installed = importlib.util.find_spec(module) is not None
-    except (ImportError, ValueError): installed = False
-    try: ver = md.version(package)
-    except md.PackageNotFoundError: ver = None
-    data["dependencies"][module] = {"package":package,"installed":installed,"version":ver}
+    try:
+        importlib.import_module(module)
+        installed, error = True, None
+    except Exception as exc:
+        installed, error = False, f"{type(exc).__name__}: {exc}"[:200]
+    try:
+        ver = md.version(package)
+    except md.PackageNotFoundError:
+        ver = None
+    data["dependencies"][module] = {
+        "package": package, "installed": installed, "version": ver, "error": error
+    }
 print(json.dumps(data))
 """
-        python = {"path": interpreter, "available": False, "version": None}
-        dependencies, check_error = {}, None
-        try:
-            child = await asyncio.create_subprocess_exec(
-                interpreter, "-P", "-c", script,
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            )
+            python = {"path": interpreter, "available": False, "version": None}
+            dependencies, check_error = {}, None
             try:
-                output, errors = await asyncio.wait_for(child.communicate(), timeout=8)
-            except asyncio.TimeoutError:
-                child.kill()
-                await child.wait()
-                raise TimeoutError("Python 环境检查超时")
-            if child.returncode == 0:
-                checked = json.loads(output.decode("utf-8"))
-                python = {"path": checked["executable"], "available": True, "version": checked["python"]}
-                dependencies = checked["dependencies"]
-            else:
-                check_error = errors.decode("utf-8", errors="replace")[-500:] or f"解释器退出代码：{child.returncode}"
-        except (OSError, ValueError, TypeError, TimeoutError) as exc:
-            check_error = str(exc)
-        model_root = Path(__file__).parents[1] / "assets" / "ocr"
-        models = []
-        for name in ("det.onnx", "rec.onnx", "warframe_riven_dict.txt"):
-            path = model_root / name
-            exists = path.is_file()
-            models.append({"name": name, "exists": exists, "size": path.stat().st_size if exists else 0})
+                child = await asyncio.create_subprocess_exec(
+                    interpreter,
+                    "-P",
+                    "-c",
+                    script,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                try:
+                    output, errors = await asyncio.wait_for(child.communicate(), timeout=8)
+                except asyncio.TimeoutError:
+                    child.kill()
+                    await child.wait()
+                    raise TimeoutError("Python 环境检查超时")
+                if child.returncode == 0:
+                    checked = json.loads(output.decode("utf-8"))
+                    python = {
+                        "path": checked["executable"],
+                        "available": True,
+                        "version": checked["python"],
+                    }
+                    dependencies = checked.get("dependencies", {})
+                    if not isinstance(dependencies, dict):
+                        dependencies = {}
+                else:
+                    check_error = (
+                        errors.decode("utf-8", errors="replace")[-500:]
+                        or f"解释器退出代码：{child.returncode}"
+                    )
+            except Exception as exc:
+                check_error = str(exc)[:500]
+
+            models, model_error, models_ready = inspect_ocr_models(OCR_MODEL_ROOT)
+            diagnostics = {
+                "python": python,
+                "dependencies": dependencies,
+                "models": models,
+                "models_ready": models_ready,
+                "check_error": check_error,
+                "model_error": model_error,
+            }
+            ocr_status_cache.update(
+                {
+                    "interpreter": interpreter,
+                    "expires": now + OCR_STATUS_CACHE_SECONDS,
+                    "diagnostics": diagnostics,
+                }
+            )
+
+        dependencies = diagnostics["dependencies"]
+        deps_ready = bool(dependencies) and all(
+            item.get("installed", False) for item in dependencies.values()
+        )
         running = process is not None and process.returncode is None
         crashed = process is not None and process.returncode is not None
-        deps_ready = bool(dependencies) and all(item["installed"] for item in dependencies.values())
-        models_ready = all(item["exists"] for item in models)
         errors = list(getattr(getattr(runtime, "ocr", None), "errors", []))
         return {
+            **diagnostics,
             "state": "running" if running else "crashed" if crashed else "stopped",
-            "running": running, "process_returncode": process.returncode if crashed else None,
-            "python": python, "dependencies": dependencies, "models": models,
-            "ready": python["available"] and deps_ready and models_ready,
-            "check_error": check_error, "recent_errors": errors[-5:],
+            "running": running,
+            "process_returncode": process.returncode if crashed else None,
+            "ready": diagnostics["python"]["available"] and deps_ready and diagnostics["models_ready"],
+            "recent_errors": errors[-5:],
         }
 
     @app.get("/api/updates")
