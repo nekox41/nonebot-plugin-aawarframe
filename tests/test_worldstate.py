@@ -101,6 +101,63 @@ async def test_provider_shared_snapshot_and_persistence(worldstate, tmp_path):
     await http.close()
 
 
+async def test_provider_restores_recent_disk_snapshot_as_stale_after_restart(worldstate, tmp_path):
+    from nonebot_plugin_aawarframe.providers.worldstate import MAX_DISK_CACHE_AGE, WORLDSTATE_URL
+
+    fetched_at = datetime.now(timezone.utc) - timedelta(seconds=min(60, MAX_DISK_CACHE_AGE))
+    saved = Snapshot(data=deepcopy(worldstate), source=WORLDSTATE_URL, fetched_at=fetched_at)
+    (tmp_path / "worldstate-latest.json").write_text(saved.model_dump_json(), encoding="utf-8")
+
+    class OfflineHttp:
+        async def get_json(self, url):
+            assert url == WORLDSTATE_URL
+            raise httpx.ConnectError("offline")
+
+    provider = WorldStateProvider(OfflineHttp(), tmp_path)
+    restored = await provider.fetch()
+
+    assert restored.data == worldstate
+    assert restored.fetched_at == fetched_at
+    assert restored.stale is True
+    await provider.close()
+
+
+async def test_provider_rejects_expired_disk_snapshot_when_offline(worldstate, tmp_path):
+    from nonebot_plugin_aawarframe.providers.worldstate import MAX_DISK_CACHE_AGE, WORLDSTATE_URL
+
+    saved = Snapshot(
+        data=deepcopy(worldstate),
+        source=WORLDSTATE_URL,
+        fetched_at=datetime.now(timezone.utc) - timedelta(seconds=MAX_DISK_CACHE_AGE + 1),
+    )
+    (tmp_path / "worldstate-latest.json").write_text(saved.model_dump_json(), encoding="utf-8")
+
+    class OfflineHttp:
+        async def get_json(self, url):
+            raise httpx.ConnectError("offline")
+
+    provider = WorldStateProvider(OfflineHttp(), tmp_path)
+    with pytest.raises(httpx.ConnectError):
+        await provider.fetch()
+    await provider.close()
+
+
+@pytest.mark.parametrize("contents", ["{broken", "[]", "{}", "null"])
+async def test_provider_ignores_corrupt_or_incomplete_disk_snapshot(worldstate, tmp_path, contents):
+    from nonebot_plugin_aawarframe.providers.worldstate import WORLDSTATE_URL
+
+    (tmp_path / "worldstate-latest.json").write_text(contents, encoding="utf-8")
+
+    class OfflineHttp:
+        async def get_json(self, url):
+            raise httpx.ConnectError("offline")
+
+    provider = WorldStateProvider(OfflineHttp(), tmp_path)
+    with pytest.raises(httpx.ConnectError):
+        await provider.fetch()
+    await provider.close()
+
+
 @pytest.mark.parametrize(
     "value", ["2026-11-06T00:00:00Z", 1793923200, {"$date": {"$numberLong": "1793923200000"}}]
 )
