@@ -49,7 +49,7 @@ def main() -> None:
     runtime_dir = HERE / "runtime"
     runtime_dir.mkdir(exist_ok=True)
     nonebot.init(
-        driver="~websockets",
+        driver="~fastapi+~httpx+~websockets",
         log_level="WARNING",
         command_start={"/", ""},
         onebot_v11_ws_urls={settings.get("NAPCAT_WS_URL", "ws://127.0.0.1:8088/")},
