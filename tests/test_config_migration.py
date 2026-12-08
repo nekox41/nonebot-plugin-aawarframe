@@ -168,3 +168,25 @@ def test_future_config_schema_is_rejected_without_mutating_existing_data(tmp_pat
         load_runtime_config(registry, Config())
 
     assert registry.values["app_config"] == (original, 4)
+
+@pytest.mark.parametrize(
+    "version",
+    [True, -1, 1.5, "1.5"],
+)
+def test_malformed_config_schema_version_is_rejected_without_mutation(
+    version, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    registry = SettingsRegistry()
+    original = {
+        "aawarframe_config_schema_version": version,
+        "aawarframe_network_policy_version": 1,
+        "aawarframe_http_timeout": 12,
+    }
+    registry.values["app_config"] = (original, 3)
+
+    with pytest.raises(RuntimeError, match="版本字段损坏"):
+        load_runtime_config(registry, Config())
+
+    assert registry.values["app_config"] == (original, 3)
+
