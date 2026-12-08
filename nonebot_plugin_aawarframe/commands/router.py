@@ -4,7 +4,6 @@
 
 import logging
 
-
 from ..bootstrap import get_runtime
 from ..localization.riven_attributes import attributes
 from ..models.common import Card

@@ -2,7 +2,6 @@
 # 编写日期：2026-11-07
 # 作者：Aameow
 
-from datetime import timedelta
 from pathlib import Path
 
 from pydantic import ValidationError

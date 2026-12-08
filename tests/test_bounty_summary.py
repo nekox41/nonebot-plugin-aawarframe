@@ -5,7 +5,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
-from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.common import Snapshot
 from nonebot_plugin_aawarframe.services.bounties import build_bounties, build_bounty_summary
 

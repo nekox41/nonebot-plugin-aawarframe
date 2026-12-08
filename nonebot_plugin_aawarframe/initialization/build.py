@@ -13,7 +13,6 @@ import uuid
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from ..localization.resources import PACKAGED
 from .nodes import parse_schedule, prepare_nodes
 from .pipeline import ensure_offline, publish, validate
 

@@ -11,8 +11,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.admin.control import DEFAULT_COMMANDS
+from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.localization.resolver import load_mapping
 from nonebot_plugin_aawarframe.models.common import DataStatus, Snapshot
 from nonebot_plugin_aawarframe.models.errors import UserInputError

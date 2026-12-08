@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-
 from ..commands.parsing import parse_riven_market
 from ..localization.riven_attributes import allowed, attributes
 from ..localization.rivens import resolve_riven_weapon

@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.common import DataStatus, Snapshot
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 from nonebot_plugin_aawarframe.services.nightwave import build_nightwave

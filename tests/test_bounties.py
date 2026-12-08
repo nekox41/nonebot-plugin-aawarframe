@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.commands.parsing import parse_bounty_index
 from nonebot_plugin_aawarframe.models.common import DataStatus, Snapshot
 from nonebot_plugin_aawarframe.models.errors import UserInputError
