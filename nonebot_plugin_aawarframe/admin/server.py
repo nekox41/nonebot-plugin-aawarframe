@@ -533,6 +533,10 @@ print(json.dumps(data))
         service = getattr(runtime, "subscriptions", None)
         if service is None:
             raise HTTPException(503, "订阅服务暂不可用")
+        if f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
+            raise HTTPException(404, "未知群组")
+        if any(char.isspace() or ord(char) < 32 for char in payload.user_id):
+            raise HTTPException(400, "用户 ID 不能包含空白或控制字符")
         try:
             message = await service.handle(
                 "subscribe",

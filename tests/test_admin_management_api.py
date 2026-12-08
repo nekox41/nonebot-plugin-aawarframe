@@ -177,6 +177,7 @@ async def test_subscription_create_uses_existing_command_validation(tmp_path):
     handler = AsyncMock(return_value="订阅成功（编号 1）：夜灵平野。")
     service = SimpleNamespace(store=object(), handle=handler)
     runtime = make_runtime(tmp_path, subscriptions=service)
+    runtime.control.set_group("bot-1", "123456789", True)
     response = await request_json(
         create_app(runtime),
         "POST",
@@ -199,6 +200,7 @@ async def test_subscription_create_uses_existing_command_validation(tmp_path):
 async def test_subscription_create_returns_user_facing_validation_error(tmp_path):
     handler = AsyncMock(side_effect=UserInputError("订阅规则无效。"))
     runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=object(), handle=handler))
+    runtime.control.set_group("bot-1", "123456789", True)
     response = await request_json(
         create_app(runtime),
         "POST",
@@ -213,3 +215,44 @@ async def test_subscription_create_returns_user_facing_validation_error(tmp_path
 
     assert response.status_code == 400
     assert response.json()["detail"] == "订阅规则无效。"
+
+@pytest.mark.asyncio
+async def test_subscription_create_rejects_unknown_group_before_calling_service(tmp_path):
+    handler = AsyncMock(return_value="订阅成功")
+    runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=object(), handle=handler))
+    response = await request_json(
+        create_app(runtime),
+        "POST",
+        "/api/subscriptions",
+        {
+            "bot_id": "bot-1",
+            "group_id": "unknown",
+            "user_id": "10001",
+            "rule": "夜灵",
+        },
+    )
+
+    assert response.status_code == 404
+    handler.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_subscription_create_rejects_whitespace_in_user_id(tmp_path):
+    handler = AsyncMock(return_value="订阅成功")
+    runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=object(), handle=handler))
+    runtime.control.set_group("bot-1", "123456789", True)
+    response = await request_json(
+        create_app(runtime),
+        "POST",
+        "/api/subscriptions",
+        {
+            "bot_id": "bot-1",
+            "group_id": "123456789",
+            "user_id": "100 01",
+            "rule": "夜灵",
+        },
+    )
+
+    assert response.status_code == 400
+    handler.assert_not_awaited()
+
