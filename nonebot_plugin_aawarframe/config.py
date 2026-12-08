@@ -87,7 +87,51 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         settings = RuntimeConfig.model_validate(legacy.model_dump())
         settings.aawarframe_cache_dir = Path(settings.aawarframe_cache_dir).expanduser().resolve()
         settings.aawarframe_cache_dir = resolve_data_dir(settings.aawarframe_cache_dir)
-        registry.write_setting("app_config", settings.persisted(), revision)
+
+        internal_fields = {
+            "aawarframe_config_schema_version",
+            "aawarframe_network_policy_version",
+            "aawarframe_worldstate_ttl",
+            "aawarframe_market_ttl",
+        }
+        reportable_fields = set(RuntimeConfig.model_fields) - internal_fields
+        provided_fields = set(getattr(legacy, "model_fields_set", set()))
+        imported_fields = sorted(provided_fields & reportable_fields)
+        defaulted_fields = sorted(reportable_fields - provided_fields)
+        ignored_fields = sorted(provided_fields - set(RuntimeConfig.model_fields))
+        warnings = []
+        if ignored_fields:
+            warnings.append(
+                "以下旧配置字段已不再生效：" + "、".join(ignored_fields) + "。"
+            )
+        _, report_revision = registry.read_setting("config_migration_report", None)
+        registry.write_settings(
+            {
+                "app_config": settings.persisted(),
+                "config_migration_report": {
+                    "status": "initialized",
+                    "source": "nonebot_plugin_config",
+                    "from_schema_version": None,
+                    "from_network_policy_version": None,
+                    "to_schema_version": settings.aawarframe_config_schema_version,
+                    "to_network_policy_version": settings.aawarframe_network_policy_version,
+                    "backup_key": None,
+                    "preserved_fields": imported_fields,
+                    "defaulted_fields": defaulted_fields,
+                    "normalized_fields": [],
+                    "ignored_fields": ignored_fields,
+                    "warnings": warnings,
+                    "summary": (
+                        "首次启动已从 NoneBot 插件配置导入可识别的设置；"
+                        "此后以 SQLite 中的配置为唯一来源。"
+                    ),
+                },
+            },
+            {
+                "app_config": revision,
+                "config_migration_report": report_revision,
+            },
+        )
         return settings
 
     raw = dict(raw)
@@ -171,6 +215,8 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         updates = {
             "app_config": settings.persisted(),
             "config_migration_report": {
+                "status": "migrated",
+                "source": "sqlite_app_config",
                 "from_schema_version": schema_version,
                 "from_network_policy_version": network_policy_version,
                 "to_schema_version": current_schema,

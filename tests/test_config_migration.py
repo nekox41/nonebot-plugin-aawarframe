@@ -52,6 +52,13 @@ def test_legacy_config_is_imported_once_without_authentication_secrets(tmp_path,
     ).resolve()
 
     assert not (tmp_path / "custom-data" / "admin" / "password").exists()
+    report = registry.values["config_migration_report"][0]
+    assert report["status"] == "initialized"
+    assert report["source"] == "nonebot_plugin_config"
+    assert "aawarframe_http_timeout" in report["preserved_fields"]
+    assert "aawarframe_riven_passive" in report["preserved_fields"]
+    assert "aawarframe_render_concurrency" in report["defaulted_fields"]
+    assert report["backup_key"] is None
 
     # Later environment values must not overwrite the persisted WebUI configuration.
     changed_environment = Config(aawarframe_http_timeout=55)
@@ -127,6 +134,8 @@ def test_old_persisted_config_migrates_with_backup_and_field_report(tmp_path, mo
     backup_key = "app_config_legacy_s0_n0"
     assert registry.values[backup_key][0] == original
     report = registry.values["config_migration_report"][0]
+    assert report["status"] == "migrated"
+    assert report["source"] == "sqlite_app_config"
     assert report["backup_key"] == backup_key
     assert "aawarframe_http_timeout" in report["preserved_fields"]
     assert "aawarframe_network_proxy" in report["defaulted_fields"]

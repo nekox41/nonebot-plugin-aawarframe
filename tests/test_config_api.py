@@ -61,6 +61,7 @@ async def test_runtime_config_api_exposes_safe_migration_report(client):
         assert response.status_code == 200
         report = response.json()["migration_report"]
         assert report["backup_key"] == "app_config_legacy_s0_n0"
+        assert report["status"] == "migrated"
         assert report["preserved_fields"] == ["aawarframe_http_timeout"]
         assert "worldstate_proxy" in response.text
         assert "alice" not in response.text
