@@ -63,7 +63,10 @@ class CardRenderer:
         self.environment.filters["beijing"] = lambda value: value.astimezone(
             timezone(timedelta(hours=8))
         )
-        self.asset_fingerprint = self._asset_fingerprint()
+        # Hashing template files is synchronous filesystem I/O; initialize it
+        # lazily in a worker thread on the first cache-key calculation.
+        self.asset_fingerprint: str | None = None
+        self._asset_fingerprint_lock = asyncio.Lock()
         self.now_provider = now_provider
         self.semaphore = asyncio.Semaphore(concurrency)
         self.cache = AsyncTTLCache[Snapshot](30, 0, max_entries=16, clock=cache_clock)
@@ -83,6 +86,14 @@ class CardRenderer:
                     digest.update(path.relative_to(root).as_posix().encode())
                     digest.update(path.read_bytes())
         return digest.hexdigest()
+
+    async def _get_asset_fingerprint(self) -> str:
+        if self.asset_fingerprint is not None:
+            return self.asset_fingerprint
+        async with self._asset_fingerprint_lock:
+            if self.asset_fingerprint is None:
+                self.asset_fingerprint = await asyncio.to_thread(self._asset_fingerprint)
+        return self.asset_fingerprint
 
     @property
     def metrics(self) -> dict[str, float | int]:
@@ -214,6 +225,8 @@ class CardRenderer:
         return deadlines
 
     def _cache_key(self, card: Card, page: int, total: int, now: datetime) -> str:
+        if self.asset_fingerprint is None:
+            raise RuntimeError("Template fingerprint has not been initialized")
         data = _stable_value(
             card.model_dump(
                 mode="json",
@@ -247,7 +260,8 @@ class CardRenderer:
         future = [(deadline - now).total_seconds() for deadline in deadlines]
         return min(cache.ttl, min(future)) if future else cache.ttl
 
-    async def render(self, card: Card) -> list[bytes]:
+    @staticmethod
+    def _pages(card: Card) -> list[Card]:
         # 显式分页和专用卡片各渲染一张图片，保留任务顺序与完整信息。
         single_page = (
             card.analysis_mode
@@ -267,16 +281,29 @@ class CardRenderer:
             or card.arbitration_board
             or card.trader_board
         )
-        pages = [card] if single_page else paginate(card)
+        return [card] if single_page else paginate(card)
+
+    async def render(self, card: Card) -> list[bytes]:
+        # Pagination and model copies can be sizeable for large result sets.
+        # Keep them, along with cache-key serialization and template I/O,
+        # outside the NoneBot event loop.
+        pages = await asyncio.to_thread(self._pages, card)
+        await self._get_asset_fingerprint()
         images = []
         for index, page in enumerate(pages, 1):
             page_number = page.page_number or index
             total_pages = page.total_pages or len(pages)
-            html = self.html(page, page_number, total_pages)
             now = self.now_provider()
-            key = self._cache_key(page, page_number, total_pages, now)
+            key = await asyncio.to_thread(
+                self._cache_key, page, page_number, total_pages, now
+            )
 
-            async def load(document=html, cache_key=key):
+            async def load(
+                current_page=page,
+                current_page_number=page_number,
+                current_total=total_pages,
+                cache_key=key,
+            ):
                 started = perf_counter()
                 async with self.semaphore:
                     self.active_renders += 1
@@ -284,6 +311,15 @@ class CardRenderer:
                         self.max_concurrent_renders, self.active_renders
                     )
                     try:
+                        # A cache hit never renders Jinja templates. Template
+                        # loading, chart generation, and HTML serialization
+                        # are CPU/filesystem work, so run them in a worker.
+                        document = await asyncio.to_thread(
+                            self.html,
+                            current_page,
+                            current_page_number,
+                            current_total,
+                        )
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
 
