@@ -39,7 +39,7 @@ normalized tables in their offline Core archive.
 
 - MK1, base and Prime weapon variants keep **different** item IDs and may
   share `riven_key`. Family membership is resolved on dataset import; the
-  `数值` command reads the persisted family instead of inferring it each time.
+  `紫卡数值` command reads the persisted family instead of inferring it each time.
 - **Updated product requirement (Nov 19, 2026):** all weapon Riven
   calculations use the common disposition **1.2** from the bundled Riven rules.
   The former per-variant `omegaAttenuation` requirement was withdrawn.

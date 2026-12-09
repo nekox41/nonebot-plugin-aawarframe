@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 {% from 'shared/relics_claude.html' import parts_board %}
 <html lang="zh-CN">
 <head>
@@ -14,7 +14,7 @@
 </head>
 <body class="claude-page parts-page">
 <main class="card">
-  {{ card_header(card, '部件查询') }}
+  {{ claude_header(card) }}
   <div class="card__content">
     {% if card.stale %}<p class="relic-notice">数据暂未更新，当前显示上次记录。</p>{% endif %}
     {{ parts_board(card.parts_board) }}

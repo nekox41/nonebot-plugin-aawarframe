@@ -76,6 +76,17 @@ WebUI 地址为 `http://127.0.0.1:8080/aawarframe/`（默认 NoneBot 端口为 8
 
 插件使用 nonebot-plugin-htmlrender 生成图片卡片。请按该插件的说明准备 Playwright 浏览器运行环境。若普通文本查询正常、图片卡片无法生成，优先检查浏览器是否安装，以及运行用户是否有权限访问浏览器文件。
 
+在 Linux 上首次部署或升级 Playwright 后，请用运行 NoneBot 的账号和 Python 环境，把浏览器安装到 htmlrender 实际使用的目录。htmlrender 0.8.1 的自动补装可能把浏览器下载到 `~/.cache/ms-playwright`，随后仍从另一个目录启动，造成日志先显示 `Installation succeeded`，随后报 `Executable doesn't exist`。
+
+在 NoneBot 项目目录中执行以下命令。示例使用 Linux 默认的 htmlrender 数据目录和项目内的 `.venv`。
+
+```bash
+PLAYWRIGHT_BROWSERS_PATH="$HOME/.local/share/nonebot2/nonebot_plugin_htmlrender" \
+  .venv/bin/python -m playwright install --only-shell chromium
+```
+
+如果配置了 `render.provider_config.storage_path`，请把命令中的路径替换为该配置值。全新 Ubuntu 主机缺少浏览器系统依赖时，可给安装命令加上 `--with-deps`。安装后做一次图片查询，确认能实际出图。
+
 在 WebUI 的「功能设置 → 渲染 → 卡片模板」可选择「默认」或「Claude」。可先打开环境周期卡片预览，再保存设置。保存后，机器人新生成的图片卡片立即使用所选模板。
 
 ## 升级前

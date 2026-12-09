@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 {% from 'shared/relics_claude.html' import relic_board %}
 <html lang="zh-CN">
 <head>
@@ -14,10 +14,10 @@
 </head>
 <body class="claude-page relics-page">
 <main class="card">
-  {{ card_header(card, '遗物奖励') }}
+  {{ claude_header(card) }}
   <div class="card__content">
     {% if card.stale %}<p class="relic-notice">数据暂未更新，当前显示上次记录。</p>{% endif %}
-    {{ relic_board(card.relic_board) }}
+    {{ relic_board(card.relic_board, card.title) }}
     {% if card.notes %}
     <aside class="notes">{% for note in card.notes %}<p class="note">{{ note }}</p>{% endfor %}</aside>
     {% endif %}

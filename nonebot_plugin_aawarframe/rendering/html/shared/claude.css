@@ -36,10 +36,6 @@ body.claude-page {
 .claude-page h1 { font-size: 36px; }
 .claude-page h2 { font-size: 23px; }
 .claude-page h3 { margin: 0; font-size: 19px; }
-.claude-page .eyebrow { color: var(--accent); }
-.claude-page .header-label { color: var(--accent); border: 1px solid var(--line); }
-.claude-page .eyebrow,
-.claude-page .header-label,
 .claude-page .notice,
 .claude-page .note,
 .claude-page .footer-meta { font-size: 16px; }

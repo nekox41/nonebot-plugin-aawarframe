@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 {% from 'shared/operations_claude.html' import operation_hero, operation_tasks %}
 <html lang="zh-CN">
 <head>
@@ -14,11 +14,11 @@
 </head>
 <body class="claude-page operation-page">
 <main class="card">
-  {{ card_header(card, '突击') }}
+  {{ claude_header(card) }}
   <div class="card__content">
     {% if card.stale %}<p class="operation-notice">数据暂未更新，当前显示上次记录。</p>{% endif %}
     {% set board = card.operation_board %}
-    {{ operation_hero(board, 'DAILY SORTIE') }}
+    {{ operation_hero(board) }}
     {{ operation_tasks(board, '当前暂无突击任务') }}
     {% if card.notes %}
     <aside class="notes">{% for note in card.notes %}<p class="note">{{ note }}</p>{% endfor %}</aside>

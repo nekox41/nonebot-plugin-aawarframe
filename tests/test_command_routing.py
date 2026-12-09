@@ -39,6 +39,28 @@ def test_overlapping_command_names_keep_longest_match():
     assert control.route("/wm 伯斯顿", {"/"}, "user") == ("market", "伯斯顿")
 
 
+def test_riven_values_command_requires_the_new_name():
+    control = make_control()
+    assert control.route("/紫卡数值 伯斯顿", {"/"}, "user") == ("riven_values", "伯斯顿")
+    assert control.route("/数值 伯斯顿", {"/"}, "user") is None
+
+
+def test_riven_values_upgrade_preserves_other_command_settings():
+    registry = Registry()
+    previous = Control(registry).settings.model_dump()
+    command = next(item for item in previous["commands"] if item["feature"] == "riven_values")
+    command.update(name="数值", aliases=["数值", "词条范围"], prefix="optional")
+    registry.values["control"] = (previous, 4)
+    registry.values["command_scheme"] = (2, 2)
+
+    control = Control(registry)
+    assert control.route("紫卡数值 伯斯顿", {"/"}, "user") == ("riven_values", "伯斯顿")
+    assert control.route("数值 伯斯顿", {"/"}, "user") is None
+    assert control.route("词条范围 伯斯顿", {"/"}, "user") == ("riven_values", "伯斯顿")
+    assert registry.values["command_scheme"] == (3, 3)
+    assert Control(registry).revision == 5
+
+
 def test_optional_and_prefixless_commands_keep_existing_behavior():
     control = make_control()
     help_command = next(cmd for cmd in control.settings.commands if cmd.feature == "help")

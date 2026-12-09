@@ -1,5 +1,4 @@
 {% extends 'shared/claude_layout.html' %}
-{% set label = '紫卡词条数值' %}
 {% block styles %}
 {% include 'shared/features/riven-details-claude.css' %}
 {% endblock %}
@@ -8,7 +7,7 @@
   {% if board %}
   {% set has_negative = board.layout.endswith('1') %}
   <div class="claude-summary">
-    <span>{{ board.name }} · {{ board.weapon_class }} · 满级数值</span>
+    <span>{% if board.name not in card.title %}{{ board.name }} · {% endif %}{{ board.weapon_class }} · 满级数值</span>
     <strong>{{ board.layout }}</strong>
   </div>
   {% if board.variants %}

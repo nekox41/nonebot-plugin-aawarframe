@@ -36,13 +36,6 @@ body.claude-page {
   border-bottom: 1px solid var(--line);
 }
 
-.claude-page .eyebrow {
-  color: #a16c50;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 2.4px;
-}
-
 .claude-page h1 {
   margin-top: 7px;
   color: #302b25;
@@ -50,16 +43,6 @@ body.claude-page {
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -.6px;
-}
-
-.claude-page .header-label {
-  padding: 8px 13px;
-  border: 1px solid #eadbcb;
-  border-radius: 999px;
-  background: #f8f0e7;
-  color: #946044;
-  font-size: 15px;
-  font-weight: 700;
 }
 
 .operation-notice {
@@ -88,16 +71,7 @@ body.claude-page {
 .operation-hero__top {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.operation-kicker,
-.invasion-overview__kicker {
-  color: #a16c50;
-  font-size: 12px;
-  font-weight: 750;
-  letter-spacing: 2px;
+  justify-content: flex-end;
 }
 
 .operation-countdown {
@@ -294,8 +268,7 @@ body.claude-page {
 .invasion-overview {
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
+  justify-content: flex-end;
   margin-bottom: 17px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);

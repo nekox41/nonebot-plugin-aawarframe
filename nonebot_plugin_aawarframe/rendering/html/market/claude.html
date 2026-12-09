@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -13,20 +13,20 @@
 </head>
 <body class="claude-page market-page">
 <main class="card">
-  {{ card_header(card, '玩家市场') }}
+  {{ claude_header(card) }}
   <div class="card__content">
     {% if card.stale %}
     <p class="market-notice">数据暂未更新，当前显示上次记录。</p>
     {% endif %}
 
     {% set board = card.market_board %}
+    {% if board.image or board.name != card.title or board.rank is not none or board.subtype or board.description %}
     <section class="market-item">
       {% if board.image %}
       <img class="market-item__image" src="{{ board.image }}" alt="{{ board.name }}">
       {% endif %}
       <div class="market-item__details">
-        <span class="market-kicker">WARFRAME MARKET · PC / 跨平台</span>
-        <h2>{{ board.name }}</h2>
+        {% if board.name != card.title %}<h2>{{ board.name }}</h2>{% endif %}
         {% if board.rank is not none %}
         <p class="market-item__rank">等级 {{ board.rank }} / {{ board.max_rank if board.max_rank is not none else '—' }}</p>
         {% endif %}
@@ -38,12 +38,12 @@
         {% endif %}
       </div>
     </section>
+    {% endif %}
 
     {% for side, title, orders in [('sell', '卖家', board.sell), ('buy', '买家', board.buy)] %}
     <section class="market-side market-side--{{ side }}">
       <header class="market-side__header">
         <div>
-          <span class="market-side__eyebrow">{% if side == 'sell' %}SELL ORDERS{% else %}BUY ORDERS{% endif %}</span>
           <h2>{{ title }}</h2>
         </div>
         <span class="market-side__count">{{ orders | length }} 笔挂单</span>

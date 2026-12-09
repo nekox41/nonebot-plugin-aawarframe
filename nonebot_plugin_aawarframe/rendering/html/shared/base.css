@@ -14,6 +14,7 @@
 body { margin: 0; padding: 24px; background: var(--background); color: var(--ink); font-family: "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Zen Hei", "Microsoft YaHei", sans-serif; font-size: 19px; line-height: 1.6; }
 .card { padding: 32px; background: var(--paper); border: 1px solid var(--line); border-radius: 26px; }
 .card__header { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 28px; }
+.card__header.claude-header { justify-content: center; text-align: center; }
 .eyebrow { font-size: 13px; color: var(--muted); letter-spacing: 2px; font-weight: 600; }
 h1 { margin: 5px 0 0; font-size: 32px; line-height: 1.4; letter-spacing: .5px; overflow-wrap: anywhere; }
 .header-label { flex-shrink: 0; padding: 5px 12px; color: var(--muted); background: var(--soft); border-radius: 8px; font-size: 14px; }
