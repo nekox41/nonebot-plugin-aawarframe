@@ -483,6 +483,14 @@ async def test_render_offloads_blocking_preparation_and_skips_template_on_cache_
 
     monkeypatch.setattr(renderer, "_asset_fingerprint", fingerprint)
 
+    original_cache_key = renderer._cache_key
+
+    def cache_key(*args, **kwargs):
+        worker_threads.add(threading.get_ident())
+        return original_cache_key(*args, **kwargs)
+
+    monkeypatch.setattr(renderer, "_cache_key", cache_key)
+
     original_html = renderer.html
 
     def html(*args, **kwargs):
