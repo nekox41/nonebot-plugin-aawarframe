@@ -1,0 +1,17 @@
+/* 午夜电波：每日与周任务分组，目标和到期时间并列。 */
+.nightwave-group { margin-top: 16px; --nightwave-accent: #305d81; --nightwave-soft: #eaf1f7; }
+.nightwave-group:first-child { margin-top: 0; }
+.nightwave-group--2 { --nightwave-accent: #466747; --nightwave-soft: #edf3ed; }
+.nightwave-group--3 { --nightwave-accent: #97572b; --nightwave-soft: #fff0e1; }
+.nightwave-group h2 { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 8px; font-size: var(--data-font, 30px); line-height: 1.25; background: var(--nightwave-soft); color: var(--nightwave-accent); }
+.nightwave-group h2 > span { font-size: 18px; font-weight: 500; }
+.nightwave-task { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 20px; padding: 12px; border-bottom: 1px solid var(--line); }
+.nightwave-task:nth-child(odd) { background: #fafbfd; }
+.nightwave-task__name { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.nightwave-task__name strong { font-size: var(--data-font, 30px); line-height: 1.25; overflow-wrap: anywhere; }
+.nightwave-task__tag { padding: 3px 7px; border-radius: 5px; font-size: 16px; background: var(--nightwave-soft); color: var(--nightwave-accent); }
+.nightwave-task__body p { margin-top: 6px; font-size: max(18px, calc(var(--data-font, 30px) * .82)); line-height: 1.35; color: #46566b; overflow-wrap: anywhere; }
+.nightwave-task__meta { text-align: right; font-variant-numeric: tabular-nums; }
+.nightwave-task__meta strong { display: block; font-size: max(20px, calc(var(--data-font, 30px) * .86)); color: var(--nightwave-accent); white-space: nowrap; }
+.nightwave-task__meta small { font-size: 16px; font-weight: 500; }
+.nightwave-task__meta > span { display: block; margin-top: 7px; color: var(--muted); font-size: max(16px, calc(var(--data-font, 30px) * .64)); white-space: nowrap; }

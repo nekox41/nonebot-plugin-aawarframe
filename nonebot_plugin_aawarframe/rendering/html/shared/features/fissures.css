@@ -1,0 +1,30 @@
+.fissure-summary { display: flex; justify-content: space-between; margin-bottom: 10px; gap: 12px; font-size: 17px; line-height: 1.2; color: var(--muted); white-space: nowrap; }
+.fissures { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 18px; }
+.fissure-group { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; font-size: max(17px, calc(var(--data-font, 28px) * .8)); line-height: 1.15; color: var(--accent); white-space: nowrap; }
+.fissure-group::before { content: ''; width: 4px; height: .85em; border-radius: 2px; background: currentColor; }
+.fissure-tier--VoidT1 { color: #926b49; }
+.fissure-tier--VoidT2 { color: #62788d; }
+.fissure-tier--VoidT3 { color: #977524; }
+.fissure-tier--VoidT4 { color: #706d9c; }
+.fissure-tier--VoidT5 { color: #965668; }
+.fissure-tier--VoidT6 { color: #347a85; }
+.fissure { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--data-font, 28px); line-height: 1.16; }
+.fissure:nth-of-type(even) { background: var(--soft); }
+.fissure strong { display: block; font-size: var(--data-font, 28px); font-weight: 600; line-height: 1.16; white-space: nowrap; overflow-wrap: normal; }
+.fissure span { display: block; margin-top: 4px; font-size: max(16px, calc(var(--data-font, 28px) * .82)); line-height: 1.15; color: #4d5a6b; white-space: nowrap; overflow-wrap: normal; }
+.fissure__time { text-align: right; font-variant-numeric: tabular-nums; }
+.fissure--urgent .fissure__time strong { color: #b55342; }
+.fissure--urgent .fissure__time span { color: #a35e4f; }
+.fissure-empty { text-align: center; padding: 48px 12px; background: var(--soft); border-radius: var(--radius); }
+.fissure-empty h2 { font-size: 28px; margin-bottom: 12px; }
+.fissure-empty p { color: var(--muted); font-size: 20px; }
+
+.fissures--dense .fissure { padding-top: 3px; padding-bottom: 3px; }
+.fissures--dense .fissure span { margin-top: 2px; }
+.fissures--dense .fissure-group { margin-top: 7px; margin-bottom: 2px; }
+
+/* 普通／钢铁固定分区：左古前中，右后全能安魂；九重天保持单栏。 */
+.fissure-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; position: relative; }
+.fissure-columns::before { content: ''; position: absolute; left: 50%; top: 8px; bottom: 0; width: 1px; background: var(--line); }
+.fissure-panel { min-width: 0; }
+.fissure-extras { margin-top: 12px; }

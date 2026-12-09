@@ -522,3 +522,99 @@ async def test_render_offloads_blocking_preparation_and_skips_template_on_cache_
         ticker.cancel()
         await asyncio.gather(ticker, return_exceptions=True)
         await renderer.close()
+
+
+@pytest.mark.parametrize(
+    ("feature", "stylesheet"),
+    [
+        ("card", None),
+        ("cycles", "cycles"),
+        ("fissures", "fissures"),
+        ("steel_fissures", "fissures"),
+        ("railjack_fissures", "fissures"),
+        ("bounties", "bounties"),
+        ("challenge_bounties", "bounties"),
+        ("archimedea", "archimedea"),
+        ("nightwave", "nightwave"),
+        ("weekly", "weekly"),
+        ("sortie", "operations"),
+        ("archon", "operations"),
+        ("invasions", "operations"),
+        ("market", "market"),
+        ("arbitration", "arbitration"),
+        ("void_trader", "void_trader"),
+        ("riven_values", "riven_values"),
+        ("riven_market", "riven_market"),
+        ("trend", "trend"),
+        ("relics", "relics"),
+        ("parts", "relics"),
+        ("riven_analysis", "riven_analysis"),
+        ("attributes", "attributes"),
+        ("commands", "commands"),
+    ],
+)
+def test_feature_templates_use_shared_and_scoped_styles(feature, stylesheet):
+    renderer = CardRenderer()
+    template_name = f"{feature}/default.html"
+    source, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, template_name
+    )
+
+    assert "{% include 'shared/base.css' %}" in source
+    renderer.environment.get_template("shared/base.css").render()
+    feature_includes = [
+        line.strip()
+        for line in source.splitlines()
+        if "include 'shared/features/" in line
+    ]
+    if stylesheet is None:
+        assert feature_includes == []
+    else:
+        assert feature_includes == [
+            f"{{% include 'shared/features/{stylesheet}.css' %}}"
+        ]
+        renderer.environment.get_template(
+            f"shared/features/{stylesheet}.css"
+        ).render()
+
+    renderer.environment.get_template(template_name)
+
+
+def test_shared_layout_macros_keep_header_and_pagination_consistent():
+    renderer = CardRenderer()
+    template = renderer.environment.from_string(
+        "{% from 'shared/layout.html' import card_header, card_footer %}"
+        "{{ card_header(card, '虚空裂缝') }}"
+        "{{ card_footer(card, 1, 3) }}"
+    )
+    html = template.render(card=Card(title="模板测试", source="fixture"), page=1, total=3)
+
+    assert 'class="header-label">虚空裂缝</span>' in html
+    assert "模板测试" in html
+    assert "1 / 3 页" in html
+    assert "By. Aameow" in html
+
+
+def test_asset_fingerprint_tracks_css_and_html_changes(monkeypatch, tmp_path):
+    import nonebot_plugin_aawarframe.rendering.renderer as renderer_module
+
+    root = tmp_path / "rendering"
+    html_root = root / "html"
+    html_root.mkdir(parents=True)
+    template = html_root / "card" / "default.html"
+    stylesheet = html_root / "shared" / "base.css"
+    template.parent.mkdir()
+    stylesheet.parent.mkdir()
+    template.write_text("<html>one</html>", encoding="utf-8")
+    stylesheet.write_text("body { color: black; }", encoding="utf-8")
+    monkeypatch.setattr(renderer_module, "ROOT", root)
+
+    renderer = CardRenderer()
+    first = renderer._asset_fingerprint()
+    stylesheet.write_text("body { color: white; }", encoding="utf-8")
+    second = renderer._asset_fingerprint()
+    assert first != second
+
+    template.write_text("<html>two</html>", encoding="utf-8")
+    third = renderer._asset_fingerprint()
+    assert second != third

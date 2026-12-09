@@ -1,0 +1,16 @@
+{% macro card_header(card, label) -%}
+<header class="card__header">
+  <div><div class="eyebrow">WARFRAME · 国际服</div><h1>{{ card.title }}</h1></div>
+  <span class="header-label">{{ label }}</span>
+</header>
+{%- endmacro %}
+
+{% macro card_footer(card, page, total) -%}
+<footer class="card__footer">
+  <div class="footer-meta">
+    {% if not card.bounty_mode %}<span>更新于 {{ (card.fetched_at | beijing).strftime('%m-%d %H:%M') }}</span>{% endif %}
+    <span>北京时间{% if total > 1 %} · {{ page }} / {{ total }} 页{% endif %}</span>
+  </div>
+  <strong class="signature">By. Aameow</strong>
+</footer>
+{%- endmacro %}
