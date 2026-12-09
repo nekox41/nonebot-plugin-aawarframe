@@ -11,8 +11,8 @@ import pytest
 from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
 from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
-from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard
 from nonebot_plugin_aawarframe.models.market import MarketBoard, MarketUser, Order
+from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard
 from nonebot_plugin_aawarframe.models.relics import RelicBoard
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 from nonebot_plugin_aawarframe.rendering.viewmodels import paginate
@@ -1066,7 +1066,9 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
         **renderer.template_context(card)
     )
 
-    assert '<img class="market-item__image" src="data:image/png;base64,ZmFrZQ=="' in html
+    assert (
+        '<img class="market-item__image" src="data:image/png;base64,ZmFrZQ=="' in html
+    )
     assert "川流不息 Prime" in html
     assert "等级 8 / 10" in html
     assert "战甲技能效率 MOD" in html
