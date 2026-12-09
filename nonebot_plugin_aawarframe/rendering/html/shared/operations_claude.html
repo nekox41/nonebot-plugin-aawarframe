@@ -29,15 +29,20 @@
   {% for task in board.tasks | sort(attribute='number') %}
   <article class="operation-task">
     <span class="operation-task__number">{{ task.number }}</span>
-    <div class="operation-task__body">
-      <div class="operation-task__main">
-        <h3>{{ task.mission }}</h3>
-        <span class="operation-task__location">{{ task.node }}{% if task.planet %} · {{ task.planet }}{% endif %}</span>
-      </div>
-      {% if task.modifier %}
-      <p class="operation-task__modifier">{{ task.modifier }}</p>
-      {% endif %}
+    <div class="operation-task__field">
+      <span>任务类型</span>
+      <strong>{{ task.mission }}</strong>
     </div>
+    <div class="operation-task__field operation-task__field--location">
+      <span>地点</span>
+      <strong>{{ task.node }}{% if task.planet %} · {{ task.planet }}{% endif %}</strong>
+    </div>
+    {% if task.modifier %}
+    <div class="operation-task__field operation-task__field--modifier">
+      <span>修饰条件</span>
+      <strong>{{ task.modifier }}</strong>
+    </div>
+    {% endif %}
   </article>
   {% endfor %}
 </section>
