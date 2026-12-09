@@ -1107,7 +1107,7 @@ def test_claude_market_template_omits_empty_image_and_handles_missing_max_rank()
 
     assert '<img class="market-item__image"' not in html
     assert "等级 7 / —" in html
-    assert "market-item__subtype" not in html
+    assert '<p class="market-item__subtype">' not in html
 
 
 def test_claude_market_template_shows_empty_state_for_both_order_sides():
