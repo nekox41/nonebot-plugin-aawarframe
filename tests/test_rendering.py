@@ -12,6 +12,7 @@ from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
 from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
 from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard
+from nonebot_plugin_aawarframe.models.market import MarketBoard, MarketUser, Order
 from nonebot_plugin_aawarframe.models.relics import RelicBoard
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 from nonebot_plugin_aawarframe.rendering.viewmodels import paginate
@@ -981,3 +982,159 @@ def test_claude_arbitration_template_handles_empty_board_and_shared_styles():
     assert "{% include 'shared/base.css' %}" in source
     assert "{% include 'shared/features/arbitration-claude.css' %}" in source
     renderer.environment.get_template("shared/features/arbitration-claude.css")
+
+
+def _claude_market_order(
+    order_id: str,
+    order_type: str,
+    platinum: int,
+    quantity: int,
+    per_trade: int,
+    *,
+    user: MarketUser | None = None,
+    rank: int | None = None,
+    subtype: str | None = None,
+) -> Order:
+    return Order(
+        id=order_id,
+        type=order_type,
+        platinum=platinum,
+        quantity=quantity,
+        per_trade=per_trade,
+        rank=rank,
+        subtype=subtype,
+        visible=True,
+        updated_at=datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
+        user=user,
+    )
+
+
+def test_claude_market_template_renders_item_and_sell_buy_orders():
+    renderer = CardRenderer()
+    card = Card(
+        title="川流不息 Prime",
+        source="fixture",
+        market_board=MarketBoard(
+            name="川流不息 Prime",
+            description="战甲技能效率 MOD",
+            image="data:image/png;base64,ZmFrZQ==",
+            rank=8,
+            max_rank=10,
+            subtype="Prime",
+            sell=[
+                _claude_market_order(
+                    "sell-1",
+                    "sell",
+                    5,
+                    12,
+                    2,
+                    user=MarketUser(
+                        ingameName="SellerInGame",
+                        status="ingame",
+                        platform="pc",
+                    ),
+                    rank=8,
+                    subtype="Prime",
+                ),
+                _claude_market_order(
+                    "sell-2",
+                    "sell",
+                    12,
+                    9,
+                    3,
+                    user=None,
+                ),
+            ],
+            buy=[
+                _claude_market_order(
+                    "buy-1",
+                    "buy",
+                    10,
+                    20,
+                    4,
+                    user=MarketUser(
+                        ingameName="BuyerOnline",
+                        status="online",
+                        platform="pc",
+                    ),
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("market/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert '<img class="market-item__image" src="data:image/png;base64,ZmFrZQ=="' in html
+    assert "川流不息 Prime" in html
+    assert "等级 8 / 10" in html
+    assert "战甲技能效率 MOD" in html
+    assert html.index("SELL ORDERS") < html.index("BUY ORDERS")
+    assert html.index("SellerInGame") < html.index("BuyerOnline")
+    assert "游戏中" in html
+    assert "在线" in html
+    assert "SellerInGame" in html
+    assert "—" in html
+    assert "等级 8" in html
+    assert "Prime" in html
+    assert ">2.5 <small>pl</small>" in html
+    assert ">4 <small>pl</small>" in html
+    assert ">12</td>" in html
+    assert ">2</td>" in html
+    assert "market-orders__unit-price" in html
+
+
+def test_claude_market_template_omits_empty_image_and_handles_missing_max_rank():
+    renderer = CardRenderer()
+    card = Card(
+        title="测试物品",
+        source="fixture",
+        market_board=MarketBoard(
+            name="测试物品",
+            image="",
+            rank=7,
+            max_rank=None,
+            subtype=None,
+        ),
+    )
+
+    html = renderer.environment.get_template("market/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert '<img class="market-item__image"' not in html
+    assert "等级 7 / —" in html
+    assert "market-item__subtype" not in html
+
+
+def test_claude_market_template_shows_empty_state_for_both_order_sides():
+    renderer = CardRenderer()
+    card = Card(
+        title="无挂单物品",
+        source="fixture",
+        market_board=MarketBoard(
+            name="无挂单物品",
+            sell=[],
+            buy=[],
+        ),
+    )
+
+    html = renderer.environment.get_template("market/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert html.count("暂无符合条件的在线挂单。") == 2
+    assert "<table class=\"market-orders\">" not in html
+
+
+def test_claude_market_template_uses_shared_base_and_feature_styles():
+    renderer = CardRenderer()
+    source, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, "market/claude.html"
+    )
+
+    assert "{% include 'shared/base.css' %}" in source
+    assert "{% include 'shared/features/market-claude.css' %}" in source
+    renderer.environment.get_template("market/claude.html")
+    renderer.environment.get_template("shared/features/market-claude.css")
