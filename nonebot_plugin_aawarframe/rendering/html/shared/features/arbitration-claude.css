@@ -1,0 +1,419 @@
+/* Claude-inspired arbitration schedule and current-task card. */
+:root {
+  color-scheme: light;
+  --background: #f2eee8;
+  --paper: #fcfaf6;
+  --ink: #292722;
+  --muted: #777168;
+  --line: #e7dfd3;
+  --accent: #c36b45;
+  --soft: #f5f0e8;
+}
+
+body.claude-page {
+  width: 1000px;
+  padding: 28px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(213, 174, 139, .14), transparent 38%),
+    var(--background);
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.claude-page .card {
+  padding: 34px;
+  border: 1px solid #e8dfd2;
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: 0 12px 36px rgba(68, 51, 34, .07);
+}
+
+.claude-page .card__header {
+  align-items: center;
+  margin-bottom: 12px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.claude-page .eyebrow {
+  color: #a16c50;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+}
+
+.claude-page h1 {
+  margin-top: 7px;
+  color: #302b25;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.6px;
+}
+
+.claude-page .header-label {
+  padding: 8px 13px;
+  border: 1px solid #eadbcb;
+  border-radius: 999px;
+  background: #f8f0e7;
+  color: #946044;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.arbitration-notice {
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border: 1px solid #ecd2bd;
+  border-left: 4px solid #c36b45;
+  border-radius: 9px;
+  background: #fbf1e8;
+  color: #8f5034;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.arbitration-current {
+  overflow: hidden;
+  padding: 28px 30px 22px;
+  border: 1px solid #e8d8c7;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(207, 151, 112, .18), transparent 48%),
+    linear-gradient(145deg, #fffdf9, #f8f1e8);
+}
+
+.arbitration-current__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.arbitration-kicker {
+  color: #a16c50;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 2.2px;
+}
+
+.arbitration-current__label {
+  padding: 6px 12px;
+  border: 1px solid #e8d4c0;
+  border-radius: 999px;
+  background: #f8ebdf;
+  color: #9b5e3d;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.arbitration-current__place {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 25px;
+}
+
+.arbitration-current__place h2 {
+  margin: 0;
+  color: #302b25;
+  font-size: 38px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.arbitration-current__place > span {
+  color: var(--muted);
+  font-size: 19px;
+}
+
+.arbitration-current__mission {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.arbitration-current__mission strong {
+  color: #55473b;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.arbitration-current__mission > span {
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.arbitration-current__metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(100px, .7fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 27px;
+  padding-top: 21px;
+  border-top: 1px solid rgba(120, 103, 82, .18);
+}
+
+.arbitration-current__metrics > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.arbitration-field-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: .3px;
+}
+
+.arbitration-current__remaining > strong,
+.arbitration-current__vitus > strong {
+  color: #37332d;
+  font-size: 29px;
+  font-weight: 750;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.arbitration-current__vitus > strong {
+  color: #64806a;
+}
+
+.grade-badge {
+  display: inline-flex;
+  min-width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
+  border: 1px solid #e3d3bd;
+  border-radius: 9px;
+  background: #f4ecdf;
+  color: #8b6848;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.grade-badge--s {
+  border-color: #c8dcc7;
+  background: #eaf3e8;
+  color: #4e7952;
+}
+
+.grade-badge--a {
+  border-color: #d5dfc8;
+  background: #eff3e7;
+  color: #657b4b;
+}
+
+.grade-badge--b {
+  border-color: #d5dfdf;
+  background: #edf3f2;
+  color: #547c7a;
+}
+
+.grade-badge--c {
+  border-color: #d7d9e5;
+  background: #f0f0f7;
+  color: #696b91;
+}
+
+.grade-badge--d,
+.grade-badge--f {
+  border-color: #ead1c8;
+  background: #f8ece7;
+  color: #a35d4d;
+}
+
+.arbitration-current__time {
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.arbitration-schedule {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: #fffdfa;
+}
+
+.arbitration-schedule__heading {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 20px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: #f5f0e8;
+  color: #776b5d;
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: .5px;
+}
+
+.arbitration-entry {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+  padding: 16px 18px;
+  border-bottom: 1px solid #eee8df;
+}
+
+.arbitration-entry:nth-child(even) {
+  background: #faf7f2;
+}
+
+.arbitration-entry:last-child {
+  border-bottom: 0;
+}
+
+.arbitration-entry__time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.arbitration-entry__time time {
+  font-size: 13px;
+}
+
+.arbitration-entry__time > strong {
+  color: #51483e;
+  font-size: 25px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.arbitration-entry__label {
+  margin-bottom: 4px;
+  color: #a45f40;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.arbitration-entry__details {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) max-content;
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+}
+
+.arbitration-entry__place,
+.arbitration-entry__mission {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.arbitration-entry__place strong,
+.arbitration-entry__mission strong {
+  color: #37332d;
+  font-size: 17px;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.arbitration-entry__place span,
+.arbitration-entry__mission span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.arbitration-entry__stats {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.arbitration-entry__stats .grade-badge {
+  min-width: 29px;
+  height: 29px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+
+.vitus-rate {
+  color: #64806a;
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.vitus-rate small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.arbitration-empty {
+  padding: 42px 18px;
+  border: 1px dashed #ded4c6;
+  border-radius: 14px;
+  background: #f8f4ee;
+  color: var(--muted);
+  font-size: 18px;
+  text-align: center;
+}
+
+.claude-page .notes {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-page .note {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.claude-page .card__footer {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-page .footer-meta {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.claude-page .signature {
+  color: #a65f40;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+@media (max-width: 900px) {
+  .arbitration-entry__details {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .arbitration-entry__stats {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .arbitration-entry__stats .vitus-rate small {
+    text-align: left;
+  }
+}
