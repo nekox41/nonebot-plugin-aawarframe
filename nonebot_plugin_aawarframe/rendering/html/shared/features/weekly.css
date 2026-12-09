@@ -1,0 +1,11 @@
+/* 周轮换：统一展示日期、奖励与数量，当前周使用深色高亮。 */
+.weekly-refresh { text-align: right; color: var(--muted); font-size: 20px; margin-bottom: 12px; }
+.weekly-section { margin-top: 16px; }
+.weekly-section h2 { padding: 8px 12px; border-radius: 8px; background: #eaf1f7; color: #305d81; font-size: var(--data-font, 30px); line-height: 1.25; }
+.weekly-table { table-layout: auto; font-size: var(--data-font, 30px); line-height: 1.35; }
+.weekly-table th { font-size: max(16px, calc(var(--data-font, 30px) * .7)); padding: 8px 12px; }
+.weekly-table td { padding: 12px; white-space: pre-line; }
+.weekly-table td:first-child { white-space: nowrap; width: 1%; font-weight: 600; }
+.weekly-table th:first-child { white-space: nowrap; }
+.weekly-table--incarnons td { white-space: nowrap; }
+.weekly-table tr.weekly-current { background: #dceefb; color: #174f7c; font-weight: 700; box-shadow: inset 5px 0 #2d79ae; }
