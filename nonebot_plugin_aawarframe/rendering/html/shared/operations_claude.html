@@ -61,11 +61,7 @@
     {% if item.infestation %}<span class="invasion-kind">感染入侵</span>{% endif %}
   </header>
 
-  <div
-    class="invasion-progress"
-    role="img"
-    aria-label="进攻方 {{ '%.1f' | format(item.attacker_percent) }}%，防守方 {{ '%.1f' | format(item.defender_percent) }}%"
-  >
+  <div class="invasion-progress" role="img" aria-label="进攻方 {{ '%.1f' | format(item.attacker_percent) }}%，防守方 {{ '%.1f' | format(item.defender_percent) }}%">
     <span class="invasion-progress__segment invasion-progress__segment--attacker" style="width: {{ item.attacker_percent }}%"></span>
     <span class="invasion-progress__segment invasion-progress__segment--defender" style="width: {{ item.defender_percent }}%"></span>
   </div>
