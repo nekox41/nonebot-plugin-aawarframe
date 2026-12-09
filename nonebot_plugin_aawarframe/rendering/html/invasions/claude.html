@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 {% from 'shared/operations_claude.html' import invasion_board %}
 <html lang="zh-CN">
 <head>
@@ -14,7 +14,7 @@
 </head>
 <body class="claude-page invasions-page">
 <main class="card">
-  {{ card_header(card, '入侵') }}
+  {{ claude_header(card) }}
   <div class="card__content">
     {% if card.stale %}<p class="operation-notice">数据暂未更新，当前显示上次记录。</p>{% endif %}
     {% set board = card.operation_board %}

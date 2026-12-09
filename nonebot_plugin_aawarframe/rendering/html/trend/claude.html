@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -13,17 +13,17 @@
 </head>
 <body class="claude-page trend-page">
 <main class="card">
-  {{ card_header(card, '成交趋势') }}
+  {{ claude_header(card) }}
   <div class="card__content">
     {% if card.stale %}
     <p class="trend-notice">数据暂未更新，当前显示上次记录。</p>
     {% endif %}
 
     {% set board = card.trend_board %}
+    {% if board.name not in card.title or board.rank is not none or board.subtype %}
     <section class="trend-item">
       <div class="trend-item__details">
-        <span class="trend-kicker">WARFRAME MARKET · PRICE HISTORY</span>
-        <h2>{{ board.name }}</h2>
+        {% if board.name not in card.title %}<h2>{{ board.name }}</h2>{% endif %}
         {% if board.rank is not none or board.subtype %}
         <div class="trend-context">
           {% if board.rank is not none %}
@@ -36,12 +36,12 @@
         {% endif %}
       </div>
     </section>
+    {% endif %}
 
     {% for period, chart in trend_charts %}
     <section class="trend-period">
       <header class="trend-period__header">
         <div>
-          <span class="trend-period__eyebrow">MARKET ACTIVITY</span>
           <h2>{{ period.title }}</h2>
         </div>
       </header>

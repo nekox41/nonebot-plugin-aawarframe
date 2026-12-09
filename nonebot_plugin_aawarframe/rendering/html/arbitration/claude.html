@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -13,7 +13,7 @@
 </head>
 <body class="claude-page arbitration-page">
 <main class="card">
-  {{ card_header(card, '仲裁') }}
+  {{ claude_header(card) }}
   <div class="card__content">
     {% if card.stale %}
     <p class="arbitration-notice">数据暂未更新，当前显示上次记录。</p>
@@ -27,7 +27,6 @@
         {% set item = entries[0] %}
         <section class="arbitration-current">
           <div class="arbitration-current__top">
-            <span class="arbitration-kicker">CURRENT ARBITRATION</span>
             <span class="arbitration-current__label">{{ item.label or '当前任务' }}</span>
           </div>
 

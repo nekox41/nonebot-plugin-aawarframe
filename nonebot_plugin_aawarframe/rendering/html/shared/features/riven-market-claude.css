@@ -32,12 +32,6 @@ body.riven-market-page {
   border-bottom: 1px solid var(--line);
 }
 
-.riven-market-page .eyebrow {
-  color: var(--accent);
-  font-size: 16px;
-  letter-spacing: 2px;
-}
-
 .riven-market-page h1 {
   margin-top: 6px;
   font-size: 36px;
@@ -49,7 +43,6 @@ body.riven-market-page {
   font-size: 16px;
 }
 
-.riven-market-page .header-label,
 .riven-filters span,
 .riven-listing__type,
 .riven-status {

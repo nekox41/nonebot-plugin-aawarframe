@@ -114,7 +114,7 @@ DEFAULT_COMMANDS = [
     ("wk", set(), "wiki"),
     ("zk", set(), "riven_ranking"),
     ("zk已洗", set(), "rolled_riven_ranking"),
-    ("数值", set(), "riven_values"),
+    ("紫卡数值", set(), "riven_values"),
     ("分析", set(), "riven_analysis"),
     ("订阅", set(), "subscribe"),
     ("我的订阅", set(), "list_subscriptions"),
@@ -143,16 +143,36 @@ class Control:
         known = {item["feature"] for item in raw["commands"]}
         raw["commands"].extend(cmd.model_dump() for cmd in default.commands if cmd.feature not in known)
         scheme, revision = registry.read_setting("command_scheme", 0)
-        if scheme != 2:
+        if scheme < 2:
             names = {cmd.feature: cmd.name for cmd in default.commands}
             for item in raw["commands"]:
                 item.update(name=names[item["feature"]], aliases=[])
+        elif scheme == 2:
+            self._migrate_riven_values_name(raw["commands"])
         self.settings = Settings.model_validate(raw)
-        if scheme != 2:
+        if scheme < 3:
             self.revision = registry.write_setting("control", self.settings.model_dump(), self.revision)
-            registry.write_setting("command_scheme", 2, revision)
+            registry.write_setting("command_scheme", 3, revision)
         self.apply = None
         self._compile()
+
+    @staticmethod
+    def _migrate_riven_values_name(commands):
+        command = next(item for item in commands if item["feature"] == "riven_values")
+        aliases = [alias for alias in command.get("aliases", []) if alias != "数值"]
+        if command["name"] == "数值":
+            occupied = {
+                name
+                for item in commands if item is not command
+                for name in [item["name"], *item.get("aliases", [])]
+            }
+            name = "紫卡数值"
+            suffix = 2
+            while name in occupied:
+                name = f"紫卡数值{suffix}"
+                suffix += 1
+            command["name"] = name
+        command["aliases"] = [alias for alias in aliases if alias != command["name"]]
 
     def observe_group(self, bot_id, group_id):
         if not group_id or not group_id.startswith("qq-group:"):

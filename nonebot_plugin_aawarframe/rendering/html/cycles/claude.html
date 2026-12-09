@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -8,7 +8,6 @@
   <title>{{ card.title }}</title>
   <style>
 {% include 'shared/base.css' %}
-{% include 'shared/features/cycles.css' %}
 
 /* Claude-inspired warm editorial palette */
 :root {
@@ -49,13 +48,6 @@ body.claude-page {
   border-bottom: 1px solid var(--line);
 }
 
-.claude-page .eyebrow {
-  color: #a16c50;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 2.4px;
-}
-
 .claude-page h1 {
   margin-top: 7px;
   color: #302b25;
@@ -63,24 +55,6 @@ body.claude-page {
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -.6px;
-}
-
-.claude-page .header-label {
-  padding: 8px 13px;
-  border: 1px solid #eadbcb;
-  border-radius: 999px;
-  background: #f8f0e7;
-  color: #946044;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.source-line {
-  margin: -2px 0 22px;
-  color: var(--muted);
-  font-size: 14px;
-  letter-spacing: .3px;
-  text-align: right;
 }
 
 .claude-page .notice {
@@ -142,31 +116,51 @@ body.claude-page {
   --tint: #f5f1ea;
 }
 
+.cycle--cetus {
+  --tone: #B74624;
+  --tint: #faede6;
+}
+
+.cycle--vallis {
+  --tone: #664930;
+  --tint: #f1ebe4;
+}
+
+.cycle--cambion {
+  --tone: #494E5C;
+  --tint: #ebedf2;
+}
+
+.cycle--duviri {
+  --tone: #252525;
+  --tint: #efefef;
+}
+
+.cycle--earth {
+  --tone: #37664A;
+  --tint: #e9f2eb;
+}
+
 .cycle__top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 18px;
+  min-height: 96px;
 }
 
 .cycle__identity {
+  flex: 1;
   min-width: 0;
-}
-
-.cycle__eyebrow {
-  margin-bottom: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 1.8px;
 }
 
 .cycle__name {
   margin: 0;
-  color: var(--ink);
-  font-size: 27px;
+  color: var(--tone);
+  font-size: 38px;
   font-weight: 700;
   line-height: 1.25;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
@@ -273,12 +267,8 @@ body.claude-page {
   min-height: 112px;
 }
 
-.cycles--single .cycle__eyebrow {
-  font-size: 13px;
-}
-
 .cycles--single .cycle__name {
-  font-size: 36px;
+  font-size: 46px;
 }
 
 .cycles--single .cycle__countdown {
@@ -319,7 +309,7 @@ body.claude-page {
 }
 
 .cycle--unavailable .cycle__name {
-  font-size: 25px;
+  font-size: 32px;
 }
 
 .cycle__unavailable-text {
@@ -466,8 +456,7 @@ body.claude-page {
 </head>
 <body class="claude-page cycle-page">
 <main class="card">
-  {{ card_header(card, '环境周期') }}
-  <div class="source-line">数据来源 · {{ card.source }}</div>
+  {{ claude_header(card) }}
 
   <div class="card__content">
     {% if card.stale %}
@@ -478,11 +467,11 @@ body.claude-page {
     <div class="cycles{% if card.cycle_items | length == 1 %} cycles--single{% endif %}">
       {% for cycle in card.cycle_items %}
       {% set tone = cycle.tone if cycle.tone in ['day', 'night', 'warm', 'cold', 'green', 'neutral'] else 'neutral' %}
-      <article class="cycle cycle--{{ tone }}{% if not cycle.available %} cycle--unavailable{% endif %}">
+      {% set style = cycle.region if cycle.region in ['cetus', 'vallis', 'cambion', 'duviri', 'earth'] else tone %}
+      <article class="cycle cycle--{{ style }}{% if not cycle.available %} cycle--unavailable{% endif %}">
         {% if cycle.available %}
         <div class="cycle__top">
           <div class="cycle__identity">
-            <div class="cycle__eyebrow">ENVIRONMENT CYCLE</div>
             <h2 class="cycle__name">{{ cycle.name }}</h2>
           </div>
           <div class="cycle__timer">

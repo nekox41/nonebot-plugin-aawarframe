@@ -44,6 +44,9 @@ def test_claude_template_renders_each_preview_feature(feature):
     assert '<html lang="zh-CN">' in html
     assert "Content-Security-Policy" in html
     assert "By. Aameow" in html
+    assert '<header class="card__header claude-header"><h1>' in html
+    assert "WARFRAME · 国际服" not in html
+    assert 'class="header-label"' not in html
 
 
 def test_claude_template_set_covers_all_default_feature_directories():
@@ -756,7 +759,7 @@ def test_claude_cycles_template_renders_state_sections_and_footer():
     template = renderer.environment.get_template("cycles/claude.html")
     html = template.render(**renderer.template_context(card, page=1, total=2))
 
-    assert "数据来源 · Warframe WorldState" in html
+    assert "数据来源" not in html and "ENVIRONMENT CYCLE" not in html
     assert "12:00" in html
     assert "→ 黑夜" in html
     assert "20:30:00" in html
@@ -832,7 +835,7 @@ def _claude_fissure(
 def test_claude_fissure_templates_render_shared_board(template_name, mode, header):
     renderer = CardRenderer()
     card = Card(
-        title="虚空裂缝",
+        title=header,
         source="fixture",
         fissure_mode=mode,
         item_total=7,
@@ -851,7 +854,7 @@ def test_claude_fissure_templates_render_shared_board(template_name, mode, heade
         **renderer.template_context(card)
     )
 
-    assert f'header-label">{header}</span>' in html
+    assert f"<h1>{header}</h1>" in html
     assert "共 7 个进行中任务" in html
     assert 'data-tier="unknown"' in html
     assert "其他" in html
@@ -1163,7 +1166,7 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
     assert "川流不息 Prime" in html
     assert "等级 8 / 10" in html
     assert "战甲技能效率 MOD" in html
-    assert html.index("SELL ORDERS") < html.index("BUY ORDERS")
+    assert html.index("<h2>卖家</h2>") < html.index("<h2>买家</h2>")
     assert html.index("SellerInGame") < html.index("BuyerOnline")
     assert "游戏中" in html
     assert "在线" in html
@@ -1502,7 +1505,7 @@ def test_claude_archon_template_renders_blue_shard_and_optional_modifiers():
     )
 
     assert "执刑官猎杀" in html
-    assert "WEEKLY ARCHON HUNT" in html
+    assert "WEEKLY ARCHON HUNT" not in html
     assert "Nira" in html and "Sentient" in html
     assert "蓝色执刑官碎片" in html
     assert "operation-reward--blue" in html
@@ -1542,7 +1545,7 @@ def test_claude_invasions_template_uses_split_custom_progress_and_rewards():
         **renderer.template_context(card)
     )
 
-    assert "ACTIVE CONFLICTS" in html
+    assert "ACTIVE CONFLICTS" not in html
     assert "7" in html and "项进行中" in html
     assert 'class="invasion-columns invasion-columns--two"' in html
     assert html.count('<article class="invasion-card">') == 7
@@ -1695,7 +1698,7 @@ def test_claude_relics_template_renders_unvaulted_and_empty_rewards():
     assert "Meso B7" in html
     assert "未入库" in html
     assert "暂无奖励数据" in html
-    assert "RELIC REWARDS" in html
+    assert "RELIC REWARDS" not in html
 
 
 def test_claude_parts_template_renders_three_column_rarity_and_vault_tags():

@@ -116,7 +116,7 @@ def parse_riven_values(text: str) -> tuple[str, str]:
     if layout not in {"2+0", "2+1", "3+0", "3+1"}:
         raise UserInputError("词条修正支持 2+0、2+1、3+0、3+1。")
     if not text or len(text) > 200:
-        raise UserInputError("用法：数值 武器名 [2+0 / 2+1 / 3+0 / 3+1]，默认 3+1。")
+        raise UserInputError("用法：紫卡数值 武器名 [2+0 / 2+1 / 3+0 / 3+1]，默认 3+1。")
     return text, layout
 
 

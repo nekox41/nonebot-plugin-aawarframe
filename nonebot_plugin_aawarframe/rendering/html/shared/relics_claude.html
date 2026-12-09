@@ -1,13 +1,11 @@
-{% macro relic_board(board) -%}
+{% macro relic_board(board, title) -%}
 <section class="relic-hero">
   <div class="relic-hero__top">
-    <span class="relic-kicker">RELIC REWARDS</span>
     <span class="relic-vault{% if board.vaulted %} relic-vault--vaulted{% endif %}">
       {{ '已入库' if board.vaulted else '未入库' }}
     </span>
   </div>
-  <h2>{{ board.name }}</h2>
-  <p>精炼奖励概率 · 市场价格以白金计</p>
+  {% if board.name not in title %}<h2>{{ board.name }}</h2>{% endif %}
 </section>
 
 {% if board.rewards %}
@@ -68,17 +66,13 @@
 {% macro parts_board(board) -%}
 {% if board.parts %}
   <div class="parts-overview">
-    <span class="relic-kicker">PARTS · RELIC SOURCES</span>
     <strong>{{ board.parts | length }} <small>种部件</small></strong>
   </div>
   <div class="part-groups">
     {% for part in board.parts %}
     <section class="part-group">
       <header class="part-group__header">
-        <div>
-          <span class="part-group__index">PART {{ '%02d' | format(loop.index) }}</span>
-          <h2>{{ part.name }}</h2>
-        </div>
+        <h2>{{ part.name }}</h2>
         <span class="part-quantity">×{{ part.quantity }}</span>
       </header>
       {% if part.relics %}

@@ -36,13 +36,6 @@ body.claude-page {
   border-bottom: 1px solid var(--line);
 }
 
-.claude-page .eyebrow {
-  color: #a16c50;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 2.4px;
-}
-
 .claude-page h1 {
   margin-top: 7px;
   color: #302b25;
@@ -50,16 +43,6 @@ body.claude-page {
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -.6px;
-}
-
-.claude-page .header-label {
-  padding: 8px 13px;
-  border: 1px solid #eadbcb;
-  border-radius: 999px;
-  background: #f8f0e7;
-  color: #946044;
-  font-size: 15px;
-  font-weight: 700;
 }
 
 .market-notice {
@@ -97,13 +80,6 @@ body.claude-page {
 .market-item__details {
   min-width: 0;
   flex: 1;
-}
-
-.market-kicker {
-  color: #a16c50;
-  font-size: 12px;
-  font-weight: 750;
-  letter-spacing: 1.8px;
 }
 
 .market-item__details h2 {
@@ -149,13 +125,6 @@ body.claude-page {
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 11px;
-}
-
-.market-side__eyebrow {
-  color: #a16c50;
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 1.8px;
 }
 
 .market-side__header h2 {

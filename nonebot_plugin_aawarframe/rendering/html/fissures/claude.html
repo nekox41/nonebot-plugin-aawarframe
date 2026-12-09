@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 {% from 'shared/fissures_claude.html' import fissure_board %}
 <html lang="zh-CN">
 <head>
@@ -14,7 +14,7 @@
 </head>
 <body class="claude-page fissure-page">
 <main class="card">
-  {{ card_header(card, '虚空裂缝') }}
+  {{ claude_header(card) }}
   <div class="card__content">
     {{ fissure_board(card) }}
     {% if card.notes %}

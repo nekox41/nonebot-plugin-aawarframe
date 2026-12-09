@@ -5,6 +5,10 @@
 </header>
 {%- endmacro %}
 
+{% macro claude_header(card) -%}
+<header class="card__header claude-header"><h1>{{ card.title }}</h1></header>
+{%- endmacro %}
+
 {% macro card_footer(card, page, total) -%}
 <footer class="card__footer">
   <div class="footer-meta">

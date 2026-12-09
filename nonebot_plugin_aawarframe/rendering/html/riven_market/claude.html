@@ -1,5 +1,5 @@
 <!doctype html>
-{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/layout.html' import claude_header, card_footer %}
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -13,7 +13,7 @@
 </head>
 <body class="claude-page riven-market-page">
 <main class="card">
-  {{ card_header(card, '紫卡市场') }}
+  {{ claude_header(card) }}
   <div class="card__content">
     {% if card.stale %}<p class="notice notice--warning">暂未更新，当前显示上次记录。</p>{% endif %}
 

@@ -59,6 +59,7 @@ class RivenAnalysisEntry(BaseModel):
 class CycleDisplay(BaseModel):
     name: str
     state: str
+    region: str = ""
     next_state: str = "—"
     remaining: str = "—"
     remaining_short: str = "—"

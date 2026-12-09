@@ -59,6 +59,8 @@ def test_single_query_matches_overview(feature):
     overview = build_plains(snapshot(), NOW)
     assert single.cycle_items[0] in overview.cycle_items
     assert len(single.cycle_items) == 1
+    if feature == "vallis":
+        assert single.title == single.cycle_items[0].name == "奥布山谷"
     if feature == "cetus":
         assert len(single.sections[0].rows) == 5
         assert single.sections[0].rows[0][1] == "11-07 09:40"
@@ -68,6 +70,15 @@ def test_missing_cetus_data_does_not_hide_other_regions():
     card = build_plains(Snapshot(data={}, source="fixture"), NOW)
     assert len(card.cycle_items) == 5
     assert [item.available for item in card.cycle_items] == [False, True, False, True, True]
+
+
+def test_claude_cycles_use_region_palette_even_when_status_is_unavailable():
+    card = build_plains(Snapshot(data={}, source="fixture"), NOW)
+    renderer = CardRenderer(template_style="claude")
+    html = renderer.html(card)
+    for region in ("cetus", "vallis", "cambion", "duviri", "earth"):
+        assert f'<article class="cycle cycle--{region}' in html
+    assert '<article class="cycle cycle--cambion cycle--unavailable">' in html
 
 
 def test_cycle_template_escapes_names_and_has_signature():

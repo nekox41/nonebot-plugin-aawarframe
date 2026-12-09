@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 CHINA_TIME = timezone(timedelta(hours=8))
 CYCLE_PARSERS = {
     "cetus": ("夜灵平野", cetus_cycle),
-    "vallis": ("福尔图纳 · 奥布山谷", vallis_cycle),
+    "vallis": ("奥布山谷", vallis_cycle),
     "cambion": ("魔胎之境", cambion_cycle),
     "duviri": ("双衍王境", duviri_cycle),
     "earth": ("地球", earth_cycle),
@@ -71,6 +71,7 @@ def cycle_display(feature: str, cycle: CycleState, now: datetime) -> CycleDispla
     return CycleDisplay(
         name=CYCLE_PARSERS[feature][0],
         state=cycle.state,
+        region=feature,
         next_state=cycle.next_state,
         remaining=remaining_time(cycle.expiry, now),
         remaining_short=remaining_clock(cycle.expiry, now),
@@ -89,7 +90,9 @@ def build_cycle(snapshot: Snapshot, now: datetime, feature: str) -> Card:
     except (ParseError, ValueError, KeyError, TypeError):
         logger.exception("%s 周期解析失败", name)
         card.status = DataStatus.PARSE_ERROR
-        card.cycle_items = [CycleDisplay(name=name, state="暂时无法获取", available=False)]
+        card.cycle_items = [
+            CycleDisplay(name=name, state="暂时无法获取", region=feature, available=False)
+        ]
         return card
     if feature == "cetus":
         next_night = (
@@ -121,7 +124,9 @@ def build_plains(snapshot: Snapshot, now: datetime) -> Card:
             card.cycle_items.append(cycle_display(feature, cycle, now))
         except (ParseError, ValueError, KeyError, TypeError):
             logger.exception("%s 周期解析失败", name)
-            card.cycle_items.append(CycleDisplay(name=name, state="暂时无法获取", available=False))
+            card.cycle_items.append(
+                CycleDisplay(name=name, state="暂时无法获取", region=feature, available=False)
+            )
     if not any(cycle.available for cycle in card.cycle_items):
         card.status = DataStatus.PARSE_ERROR
     else:
