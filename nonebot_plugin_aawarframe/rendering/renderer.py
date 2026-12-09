@@ -20,7 +20,7 @@ from .charts import trend_chart
 from .viewmodels import paginate
 
 ROOT = Path(__file__).parent
-RENDER_CACHE_VERSION = 8
+RENDER_CACHE_VERSION = 9
 RENDER_WIDTH = 1200
 DEFAULT_DATA_FONT = 28
 MAX_IMAGE_BYTES = 20_000_000
@@ -81,10 +81,14 @@ class CardRenderer:
         digest.update(str(RENDER_CACHE_VERSION).encode())
         root = ROOT / "html"
         if root.exists():
-            for path in sorted(root.rglob("*.html")):
-                if path.is_file():
-                    digest.update(path.relative_to(root).as_posix().encode())
-                    digest.update(path.read_bytes())
+            assets = sorted(
+                path
+                for path in root.rglob("*")
+                if path.is_file() and path.suffix in {".html", ".css"}
+            )
+            for path in assets:
+                digest.update(path.relative_to(root).as_posix().encode())
+                digest.update(path.read_bytes())
         return digest.hexdigest()
 
     async def _get_asset_fingerprint(self) -> str:
