@@ -284,6 +284,9 @@ body.claude-page {
   text-align: right !important;
   white-space: nowrap;
 }
+.market-orders th:last-child {
+  text-align: right;
+}
 
 .market-orders__unit-price small {
   color: #a18c79;
