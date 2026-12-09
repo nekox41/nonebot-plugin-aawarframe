@@ -561,6 +561,7 @@ def test_feature_templates_use_shared_and_scoped_styles(feature, stylesheet):
     )
 
     assert "{% include 'shared/base.css' %}" in source
+    renderer.environment.get_template("shared/base.css").render()
     feature_includes = [
         line.strip()
         for line in source.splitlines()
@@ -572,9 +573,9 @@ def test_feature_templates_use_shared_and_scoped_styles(feature, stylesheet):
         assert feature_includes == [
             f"{{% include 'shared/features/{stylesheet}.css' %}}"
         ]
-        renderer.environment.loader.get_source(
-            renderer.environment, f"shared/features/{stylesheet}.css"
-        )
+        renderer.environment.get_template(
+            f"shared/features/{stylesheet}.css"
+        ).render()
 
     renderer.environment.get_template(template_name)
 
