@@ -1,0 +1,50 @@
+{% extends 'shared/claude_layout.html' %}
+{% set label = '紫卡识别分析' %}
+{% block styles %}
+{% include 'shared/features/riven-details-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% if card.analysis_entries %}
+  {% if card.sections and card.sections[0].title %}<h2 class="claude-title">{{ card.sections[0].title }}</h2>{% endif %}
+  <table class="claude-table analysis-table">
+    <thead><tr>
+      <th scope="col">词条</th><th scope="col" class="number">识别数值</th>
+      <th scope="col" class="number">基准数值</th><th scope="col" class="number">偏离数值</th><th scope="col" class="number">评级</th>
+    </tr></thead>
+    <tbody>
+      {% for entry in card.analysis_entries %}
+      <tr>
+        <td class="analysis-stat analysis-stat--{{ 'positive' if entry.positive else 'negative' }}">{{ entry.name }}</td>
+        <td class="number analysis-actual">{{ entry.actual }}</td>
+        <td class="number"><span class="claude-chip">{{ entry.mean }}</span></td>
+        <td class="number"><span class="claude-chip delta--{{ 'good' if entry.favorable else 'bad' }}">{{ entry.delta }}</span></td>
+        <td class="number"><span class="analysis-grade grade-{{ entry.grade }}">{{ entry.grade }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    {% for section in card.sections %}
+    <section class="claude-group">
+      {% if section.title %}<h2 class="claude-title">{{ section.title }}</h2>{% endif %}
+      {% if section.rows %}
+      <table class="claude-table analysis-table">
+        {% if section.columns %}
+        <thead><tr>{% for column in section.columns %}<th scope="col"{% if not loop.first %} class="number"{% endif %}>{{ column }}</th>{% endfor %}</tr></thead>
+        {% endif %}
+        <tbody>
+          {% for row in section.rows %}
+          <tr>{% for cell in row %}
+            <td{% if not loop.first %} class="number"{% endif %}>{% if loop.last and row | length == 5 %}<span class="analysis-grade grade-{{ cell }}">{{ cell }}</span>{% else %}{{ cell }}{% endif %}</td>
+          {% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+      {% for note in section.notes %}<p class="note">{{ note }}</p>{% endfor %}
+    </section>
+    {% else %}
+    <p class="claude-empty">暂无识别结果。</p>
+    {% endfor %}
+  {% endif %}
+{% endblock %}

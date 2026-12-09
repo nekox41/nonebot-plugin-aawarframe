@@ -1,0 +1,14 @@
+{% extends 'shared/claude_layout.html' %}
+{% set label = '命令列表' %}
+{% block styles %}
+{% include 'shared/features/reference-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% if card.command_names %}
+  <ul class="command-grid">
+    {% for name in card.command_names %}<li>{{ name }}</li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="claude-empty">暂无可用命令。</p>
+  {% endif %}
+{% endblock %}

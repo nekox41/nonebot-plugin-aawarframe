@@ -1,0 +1,107 @@
+/* Common layout for the paper-style cards. */
+:root {
+  color-scheme: light;
+  --background: #f2eee8;
+  --paper: #fcfaf6;
+  --ink: #292722;
+  --muted: #6b6359;
+  --line: #e7dfd3;
+  --accent: #984923;
+  --soft: #f5f0e8;
+  --green: #27634c;
+  --red: #963e42;
+}
+
+body.claude-page {
+  width: 1000px;
+  padding: 28px;
+  color: var(--ink);
+  background: var(--background);
+  font-size: 20px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.claude-page .card {
+  padding: 32px;
+  border-radius: 24px;
+}
+
+.claude-page .card__header {
+  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.claude-page h1 { font-size: 36px; }
+.claude-page h2 { font-size: 23px; }
+.claude-page h3 { margin: 0; font-size: 19px; }
+.claude-page .eyebrow { color: var(--accent); }
+.claude-page .header-label { color: var(--accent); border: 1px solid var(--line); }
+.claude-page .eyebrow,
+.claude-page .header-label,
+.claude-page .notice,
+.claude-page .note,
+.claude-page .footer-meta { font-size: 16px; }
+
+.claude-title {
+  margin-bottom: 10px;
+  padding-left: 10px;
+  border-left: 4px solid var(--accent);
+}
+
+.claude-group + .claude-group { margin-top: 22px; }
+
+.claude-table {
+  table-layout: auto;
+  font-size: 19px;
+}
+
+.claude-table th,
+.claude-table td {
+  padding: 9px 12px;
+  vertical-align: middle;
+}
+
+.claude-table th { font-size: 16px; }
+.claude-table td { white-space: pre-line; }
+.claude-table tbody tr:nth-child(even):not(.current) { background: #f8f4ed; }
+.claude-table .number { text-align: right; white-space: nowrap; }
+.claude-table .current { background: #f7e9df; font-weight: 700; }
+.claude-table .current td:first-child { box-shadow: inset 4px 0 var(--accent); }
+
+.claude-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.claude-summary strong { color: var(--accent); font-size: 23px; }
+
+.claude-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.claude-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.claude-empty {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--muted);
+}

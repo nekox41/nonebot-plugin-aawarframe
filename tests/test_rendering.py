@@ -3,6 +3,7 @@
 # 作者：Aameow
 
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -24,9 +25,67 @@ from nonebot_plugin_aawarframe.models.relics import (
     RelicReference,
     RelicReward,
 )
+from nonebot_plugin_aawarframe.models.riven_market import RivenListing, RivenMarketBoard
 from nonebot_plugin_aawarframe.models.trend import TrendBoard, TrendPeriod, TrendPoint
+from nonebot_plugin_aawarframe.rendering.preview_data import PREVIEW_CARDS, get_preview_card
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 from nonebot_plugin_aawarframe.rendering.viewmodels import paginate
+
+
+@pytest.mark.parametrize("feature", sorted({*PREVIEW_CARDS, "steel_fissures", "railjack_fissures"}))
+def test_claude_template_renders_each_preview_feature(feature):
+    renderer = CardRenderer()
+    card = get_preview_card(feature)
+    assert renderer._template_name(card) == f"{feature}/default.html"
+
+    template = renderer.environment.get_template(f"{feature}/claude.html")
+    html = template.render(**renderer.template_context(card))
+    assert html.lstrip().startswith("<!doctype html>")
+    assert '<html lang="zh-CN">' in html
+    assert "Content-Security-Policy" in html
+    assert "By. Aameow" in html
+
+
+def test_claude_template_set_covers_all_default_feature_directories():
+    loader = CardRenderer().environment.loader
+    templates = set(loader.list_templates())
+    default_features = {name.split("/")[0] for name in templates if name.endswith("/default.html")}
+    claude_features = {name.split("/")[0] for name in templates if name.endswith("/claude.html")}
+    assert claude_features == default_features
+
+
+def test_claude_subscription_only_emphasizes_the_trigger_section():
+    renderer = CardRenderer()
+    card = Card(
+        title="订阅提醒",
+        source="AAWarframe · 订阅提醒",
+        sections=[
+            Section(title="本次触发的事件", rows=[["已到访"]]),
+            Section(title="其他订阅", rows=[["等待中"]]),
+        ],
+    )
+    html = renderer.environment.get_template("card/claude.html").render(
+        **renderer.template_context(card)
+    )
+    assert html.count('class="claude-group subscription-event"') == 1
+    assert html.index(">本次触发的事件</h2>") < html.index(">其他订阅</h2>")
+
+
+@pytest.mark.parametrize("feature", ["bounties", "challenge_bounties"])
+def test_claude_bounty_rewards_align_incomplete_stage_probabilities(feature):
+    renderer = CardRenderer()
+    card = get_preview_card(feature)
+    job = card.bounty_items[0]
+    job.reward_labels = ["完成奖励"]
+    reward = job.rewards[0]
+    reward.chances = [0.125, None]
+    job.rewards.append(reward.model_copy(update={"chances": [0.0]}))
+    html = renderer.environment.get_template(f"{feature}/claude.html").render(
+        **renderer.template_context(card)
+    )
+    assert "完成奖励" in html and "阶段 2" in html
+    assert ">12.50%</td>" in html and ">0.00%</td>" in html
+    assert html.count('<td class="number">—</td>') == 2
 
 
 def test_html_escapes_all_external_text():
@@ -404,8 +463,8 @@ def test_each_feature_resolves_its_own_complete_template():
     assert cycles_name == "cycles/default.html"
     generic_source = renderer.environment.loader.get_source(renderer.environment, generic_name)[1]
     cycles_source = renderer.environment.loader.get_source(renderer.environment, cycles_name)[1]
-    assert generic_source.endswith("/card/default.html")
-    assert cycles_source.endswith("/cycles/default.html")
+    assert Path(generic_source).parts[-2:] == ("card", "default.html")
+    assert Path(cycles_source).parts[-2:] == ("cycles", "default.html")
     assert generic_source != cycles_source
 
 
@@ -1091,11 +1150,67 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
     assert "—" in html
     assert "等级 8" in html
     assert "Prime" in html
-    assert ">2.5 <small>pl</small>" in html
-    assert ">4 <small>pl</small>" in html
+    assert '<td class="market-orders__unit-price">2.5 <small>pl</small></td>' in html
+    assert '<td class="market-orders__total-price">5 <small>pl</small></td>' in html
+    assert '<td class="market-orders__unit-price">4 <small>pl</small></td>' in html
+    assert '<td class="market-orders__total-price">16 <small>pl</small></td>' in html
     assert ">12</td>" in html
     assert ">2</td>" in html
     assert "market-orders__unit-price" in html
+
+
+def test_claude_riven_market_template_renders_prices_statuses_and_stats():
+    renderer = CardRenderer()
+    listing = RivenListing(
+        seller="<Tenno>",
+        status="游戏中",
+        price=1234,
+        price_type="一口价",
+        rank=8,
+        mastery=15,
+        rolls=27,
+        positives=["多重射击 +120%"],
+        negatives=["弹匣容量 -24%"],
+    )
+    card = Card(
+        title="布莱顿 Prime · 紫卡挂单",
+        source="fixture",
+        stale=True,
+        notes=["测试备注"],
+        riven_market_board=RivenMarketBoard(
+            weapon="布莱顿 Prime",
+            positive_filter="多重射击",
+            negative_filter="任意负面",
+            listings=[
+                listing,
+                listing.model_copy(update={"status": "离线", "negatives": []}),
+            ],
+        ),
+    )
+    template = renderer.environment.get_template("riven_market/claude.html")
+    html = template.render(**renderer.template_context(card, page=2, total=3))
+
+    assert 'class="riven-listings"' in html
+    assert "&lt;Tenno&gt;" in html
+    assert "1,234</strong> 白金" in html
+    assert "一口价" in html
+    assert 'riven-status--ingame">游戏中' in html
+    assert 'class="riven-status">离线' in html
+    assert "等级 8" in html and "段位 15" in html and "27 洗" in html
+    assert 'riven-stat--positive">多重射击 +120%' in html
+    assert 'riven-stat--negative">弹匣容量 -24%' in html
+    assert 'riven-stat--neutral">无负面' in html
+    assert "任意负面" in html and "暂未更新" in html and "测试备注" in html
+    assert "北京时间 · 2 / 3 页" in html
+
+    card.riven_market_board.listings = [listing]
+    assert 'class="riven-listings riven-listings--single"' in template.render(
+        **renderer.template_context(card)
+    )
+    card.riven_market_board.listings.clear()
+    empty_html = template.render(**renderer.template_context(card))
+    assert 'class="riven-empty">暂无符合条件的挂单。' in empty_html
+    assert '<article class="riven-listing">' not in empty_html
 
 
 def test_claude_market_template_omits_empty_image_and_handles_missing_max_rank():

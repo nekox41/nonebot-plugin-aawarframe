@@ -1,0 +1,4 @@
+.trader-message { margin-bottom: 16px; }
+.trader-table .number { width: 18%; }
+.trader-table td:nth-child(2) { color: var(--accent); font-weight: 700; }
+.trader-location { display: block; margin-top: 3px; color: var(--muted); font-size: 16px; }

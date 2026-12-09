@@ -1,0 +1,22 @@
+{% extends 'shared/claude_layout.html' %}
+{% set label = '词条缩写' %}
+{% block styles %}
+{% include 'shared/features/reference-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% set half = (card.attribute_rows | length + 1) // 2 %}
+  {% if card.attribute_rows %}
+  <div class="attribute-tables">
+    {% for rows in [card.attribute_rows[:half], card.attribute_rows[half:]] if rows %}
+    <table class="claude-table attribute-table">
+      <thead><tr><th scope="col">缩写</th><th scope="col">词条名称</th></tr></thead>
+      <tbody>
+        {% for short, name in rows %}<tr><td>{{ short }}</td><td>{{ name }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="claude-empty">暂无词条缩写。</p>
+  {% endif %}
+{% endblock %}

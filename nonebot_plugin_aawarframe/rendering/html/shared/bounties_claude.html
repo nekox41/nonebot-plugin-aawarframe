@@ -1,0 +1,40 @@
+{% macro period(card) %}
+  {% if card.bounty_region or card.bounty_expiry or card.bounty_remaining %}
+  <div class="claude-summary bounty-period">
+    {% if card.bounty_region %}<strong>{{ card.bounty_region }}</strong>{% endif %}
+    <div>
+      {% if card.bounty_remaining %}<span>本期剩余 {{ card.bounty_remaining }}</span>{% endif %}
+      {% if card.bounty_expiry %}<span>{{ (card.bounty_expiry | beijing).strftime('%H:%M:%S') }} 刷新</span>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro rewards(job) %}
+  {% if job.rewards %}
+    {% set longest = job.rewards | map(attribute='chances') | map('length') | max %}
+    {% set stage_count = [job.reward_labels | length, longest] | max %}
+    <table class="claude-table bounty-rewards">
+      <thead><tr>
+        <th scope="col">奖励</th><th scope="col" class="number">数量</th>
+        {% for stage in range(stage_count) %}
+        <th scope="col" class="number">{{ job.reward_labels[stage] if stage < job.reward_labels | length else '阶段 ' ~ (stage + 1) }}</th>
+        {% endfor %}
+      </tr></thead>
+      <tbody>
+        {% for reward in job.rewards %}
+        <tr>
+          <td>{{ reward.name }}</td><td class="number">{{ reward.quantity }}</td>
+          {% for stage in range(stage_count) %}
+          {% set chance = reward.chances[stage] if stage < reward.chances | length else none %}
+          <td class="number">{{ '%.2f%%' | format(chance * 100) if chance is not none else '—' }}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if job.reward_caption %}<p class="note">{{ job.reward_caption }}</p>{% endif %}
+  {% else %}
+    <p class="claude-empty">{{ job.message or '暂无奖励信息。' }}</p>
+  {% endif %}
+{% endmacro %}

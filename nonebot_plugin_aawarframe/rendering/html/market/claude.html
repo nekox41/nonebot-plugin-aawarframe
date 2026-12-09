@@ -57,6 +57,7 @@
           <col class="market-orders__stock">
           <col class="market-orders__trade">
           <col class="market-orders__price">
+          <col class="market-orders__total">
         </colgroup>
         <thead>
           <tr>
@@ -65,6 +66,7 @@
             <th>库存</th>
             <th>每次</th>
             <th>单价</th>
+            <th>单次总价</th>
           </tr>
         </thead>
         <tbody>
@@ -93,7 +95,8 @@
             </td>
             <td class="market-orders__number">{{ order.quantity }}</td>
             <td class="market-orders__number">{{ order.per_trade }}</td>
-            <td class="market-orders__unit-price">{{ '%g' | format(order.platinum / order.per_trade) }} <small>pl</small></td>
+            <td class="market-orders__unit-price">{{ ('%.2f' | format(order.platinum / order.per_trade)).rstrip('0').rstrip('.') }} <small>pl</small></td>
+            <td class="market-orders__total-price">{{ order.platinum }} <small>pl</small></td>
           </tr>
           {% endfor %}
         </tbody>

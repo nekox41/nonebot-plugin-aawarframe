@@ -1,0 +1,28 @@
+{% extends 'shared/claude_layout.html' %}
+{% from 'shared/bounties_claude.html' import period, rewards %}
+{% set label = '挑战赏金' %}
+{% block styles %}
+{% include 'shared/features/bounties-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% if card.bounty_items %}{{ period(card) }}{% endif %}
+  {% for job in card.bounty_items %}
+  <section class="claude-group hub-bounty">
+    <header class="hub-bounty-header">
+      <h2>{{ job.index }}. {% if job.mission and job.node and not job.node.startswith(job.mission) %}{{ job.mission }} · {% endif %}{{ job.node or job.mission or job.name }}{% if job.kind != '常规' %}（{{ job.kind }}）{% endif %}</h2>
+      <span class="claude-chip">{{ job.min_level }}–{{ job.max_level }} 级</span>
+    </header>
+    <div class="hub-bounty-meta">
+      <span>{{ card.bounty_currency }} {{ job.standing if job.standing is not none else '—' }}</span>
+      {% if job.faction %}<span>{{ job.faction }}</span>{% endif %}
+      {% if job.ally %}<span>同行 {{ job.ally }} · 好感度 {{ '%+d' | format(job.chemistry) }}</span>{% endif %}
+    </div>
+    {% if job.objectives %}
+    <ul class="hub-objectives">{% for objective in job.objectives %}<li>{{ objective }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if card.bounty_detail %}{{ rewards(job) }}{% endif %}
+  </section>
+  {% else %}
+  <p class="claude-empty">当前暂无{{ card.title }}。</p>
+  {% endfor %}
+{% endblock %}

@@ -78,7 +78,6 @@ body.claude-page {
   display: flex;
   align-items: center;
   gap: 25px;
-  min-height: 150px;
   padding: 6px 0 24px;
   border-bottom: 1px solid var(--line);
 }
@@ -190,11 +189,12 @@ body.claude-page {
   font-size: 16px;
 }
 
-.market-orders__player { width: 31%; }
+.market-orders__player { width: 28%; }
 .market-orders__status { width: 16%; }
-.market-orders__stock { width: 14%; }
-.market-orders__trade { width: 14%; }
-.market-orders__price { width: 25%; }
+.market-orders__stock { width: 10%; }
+.market-orders__trade { width: 10%; }
+.market-orders__price,
+.market-orders__total { width: 18%; }
 
 .market-orders th,
 .market-orders td {
@@ -202,13 +202,14 @@ body.claude-page {
   border-bottom: 1px solid #eee8df;
   text-align: center;
   vertical-align: middle;
+  white-space: normal;
   font-variant-numeric: tabular-nums;
 }
 
 .market-orders th {
   background: #f6f0e7;
   color: #786c5e;
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 750;
   letter-spacing: .3px;
   white-space: nowrap;
@@ -281,14 +282,20 @@ body.claude-page {
   color: #a65f40;
   font-size: 21px;
   font-weight: 800;
-  text-align: right !important;
-  white-space: nowrap;
 }
-.market-orders th:last-child {
-  text-align: right;
+.market-orders__total-price {
+  color: #625b52;
+  font-size: 17px;
 }
 
-.market-orders__unit-price small {
+.market-orders th:nth-last-child(-n+2),
+.market-orders td:nth-last-child(-n+2) {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.market-orders__unit-price small,
+.market-orders__total-price small {
   color: #a18c79;
   font-size: 11px;
   font-weight: 700;

@@ -1,0 +1,57 @@
+{% extends 'shared/claude_layout.html' %}
+{% from 'shared/bounties_claude.html' import period, rewards %}
+{% set label = '平原赏金' %}
+{% block styles %}
+{% include 'shared/features/bounties-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% if card.bounty_items %}
+  {{ period(card) }}
+    {% if card.bounty_detail %}
+      {% set job = card.bounty_items[0] %}
+      <section class="claude-group">
+        <h2 class="claude-title">{{ job.name }}</h2>
+        <p class="bounty-meta">{{ job.kind }} · 等级 {{ job.min_level }}–{{ job.max_level }} · {{ card.bounty_currency }} {{ job.standing if job.standing is not none else '—' }}</p>
+        {{ rewards(job) }}
+      </section>
+      {% if job.task_pools %}
+      <section class="claude-group">
+        <h2 class="claude-title">{{ job.task_pool_title }}</h2>
+        {% for tasks in job.task_pools %}
+        <div class="bounty-location">
+          <strong>阶段 {{ loop.index }}</strong>
+          <div class="claude-chips">
+            {% for task in tasks %}<span class="claude-chip">{{ task }}</span>{% else %}<span>—</span>{% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </section>
+      {% endif %}
+      {% if job.task_pool_note %}<p class="note">{{ job.task_pool_note }}</p>{% endif %}
+    {% else %}
+      <table class="claude-table bounty-overview">
+        <thead><tr><th scope="col">序号</th><th scope="col">赏金任务</th><th scope="col" class="number">等级</th><th scope="col" class="number">{{ card.bounty_currency }}</th></tr></thead>
+        <tbody>
+          {% for job in card.bounty_items %}
+          <tr>
+            <td>{{ job.index }}</td>
+            <td>{{ job.name }}{% if job.kind != '常规' and job.kind not in job.name %}（{{ job.kind }}）{% endif %}</td>
+            <td class="number">{{ job.min_level }}–{{ job.max_level }}</td>
+            <td class="number">{{ job.standing if job.standing is not none else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if card.bounty_locations %}
+      <section class="bounty-locations">
+        <h2 class="claude-title">任务地点</h2>
+        {% for location, jobs in card.bounty_locations.items() %}
+        <div class="bounty-location"><strong>{{ location }}</strong><div class="claude-chips">{% for name in jobs %}<span class="claude-chip">{{ name }}</span>{% endfor %}</div></div>
+        {% endfor %}
+      </section>
+      {% endif %}
+    {% endif %}
+  {% else %}
+  <p class="claude-empty">当前暂无{{ card.title }}。</p>
+  {% endif %}
+{% endblock %}
