@@ -14,6 +14,7 @@ from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureD
 from nonebot_plugin_aawarframe.models.market import MarketBoard, MarketUser, Order
 from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard
 from nonebot_plugin_aawarframe.models.relics import RelicBoard
+from nonebot_plugin_aawarframe.models.trend import TrendBoard, TrendPeriod, TrendPoint
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 from nonebot_plugin_aawarframe.rendering.viewmodels import paginate
 
@@ -1000,7 +1001,7 @@ def _claude_market_order(
         type=order_type,
         platinum=platinum,
         quantity=quantity,
-        per_trade=per_trade,
+        perTrade=per_trade,
         rank=rank,
         subtype=subtype,
         visible=True,
@@ -1140,3 +1141,134 @@ def test_claude_market_template_uses_shared_base_and_feature_styles():
     assert "{% include 'shared/features/market-claude.css' %}" in source
     renderer.environment.get_template("market/claude.html")
     renderer.environment.get_template("shared/features/market-claude.css")
+
+
+def _claude_trend_point(day: int, *, volume: int, price: float | None) -> TrendPoint:
+    return TrendPoint(
+        time=datetime(2026, 12, day, 12, 0, tzinfo=timezone.utc),
+        volume=volume,
+        price=price,
+    )
+
+
+def test_claude_trend_template_renders_precomputed_chart_coordinates():
+    renderer = CardRenderer()
+    period = TrendPeriod(
+        title="近 7 天",
+        volume=13,
+        average=11.25,
+        points=[
+            _claude_trend_point(1, volume=5, price=10.0),
+            _claude_trend_point(2, volume=8, price=12.0),
+            _claude_trend_point(3, volume=0, price=None),
+        ],
+    )
+    card = Card(
+        title="川流不息 Prime 成交趋势",
+        source="fixture",
+        trend_board=TrendBoard(
+            name="川流不息 Prime",
+            rank=8,
+            max_rank=10,
+            subtype="Prime",
+            periods=[period],
+        ),
+    )
+    context = renderer.template_context(card)
+    chart = context["trend_charts"][0][1]
+    html = renderer.environment.get_template("trend/claude.html").render(**context)
+
+    assert "川流不息 Prime" in html
+    assert "等级 8 / 10" in html
+    assert "Prime" in html
+    assert "近 7 天" in html
+    assert ">13</strong>" in html
+    assert "11.25" in html and "白金" in html
+    assert 'viewBox="0 0 1000 400"' in html
+    assert chart["path"] in html
+    assert f'cx="{chart["dots"][0]["x"]}"' in html
+    assert f'y1="{chart["prices"][0]["y"]}"' in html
+    assert f'x="{chart["ticks"][0]["x"]}"' in html
+    assert html.count('<rect class="trend-volume-bar"') == 2
+    assert 'text-anchor="start"' in html
+    assert 'text-anchor="middle"' in html
+    assert 'text-anchor="end"' in html
+
+
+def test_claude_trend_template_shows_empty_state_for_empty_points_and_none_average():
+    renderer = CardRenderer()
+    card = Card(
+        title="成交趋势",
+        source="fixture",
+        trend_board=TrendBoard(
+            name="测试物品",
+            periods=[
+                TrendPeriod(
+                    title="近 7 天",
+                    volume=0,
+                    average=None,
+                    points=[],
+                )
+            ],
+        ),
+    )
+    context = renderer.template_context(card)
+    chart = context["trend_charts"][0][1]
+    html = renderer.environment.get_template("trend/claude.html").render(**context)
+
+    assert chart == {
+        "path": "",
+        "dots": [],
+        "bars": [],
+        "ticks": [],
+        "prices": [],
+        "volume_max": "0",
+    }
+    assert "暂无成交记录" in html
+    assert "viewBox=" not in html
+    assert "trend-chart-panel" not in html
+    assert "—" in html
+    assert "等级" not in html
+    assert "trend-context" not in html
+
+
+def test_claude_trend_template_keeps_volume_chart_when_prices_are_missing():
+    renderer = CardRenderer()
+    card = Card(
+        title="成交趋势",
+        source="fixture",
+        trend_board=TrendBoard(
+            name="测试物品",
+            periods=[
+                TrendPeriod(
+                    title="近 24 小时",
+                    volume=6,
+                    average=None,
+                    points=[
+                        _claude_trend_point(1, volume=6, price=None),
+                    ],
+                )
+            ],
+        ),
+    )
+    context = renderer.template_context(card)
+    chart = context["trend_charts"][0][1]
+    html = renderer.environment.get_template("trend/claude.html").render(**context)
+
+    assert chart["path"] == ""
+    assert 'viewBox="0 0 1000 400"' in html
+    assert '<rect class="trend-volume-bar"' in html
+    assert '<path class="trend-price-line"' not in html
+    assert "暂无成交记录" not in html
+
+
+def test_claude_trend_template_uses_shared_base_and_feature_styles():
+    renderer = CardRenderer()
+    source, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, "trend/claude.html"
+    )
+
+    assert "{% include 'shared/base.css' %}" in source
+    assert "{% include 'shared/features/trend-claude.css' %}" in source
+    renderer.environment.get_template("trend/claude.html")
+    renderer.environment.get_template("shared/features/trend-claude.css")
