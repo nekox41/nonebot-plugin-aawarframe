@@ -129,7 +129,12 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
                 card = await factory()
                 if not isinstance(card, Card):
                     raise TypeError(f"服务返回 {type(card).__name__}，不是 Card")
-                return feature, _card_payload(runtime, feature, card, arguments)
+                # Pydantic serialization and trend-chart generation are synchronous
+                # CPU work; do not run them on the event loop.
+                payload = await asyncio.to_thread(
+                    _card_payload, runtime, feature, card, arguments
+                )
+                return feature, payload
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
