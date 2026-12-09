@@ -452,3 +452,65 @@ async def test_jpeg_render_passes_native_format_and_quality(monkeypatch):
         assert kwargs["height"] is None
     finally:
         await renderer.close()
+
+
+
+async def test_render_offloads_blocking_preparation_and_skips_template_on_cache_hit(monkeypatch):
+    import asyncio
+    import threading
+    import time
+
+    import nonebot_plugin_htmlrender
+
+    loop_thread = threading.get_ident()
+    worker_threads = set()
+    template_calls = 0
+    ticks = 0
+
+    async def render(html, **kwargs):
+        await asyncio.sleep(0)
+        return b"jpeg"
+
+    monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
+    renderer = CardRenderer()
+
+    original_fingerprint = renderer._asset_fingerprint
+
+    def fingerprint():
+        worker_threads.add(threading.get_ident())
+        time.sleep(0.02)
+        return original_fingerprint()
+
+    monkeypatch.setattr(renderer, "_asset_fingerprint", fingerprint)
+
+    original_html = renderer.html
+
+    def html(*args, **kwargs):
+        nonlocal template_calls
+        template_calls += 1
+        worker_threads.add(threading.get_ident())
+        time.sleep(0.03)
+        return original_html(*args, **kwargs)
+
+    monkeypatch.setattr(renderer, "html", html)
+
+    async def heartbeat():
+        nonlocal ticks
+        while True:
+            ticks += 1
+            await asyncio.sleep(0.002)
+
+    ticker = asyncio.create_task(heartbeat())
+    card = Card(title="offload", source="fixture")
+    try:
+        await renderer.render(card)
+        first_template_calls = template_calls
+        await renderer.render(card)
+        assert template_calls == first_template_calls == 1
+        assert worker_threads
+        assert loop_thread not in worker_threads
+        assert ticks >= 5
+    finally:
+        ticker.cancel()
+        await asyncio.gather(ticker, return_exceptions=True)
+        await renderer.close()
