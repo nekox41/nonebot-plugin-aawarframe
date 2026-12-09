@@ -70,6 +70,15 @@ def test_missing_cetus_data_does_not_hide_other_regions():
     assert [item.available for item in card.cycle_items] == [False, True, False, True, True]
 
 
+def test_claude_cycles_use_region_palette_even_when_status_is_unavailable():
+    card = build_plains(Snapshot(data={}, source="fixture"), NOW)
+    renderer = CardRenderer(template_style="claude")
+    html = renderer.html(card)
+    for region in ("cetus", "vallis", "cambion", "duviri", "earth"):
+        assert f'<article class="cycle cycle--{region}' in html
+    assert '<article class="cycle cycle--cambion cycle--unavailable">' in html
+
+
 def test_cycle_template_escapes_names_and_has_signature():
     card = build_cycle(snapshot(), NOW, "cetus")
     card.cycle_items[0] = CycleDisplay(name="<script>bad()</script>", state="白天", available=False)

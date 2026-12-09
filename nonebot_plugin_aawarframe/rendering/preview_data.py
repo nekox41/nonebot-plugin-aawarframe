@@ -56,8 +56,11 @@ PREVIEW_CARDS: dict[str, Card] = {
     "cycles": _card(
         "环境周期",
         cycle_items=[
-            CycleDisplay(name="夜灵平原", state="白天", next_state="黑夜", remaining="12 分钟", remaining_short="12:00", expiry=LATER, tone="day"),
-            CycleDisplay(name="奥布山谷", state="温暖", next_state="寒冷", remaining="18 分钟", remaining_short="18:00", expiry=LATER, tone="warm"),
+            CycleDisplay(name="夜灵平野", region="cetus", state="白天", next_state="黑夜", remaining="12 分钟", remaining_short="12:00", expiry=LATER, tone="day"),
+            CycleDisplay(name="福尔图纳 · 奥布山谷", region="vallis", state="温暖", next_state="寒冷", remaining="18 分钟", remaining_short="18:00", expiry=LATER, tone="warm"),
+            CycleDisplay(name="魔胎之境", region="cambion", state="Fass", next_state="Vome", remaining="9 分钟", remaining_short="09:00", expiry=LATER, tone="warm"),
+            CycleDisplay(name="双衍王境", region="duviri", state="悲伤", next_state="恐惧", remaining="28 分钟", remaining_short="28:00", expiry=LATER, tone="cold"),
+            CycleDisplay(name="地球", region="earth", state="黑夜", next_state="白天", remaining="34 分钟", remaining_short="34:00", expiry=LATER, tone="night"),
         ],
     ),
     "fissures": _card(
