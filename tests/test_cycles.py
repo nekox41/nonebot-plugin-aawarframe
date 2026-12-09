@@ -59,6 +59,8 @@ def test_single_query_matches_overview(feature):
     overview = build_plains(snapshot(), NOW)
     assert single.cycle_items[0] in overview.cycle_items
     assert len(single.cycle_items) == 1
+    if feature == "vallis":
+        assert single.title == single.cycle_items[0].name == "奥布山谷"
     if feature == "cetus":
         assert len(single.sections[0].rows) == 5
         assert single.sections[0].rows[0][1] == "11-07 09:40"

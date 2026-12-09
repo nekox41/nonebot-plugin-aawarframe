@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 CHINA_TIME = timezone(timedelta(hours=8))
 CYCLE_PARSERS = {
     "cetus": ("夜灵平野", cetus_cycle),
-    "vallis": ("福尔图纳 · 奥布山谷", vallis_cycle),
+    "vallis": ("奥布山谷", vallis_cycle),
     "cambion": ("魔胎之境", cambion_cycle),
     "duviri": ("双衍王境", duviri_cycle),
     "earth": ("地球", earth_cycle),
