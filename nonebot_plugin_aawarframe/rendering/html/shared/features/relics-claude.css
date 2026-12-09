@@ -413,3 +413,15 @@ body.claude-page {
   font-size: 16px;
   font-weight: 750;
 }
+
+.relic-notice {
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border: 1px solid #ecd2bd;
+  border-left: 4px solid var(--accent);
+  border-radius: 9px;
+  background: #fbf1e8;
+  color: #8f5034;
+  font-size: 14px;
+  font-weight: 650;
+}
