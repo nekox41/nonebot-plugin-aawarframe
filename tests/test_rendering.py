@@ -10,6 +10,7 @@ import pytest
 
 from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
+from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
 from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard
 from nonebot_plugin_aawarframe.models.relics import RelicBoard
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
@@ -855,3 +856,128 @@ def test_claude_fissure_templates_use_shared_structure_and_styles():
         renderer.environment.get_template(f"{feature}/claude.html")
     renderer.environment.get_template("shared/fissures_claude.html")
     renderer.environment.get_template("shared/features/fissures-claude.css")
+
+
+def _claude_arbitration_entry(
+    node_id: str,
+    node: str,
+    start: datetime,
+    *,
+    label: str = "",
+    grade: str = "A",
+    vitus_per_minute: float = 1.26,
+    remaining: str = "",
+) -> ArbitrationEntry:
+    return ArbitrationEntry(
+        node_id=node_id,
+        node=node,
+        planet="地球",
+        mission="生存",
+        faction="Grineer",
+        time=start,
+        remaining=remaining,
+        label=label,
+        grade=grade,
+        vitus_per_minute=vitus_per_minute,
+    )
+
+
+def test_claude_arbitration_current_mode_is_a_single_hero_card():
+    renderer = CardRenderer()
+    card = Card(
+        title="仲裁",
+        source="fixture",
+        arbitration_board=ArbitrationBoard(
+            current=True,
+            entries=[
+                _claude_arbitration_entry(
+                    "SolNode1",
+                    "当前节点",
+                    datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
+                    label="当前",
+                    grade="S",
+                    vitus_per_minute=2.56,
+                    remaining="32分10秒",
+                ),
+                _claude_arbitration_entry(
+                    "SolNode2",
+                    "下一场节点",
+                    datetime(2026, 12, 9, 13, 0, tzinfo=timezone.utc),
+                    label="下一场",
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("arbitration/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert 'class="arbitration-current"' in html
+    assert "当前节点" in html
+    assert "当前" in html
+    assert "32分10秒" in html
+    assert "grade-badge--s" in html
+    assert ">S</span>" in html
+    assert "2.6" in html
+    assert "下一场节点" not in html
+    assert "12-09 20:00" in html or "2026-12-09 20:00" in html
+
+
+def test_claude_arbitration_schedule_sorts_entries_and_formats_metrics():
+    renderer = CardRenderer()
+    card = Card(
+        title="今日仲裁",
+        source="fixture",
+        arbitration_board=ArbitrationBoard(
+            current=False,
+            entries=[
+                _claude_arbitration_entry(
+                    "SolNode2",
+                    "第二个节点",
+                    datetime(2026, 12, 9, 13, 0, tzinfo=timezone.utc),
+                    grade="B",
+                    vitus_per_minute=0.04,
+                ),
+                _claude_arbitration_entry(
+                    "SolNode1",
+                    "第一个节点",
+                    datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
+                    grade="S",
+                    vitus_per_minute=2.56,
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("arbitration/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert html.index("第一个节点") < html.index("第二个节点")
+    assert "grade-badge--s" in html and "grade-badge--b" in html
+    assert ">S</span>" in html and ">B</span>" in html
+    assert "2.6" in html and "0.0" in html
+    assert "Vitus / 分钟" in html
+    assert "12-09" in html and "20:00" in html and "21:00" in html
+
+
+def test_claude_arbitration_template_handles_empty_board_and_shared_styles():
+    renderer = CardRenderer()
+    card = Card(
+        title="仲裁",
+        source="fixture",
+        arbitration_board=ArbitrationBoard(current=False, entries=[]),
+    )
+
+    html = renderer.environment.get_template("arbitration/claude.html").render(
+        **renderer.template_context(card)
+    )
+    source, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, "arbitration/claude.html"
+    )
+
+    assert "时间表中暂无符合条件的任务" in html
+    assert "{% include 'shared/base.css' %}" in source
+    assert "{% include 'shared/features/arbitration-claude.css' %}" in source
+    renderer.environment.get_template("shared/features/arbitration-claude.css")
