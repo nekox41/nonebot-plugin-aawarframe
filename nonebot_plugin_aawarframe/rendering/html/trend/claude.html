@@ -1,0 +1,109 @@
+<!doctype html>
+{% from 'shared/layout.html' import card_header, card_footer %}
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:">
+  <title>{{ card.title }}</title>
+  <style>
+{% include 'shared/base.css' %}
+{% include 'shared/features/trend-claude.css' %}
+  </style>
+</head>
+<body class="claude-page trend-page">
+<main class="card">
+  {{ card_header(card, '成交趋势') }}
+  <div class="card__content">
+    {% if card.stale %}
+    <p class="trend-notice">数据暂未更新，当前显示上次记录。</p>
+    {% endif %}
+
+    {% set board = card.trend_board %}
+    <section class="trend-item">
+      <div class="trend-item__details">
+        <span class="trend-kicker">WARFRAME MARKET · PRICE HISTORY</span>
+        <h2>{{ board.name }}</h2>
+        <div class="trend-context">
+          {% if board.rank is not none %}
+          <span>等级 {{ board.rank }} / {{ board.max_rank if board.max_rank is not none else '—' }}</span>
+          {% endif %}
+          {% if board.subtype %}
+          <span>{{ board.subtype }}</span>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    {% for period, chart in trend_charts %}
+    <section class="trend-period">
+      <header class="trend-period__header">
+        <div>
+          <span class="trend-period__eyebrow">MARKET ACTIVITY</span>
+          <h2>{{ period.title }}</h2>
+        </div>
+      </header>
+
+      <div class="trend-summary">
+        <div class="trend-summary__metric">
+          <span>成交量</span>
+          <strong>{{ '{:,}'.format(period.volume) }}</strong>
+        </div>
+        <div class="trend-summary__metric trend-summary__metric--average">
+          <span>均价</span>
+          <strong>
+            {% if period.average is not none %}
+            {{ '%.2f' | format(period.average) }} <small>白金</small>
+            {% else %}
+            —
+            {% endif %}
+          </strong>
+        </div>
+      </div>
+
+      {% if period.points %}
+      <div class="trend-chart-panel">
+        <svg class="trend-chart" viewBox="0 0 1000 400" role="img" aria-label="{{ period.title }}成交均价和成交量趋势">
+          <text class="trend-axis-title" x="80" y="22">均价 / 白金</text>
+          {% for tick in chart.prices %}
+          <line class="trend-grid" x1="80" y1="{{ tick.y }}" x2="960" y2="{{ tick.y }}"/>
+          <text class="trend-axis" x="68" y="{{ tick.y + 7 }}" text-anchor="end">{{ tick.text }}</text>
+          {% endfor %}
+
+          {% if chart.path %}
+          <path class="trend-price-line" d="{{ chart.path }}"/>
+          {% endif %}
+          {% for point in chart.dots %}
+          <circle class="trend-price-dot" cx="{{ point.x }}" cy="{{ point.y }}" r="4"/>
+          {% endfor %}
+
+          <text class="trend-axis-title" x="80" y="263">成交量</text>
+          <text class="trend-axis" x="68" y="287" text-anchor="end">{{ chart.volume_max }}</text>
+          <text class="trend-axis" x="68" y="352" text-anchor="end">0</text>
+          <line class="trend-grid trend-grid--volume" x1="80" y1="345" x2="960" y2="345"/>
+          {% for bar in chart.bars %}
+          <rect class="trend-volume-bar" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"/>
+          {% endfor %}
+          {% for tick in chart.ticks %}
+          <text class="trend-axis" x="{{ tick.x }}" y="382" text-anchor="{{ tick.anchor }}">{{ tick.text }}</text>
+          {% endfor %}
+        </svg>
+      </div>
+      {% else %}
+      <p class="trend-empty">暂无成交记录</p>
+      {% endif %}
+    </section>
+    {% else %}
+    <p class="trend-empty trend-empty--board">暂无成交趋势数据。</p>
+    {% endfor %}
+
+    {% if card.notes %}
+    <aside class="notes">
+      {% for note in card.notes %}<p class="note">{{ note }}</p>{% endfor %}
+    </aside>
+    {% endif %}
+  </div>
+  {{ card_footer(card, page, total) }}
+</main>
+</body>
+</html>
