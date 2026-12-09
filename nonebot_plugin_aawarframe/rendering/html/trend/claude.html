@@ -24,6 +24,7 @@
       <div class="trend-item__details">
         <span class="trend-kicker">WARFRAME MARKET · PRICE HISTORY</span>
         <h2>{{ board.name }}</h2>
+        {% if board.rank is not none or board.subtype %}
         <div class="trend-context">
           {% if board.rank is not none %}
           <span>等级 {{ board.rank }} / {{ board.max_rank if board.max_rank is not none else '—' }}</span>
@@ -32,6 +33,7 @@
           <span>{{ board.subtype }}</span>
           {% endif %}
         </div>
+        {% endif %}
       </div>
     </section>
 
