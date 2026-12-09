@@ -11,10 +11,12 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..config import RenderTemplate
 from ..models.errors import UserInputError
+from ..rendering.preview_data import get_preview_card
 from .control import ACL
 
 logger = logging.getLogger(__name__)
@@ -72,6 +74,7 @@ class RuntimeConfigInput(BaseModel):
     http_timeout: float | None = Field(default=None, gt=0, le=60)
     network_proxy: str | None = Field(default=None, max_length=2048)
     render_concurrency: int | None = Field(default=None, ge=1, le=2)
+    render_template: RenderTemplate = "default"
     riven_passive: bool | None = None
     riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
     riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
@@ -210,8 +213,11 @@ def create_app(runtime):
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
             "X-Frame-Options": "DENY",
-            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://p.qlogo.cn https://gchat.qpic.cn https://q.qlogo.cn; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         })
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://p.qlogo.cn https://gchat.qpic.cn https://q.qlogo.cn; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        )
         return response
 
     @app.exception_handler(ValueError)
@@ -238,6 +244,20 @@ def create_app(runtime):
     async def session():
         return {"ok": True}
 
+    @app.get("/api/config/render-preview", response_class=HTMLResponse)
+    async def preview_render_template(style: RenderTemplate | None = None):
+        card = get_preview_card("cycles")
+        html = await asyncio.to_thread(runtime.renderer.html, card, template_style=style)
+        return HTMLResponse(
+            html,
+            headers={
+                "Content-Security-Policy": (
+                    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+                    "frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox"
+                ),
+            },
+        )
+
     @app.get("/api/config")
     async def get_config():
         config = runtime.config
@@ -254,6 +274,7 @@ def create_app(runtime):
                 "worldstate_ttl": 300,
                 "market_ttl": 60,
                 "render_concurrency": config.aawarframe_render_concurrency,
+                "render_template": config.aawarframe_render_template,
                 "riven_passive": config.aawarframe_riven_passive,
                 "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
                 "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
@@ -264,6 +285,7 @@ def create_app(runtime):
                 "http_timeout": {"default": 30, "min": 1, "max": 60, "effect": "立即生效"},
                 "network_proxy": {"sensitive": True, "effect": "重启后生效"},
                 "render_concurrency": {"default": 2, "min": 1, "max": 2, "effect": "重启后生效"},
+                "render_template": {"default": "default", "effect": "立即生效"},
                 "riven_passive": {"default": False, "effect": "立即生效"},
                 "riven_passive_threshold": {"default": 0.72, "min": 0, "max": 1, "effect": "立即生效"},
                 "riven_passive_cooldown": {"default": 60, "min": 0, "max": 3600, "effect": "立即生效"},
@@ -299,6 +321,7 @@ def create_app(runtime):
             "http_timeout": "aawarframe_http_timeout",
             "network_proxy": "aawarframe_network_proxy",
             "render_concurrency": "aawarframe_render_concurrency",
+            "render_template": "aawarframe_render_template",
             "riven_passive": "aawarframe_riven_passive",
             "riven_passive_threshold": "aawarframe_riven_passive_threshold",
             "riven_passive_cooldown": "aawarframe_riven_passive_cooldown",
@@ -321,7 +344,7 @@ def create_app(runtime):
 
         groups = {
             "network": ("aawarframe_http_timeout", "aawarframe_network_proxy"),
-            "render": ("aawarframe_render_concurrency",),
+            "render": ("aawarframe_render_concurrency", "aawarframe_render_template"),
             "riven": (
                 "aawarframe_riven_passive",
                 "aawarframe_riven_passive_threshold",

@@ -5,6 +5,7 @@ import pytest
 
 from nonebot_plugin_aawarframe.admin.server import create_app
 from nonebot_plugin_aawarframe.config import RuntimeConfig
+from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 
 
 class SettingsRegistry:
@@ -29,9 +30,11 @@ class Runtime:
         self.config = RuntimeConfig()
         self.config_revision = 0
         self.applied = 0
+        self.renderer = CardRenderer()
 
     def apply_runtime_config(self):
         self.applied += 1
+        self.renderer.template_style = self.config.aawarframe_render_template
 
 
 @pytest.fixture
@@ -40,6 +43,33 @@ def client():
     app = create_app(runtime)
     transport = httpx.ASGITransport(app=app)
     return runtime, httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1")
+
+
+async def test_render_template_preview_save_and_reset(client):
+    runtime, http = client
+    async with http:
+        config = await http.get("/api/config")
+        assert config.json()["values"]["render_template"] == "default"
+        preview = await http.get("/api/config/render-preview", params={"style": "claude"})
+        assert preview.status_code == 200
+        assert preview.text != (await http.get("/api/config/render-preview")).text
+        assert "sandbox" in preview.headers["content-security-policy"]
+        assert runtime.renderer.template_style == "default"
+
+        invalid = await http.put("/api/config", json={"revision": 0, "render_template": "../claude"})
+        assert invalid.status_code == 422
+        saved = await http.put("/api/config", json={"revision": 0, "render_template": "claude"})
+        assert saved.status_code == 200
+        assert saved.json()["restart_required"] == []
+        assert runtime.renderer.template_style == "claude"
+        persisted, revision = runtime.grq.read_setting("app_config", None)
+        assert RuntimeConfig.model_validate(persisted).aawarframe_render_template == "claude"
+        assert (await http.get("/api/config/render-preview")).text == preview.text
+
+        reset = await http.post("/api/config/reset", json={"revision": revision, "group": "render"})
+        assert reset.status_code == 200
+        assert reset.json()["restart_required"] == []
+        assert runtime.renderer.template_style == "default"
 
 
 async def test_runtime_config_api_exposes_safe_migration_report(client):

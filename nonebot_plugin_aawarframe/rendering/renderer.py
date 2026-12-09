@@ -14,6 +14,7 @@ from time import monotonic, perf_counter
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from ..config import RenderTemplate
 from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, Snapshot, utcnow
 from .charts import trend_chart
@@ -52,9 +53,11 @@ class CardRenderer:
         self,
         concurrency: int = 2,
         *,
+        template_style: RenderTemplate = "default",
         now_provider: Callable[[], datetime] = utcnow,
         cache_clock: Callable[[], float] = monotonic,
     ):
+        self.template_style = template_style
         self.environment = Environment(
             loader=FileSystemLoader(ROOT / "html"),
             autoescape=select_autoescape(default=True),
@@ -163,9 +166,9 @@ class CardRenderer:
             return "cycles"
         return "card"
 
-    def _template_name(self, card: Card) -> str:
+    def _template_name(self, card: Card, template_style: RenderTemplate | None = None) -> str:
         feature = self._feature_name(card)
-        return f"{feature}/default.html"
+        return f"{feature}/{template_style or self.template_style}.html"
 
     def template_context(
         self, card: Card, page: int | None = None, total: int | None = None
@@ -184,8 +187,15 @@ class CardRenderer:
         source, _, _ = self.environment.loader.get_source(self.environment, template)
         return source
 
-    def html(self, card: Card, page: int | None = None, total: int | None = None) -> str:
-        template = self._template_name(card)
+    def html(
+        self,
+        card: Card,
+        page: int | None = None,
+        total: int | None = None,
+        *,
+        template_style: RenderTemplate | None = None,
+    ) -> str:
+        template = self._template_name(card, template_style)
         document = self.environment.get_template(template).render(
             **self.template_context(card, page, total)
         )
@@ -228,7 +238,15 @@ class CardRenderer:
             deadlines.append(("transition", card.render_cache_until))
         return deadlines
 
-    def _cache_key(self, card: Card, page: int, total: int, now: datetime) -> str:
+    def _cache_key(
+        self,
+        card: Card,
+        page: int,
+        total: int,
+        now: datetime,
+        *,
+        template_style: RenderTemplate | None = None,
+    ) -> str:
         if self.asset_fingerprint is None:
             raise RuntimeError("Template fingerprint has not been initialized")
         data = _stable_value(
@@ -245,7 +263,7 @@ class CardRenderer:
             buckets.append((name, ceil(seconds / 10)))
         payload = {
             "renderer": self.asset_fingerprint,
-            "template": self._template_name(card),
+            "template": self._template_name(card, template_style),
             "page": page,
             "total": total,
             "fetched_at_minute": int(card.fetched_at.timestamp() // 60),
@@ -288,6 +306,7 @@ class CardRenderer:
         return [card] if single_page else paginate(card)
 
     async def render(self, card: Card) -> list[bytes]:
+        template_style = self.template_style
         # Pagination and model copies can be sizeable for large result sets.
         # Keep them, along with cache-key serialization and template I/O,
         # outside the NoneBot event loop.
@@ -299,7 +318,7 @@ class CardRenderer:
             total_pages = page.total_pages or len(pages)
             now = self.now_provider()
             key = await asyncio.to_thread(
-                self._cache_key, page, page_number, total_pages, now
+                self._cache_key, page, page_number, total_pages, now, template_style=template_style
             )
 
             async def load(
@@ -323,6 +342,7 @@ class CardRenderer:
                             current_page,
                             current_page_number,
                             current_total,
+                            template_style=template_style,
                         )
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
