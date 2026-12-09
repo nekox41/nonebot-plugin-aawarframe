@@ -592,3 +592,28 @@ def test_shared_layout_macros_keep_header_and_pagination_consistent():
     assert "模板测试" in html
     assert "1 / 3 页" in html
     assert "By. Aameow" in html
+
+
+def test_asset_fingerprint_tracks_css_and_html_changes(monkeypatch, tmp_path):
+    import nonebot_plugin_aawarframe.rendering.renderer as renderer_module
+
+    root = tmp_path / "rendering"
+    html_root = root / "html"
+    html_root.mkdir(parents=True)
+    template = html_root / "card" / "default.html"
+    stylesheet = html_root / "shared" / "base.css"
+    template.parent.mkdir()
+    stylesheet.parent.mkdir()
+    template.write_text("<html>one</html>", encoding="utf-8")
+    stylesheet.write_text("body { color: black; }", encoding="utf-8")
+    monkeypatch.setattr(renderer_module, "ROOT", root)
+
+    renderer = CardRenderer()
+    first = renderer._asset_fingerprint()
+    stylesheet.write_text("body { color: white; }", encoding="utf-8")
+    second = renderer._asset_fingerprint()
+    assert first != second
+
+    template.write_text("<html>two</html>", encoding="utf-8")
+    third = renderer._asset_fingerprint()
+    assert second != third
