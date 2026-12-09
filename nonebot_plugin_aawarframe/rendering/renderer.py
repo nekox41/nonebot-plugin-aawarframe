@@ -1,9 +1,8 @@
-# Desc: 通过 htmlrender 渲染并缓存 WebP 查询卡片。
+# Desc: 通过 htmlrender 渲染并缓存 JPEG 查询卡片。
 # Date: 2026-11-19
 # Author: Aameow
 
 import asyncio
-import base64
 import json
 from collections import deque
 from collections.abc import Callable
@@ -21,7 +20,11 @@ from .charts import trend_chart
 from .viewmodels import paginate
 
 ROOT = Path(__file__).parent
-RENDER_CACHE_VERSION = 6
+RENDER_CACHE_VERSION = 8
+RENDER_WIDTH = 1200
+DEFAULT_DATA_FONT = 28
+MAX_IMAGE_BYTES = 20_000_000
+JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 70)
 VOLATILE_FIELDS = {
     "fetched_at",
     "render_cache_until",
@@ -171,7 +174,13 @@ class CardRenderer:
         document = self.environment.get_template(template).render(
             **self.template_context(card, page, total)
         )
-        return document
+        # Keep a predictable readable layout without opening a second browser
+        # page to measure and rewrite the document.
+        layout = (
+            f"<style>:root{{--data-font:{DEFAULT_DATA_FONT}px}}"
+            f"body.compact-page{{width:{RENDER_WIDTH}px}}</style>"
+        )
+        return document.replace("</head>", f"{layout}</head>", 1)
 
     def _deadlines(self, card: Card) -> list[tuple[str, datetime]]:
         deadlines: list[tuple[str, datetime]] = []
@@ -267,28 +276,7 @@ class CardRenderer:
             now = self.now_provider()
             key = self._cache_key(page, page_number, total_pages, now)
 
-            compact = bool(
-                page.analysis_mode
-                or page.parts_board
-                or page.relic_board
-                or page.trend_board
-                or page.attribute_rows
-                or page.command_names
-                or page.riven_market_board
-                or page.riven_values_board
-                or page.operation_board
-                or page.fissure_mode
-                or page.cycle_items
-                or page.bounty_mode
-                or page.archimedea_mode
-                or page.nightwave_mode
-                or page.weekly_mode
-                or page.market_board
-                or page.arbitration_board
-                or page.trader_board
-            )
-
-            async def load(document=html, fixed=compact, cache_key=key):
+            async def load(document=html, cache_key=key):
                 started = perf_counter()
                 async with self.semaphore:
                     self.active_renders += 1
@@ -299,21 +287,24 @@ class CardRenderer:
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
 
-                        width, height = 800, None
-                        if fixed:
-                            document, width, height = await self._fit_document(document)
-                            # htmlrender 的 ViewportConfig 要求整数；内容测量会产生小数像素。
-                            width, height = int(ceil(width)), int(ceil(height))
-                        image = await render_html(
-                            document,
-                            width=width,
-                            height=height,
-                            device_pixel_ratio=1,
-                            image_format="png",
-                            timeout_seconds=30,
+                        for quality in JPEG_QUALITY_LEVELS:
+                            image = await render_html(
+                                document,
+                                width=RENDER_WIDTH,
+                                height=None,
+                                device_pixel_ratio=1,
+                                image_format="jpeg",
+                                quality=quality,
+                                timeout_seconds=30,
+                            )
+                            jpeg = bytes(image)
+                            if len(jpeg) < MAX_IMAGE_BYTES:
+                                return Snapshot(data=jpeg, source=cache_key)
+                        raise RuntimeError(
+                            "JPEG image exceeds the 20 MB QQ upload limit "
+                            "even at the minimum supported quality"
                         )
-                        webp = await self._encode_webp(bytes(image))
-                        return Snapshot(data=webp, source=cache_key)
+
                     finally:
                         self.active_renders -= 1
                         self.render_count += 1
@@ -330,261 +321,6 @@ class CardRenderer:
                 ).data
             )
         return images
-
-    async def _fit_document(self, document: str) -> tuple[str, int, int]:
-        """优先保持字号和单行字段，按内容扩展画布，最长边不超过 2000。"""
-        from nonebot_plugin_htmlrender import get_default_application
-
-        async with get_default_application().extensions.playwright.page() as page:
-            await page.set_default_timeout(8_000)
-            await page.set_viewport_size({"width": 2000, "height": 2000})
-            await page.set_content(document, wait_until="domcontentloaded")
-            await page.evaluate("document.fonts.ready")
-            await page.evaluate("Promise.all([...document.images].map(image => image.decode().catch(() => {})))")
-            dimensions = await page.evaluate("""() => {
-                const root = document.documentElement;
-                const body = document.body;
-                const content = document.querySelector('.card__content');
-                const fissure = body.classList.contains('fissure-page');
-                const bounty = body.classList.contains('bounty-page');
-                const analysis = body.classList.contains('analysis-page');
-                const research = body.classList.contains('archimedea-page');
-                const nightwave = body.classList.contains('nightwave-page');
-                const weekly = body.classList.contains('weekly-page');
-                const operation = body.classList.contains('operation-page');
-                const market = body.classList.contains('market-page');
-                const arbitration = body.classList.contains('arbitration-page');
-                const trader = body.classList.contains('trader-page');
-                const riven = body.classList.contains('riven-values-page');
-                const commands = body.classList.contains('commands-page');
-                const attributeTable = body.classList.contains('attributes-page');
-                const trend = body.classList.contains('trend-page');
-                const relic = body.classList.contains('relic-page');
-                const auctions = body.classList.contains('riven-market-page');
-                const singleCycle = document.querySelectorAll('.cycle').length === 1;
-                const maximum = analysis ? 26 : relic ? 28 : attributeTable ? 32 : commands ? 36 : auctions ? 28 : riven ? 26 : trader ? 24 : arbitration ? 30 : market ? 32 : operation ? 30 : weekly || nightwave ? 30 : research ? 28 : fissure ? 28 : (bounty ? 28 : (singleCycle ? 44 : 36));
-                const textWidth = element => {
-                    if (!element) return 0;
-                    const range = document.createRange();
-                    range.selectNodeContents(element);
-                    return range.getBoundingClientRect().width;
-                };
-                for (let font = maximum; font >= (trader ? 8 : 12); font--) {
-                    root.style.setProperty('--data-font', font + 'px');
-                    let needed = 600;
-                    if (analysis) {
-                        needed = Math.max(760, textWidth(document.querySelector('h1')) + 96);
-                        for (const table of document.querySelectorAll('.analysis-table')) {
-                            const rows = [...table.rows];
-                            const cols = Math.max(0, ...rows.map(row => row.cells.length));
-                            let width = 76;
-                            for (let column = 0; column < cols; column++) {
-                                width += Math.max(0, ...rows.map(row => textWidth(row.cells[column]))) + 30;
-                            }
-                            needed = Math.max(needed, width);
-                        }
-                    } else if (relic) {
-                        needed = Math.max(900, textWidth(document.querySelector('h1')) + 70);
-                        for (const heading of document.querySelectorAll('.part-heading')) needed = Math.max(needed, textWidth(heading) + 64);
-                        for (const chip of document.querySelectorAll('.relic-chip')) {
-                            const width = [...chip.children].reduce((sum, child) => sum + textWidth(child), 0) + 40;
-                            needed = Math.max(needed, width * 3 + 80);
-                        }
-                        for (const table of document.querySelectorAll('.relic-rewards')) {
-                            let width = 64;
-                            for (let column = 0; column < table.rows[0].cells.length; column++) {
-                                width += Math.max(...[...table.rows].map(row => textWidth(row.cells[column]))) + 20;
-                            }
-                            needed = Math.max(needed, width);
-                        }
-                    } else if (trend) {
-                        needed = Math.max(1100, textWidth(document.querySelector('h1')) + 70);
-                    } else if (commands) {
-                        needed = Math.max(800, (Math.max(...[...document.querySelectorAll('.command-name')].map(textWidth)) + 32) * 4 + 92);
-                    } else if (attributeTable) {
-                        const widths = [...document.querySelectorAll('.attribute-table')].map(table =>
-                            [0, 1].reduce((sum, column) => sum + Math.max(...[...table.rows].map(row => textWidth(row.cells[column]))) + 24, 0));
-                        needed = Math.max(800, Math.max(...widths) * 2 + 80);
-                    } else if (trader) {
-                        for (const width of [1320, 1560, 1800, 1980]) {
-                            root.style.setProperty('--trader-columns', String(Math.floor(width / 230)));
-                            body.style.width = width + 'px';
-                            const height = Math.ceil(body.getBoundingClientRect().height);
-                            const fits = [...document.querySelectorAll('.trader-item')].every(item => item.scrollWidth <= item.clientWidth + 1);
-                            if (height <= 2000 && fits) return {width, height};
-                        }
-                        continue;
-                    } else if (auctions) {
-                        let column = 420;
-                        for (const row of document.querySelectorAll('.riven-listing-head, .riven-listing-price')) {
-                            column = Math.max(column, [...row.children].reduce((sum, cell) => sum + textWidth(cell), 0) + 52);
-                        }
-                        for (const field of document.querySelectorAll('.riven-listing-meta, .riven-listing-stat')) {
-                            column = Math.max(column, textWidth(field) + 40);
-                        }
-                        needed = Math.max(column * 2 + 80, textWidth(document.querySelector('.riven-market-filter')) + 60);
-                    } else if (riven) {
-                        let panelWidth = 650;
-                        for (const table of document.querySelectorAll('.riven-values-table')) {
-                            let width = 24;
-                            for (let column = 0; column < table.rows[0].cells.length; column++) {
-                                width += Math.max(...[...table.rows].filter(row => !row.classList.contains('riven-section')).map(row => textWidth(row.cells[column]))) + 18;
-                            }
-                            panelWidth = Math.max(panelWidth, width);
-                        }
-                        panelWidth = Math.max(panelWidth, textWidth(document.querySelector('.riven-values h2')) + textWidth(document.querySelector('.riven-layout')) + 46);
-                        for (const name of document.querySelectorAll('.riven-family-name')) {
-                            panelWidth = Math.max(panelWidth, textWidth(name) + 24);
-                        }
-                        needed = panelWidth + 56;
-                    } else if (arbitration) {
-                        const rows = [...document.querySelectorAll('.arbitration-row')];
-                        needed = Math.max(800, ...rows.map(row => textWidth(row.querySelector('.arbitration-time')) + Math.max(textWidth(row.querySelector('.arbitration-node>strong')), textWidth(row.querySelector('.arbitration-details'))) + 100));
-                    } else if (market) {
-                        needed = 800;
-                        for (const table of document.querySelectorAll('.market-orders')) {
-                            const rows = [...table.rows];
-                            let width = 80;
-                            for (let column = 0; column < 5; column++) {
-                                width += Math.max(...rows.map(row => textWidth(row.cells[column]))) + 28;
-                            }
-                            needed = Math.max(needed, width);
-                        }
-                    } else if (operation) {
-                        needed = 720;
-                        const invCards = [...document.querySelectorAll('.invasion-card')];
-                        const invWidth = card => {
-                            const head = [...card.querySelector('.invasion-head').children].reduce((sum, e) => sum + textWidth(e), 0);
-                            const sides = [...card.querySelectorAll('.invasion-side')].map(side =>
-                                Math.max(0, ...[...side.querySelectorAll('strong, .invasion-reward')].map(textWidth)));
-                            return Math.max(head + 42, Math.max(0, ...sides) * 2 + 48);
-                        };
-                        if (invCards.length) {
-                            const columns = document.querySelector('.invasion-columns--two') ? 2 : 1;
-                            needed = Math.max(needed, Math.max(...invCards.map(invWidth)) * columns + 60 + (columns - 1) * 24);
-                        }
-                        for (const row of document.querySelectorAll('.operation-period, .operation-banner, .operation-task-head')) {
-                            const width = [...row.children].reduce((sum, e) => sum + textWidth(e), 0);
-                            needed = Math.max(needed, width + 100);
-                        }
-                        for (const row of document.querySelectorAll('.operation-condition')) {
-                            needed = Math.max(needed, textWidth(row) + 84);
-                        }
-                    } else if (weekly) {
-                        needed = document.querySelector('th:nth-child(6)') ? 1500 : 1000;
-                    } else if (nightwave || research) {
-                        needed = 1000;
-                    } else if (fissure) {
-                        const measure = container => ['task', 'location', 'time'].map(name =>
-                            Math.max(0, ...[...container.querySelectorAll('.fissure__' + name)]
-                                .map(cell => Math.max(...[...cell.children].map(textWidth)))))
-                            .reduce((a, b) => a + b, 0) + 36;
-                        const panels = [...document.querySelectorAll('.fissure-panel')];
-                        if (panels.length) {
-                            // 两栏分别测量，再取相同宽度，保持左右齐整且字段不换行。
-                            needed = Math.max(960, Math.max(...panels.map(measure)) * 2 + 88);
-                            const extras = document.querySelector('.fissure-extras');
-                            if (extras) needed = Math.max(needed, measure(extras) + 60);
-                        } else {
-                            needed = Math.max(needed, measure(content) + 60);
-                        }
-                    } else if (bounty) {
-                        needed = 720;
-                        for (const table of document.querySelectorAll('table')) {
-                            const rows = [...table.rows];
-                            const count = Math.max(0, ...rows.map(row => row.cells.length));
-                            let width = 64;
-                            for (let column = 0; column < count; column++) {
-                                width += Math.max(0, ...rows.map(row => textWidth(row.cells[column]))) + 24;
-                            }
-                            needed = Math.max(needed, width);
-                        }
-                        for (const row of document.querySelectorAll('.bounty-refresh')) {
-                            const width = [...row.children].reduce((sum, child) => sum + textWidth(child), 0);
-                            needed = Math.max(needed, width + 84);
-                        }
-                        for (const row of document.querySelectorAll('.bounty-location')) {
-                            const cells = row.querySelectorAll('strong, span');
-                            const width = [...cells].reduce((sum, cell) => sum + textWidth(cell), 0);
-                            needed = Math.max(needed, width + 114);
-                        }
-                        for (const row of document.querySelectorAll('.hub-bounty-top, .hub-bounty-meta')) {
-                            const width = [...row.children].reduce((sum, child) => sum + textWidth(child), 0);
-                            needed = Math.max(needed, width + 104);
-                        }
-                        for (const row of document.querySelectorAll('.hub-bounty-objective')) {
-                            needed = Math.max(needed, textWidth(row) + 92);
-                        }
-                        for (const row of document.querySelectorAll('.bounty-detail > h2, .bounty-detail > .bounty-meta')) {
-                            needed = Math.max(needed, textWidth(row) + 64);
-                        }
-                    } else {
-                        for (const cycle of document.querySelectorAll('.cycle')) {
-                            for (const selector of ['.cycle__top', '.cycle__body']) {
-                                const row = cycle.querySelector(selector);
-                                const width = [...row.children].reduce((sum, child) => sum + textWidth(child), 0);
-                                needed = Math.max(needed, width + 100);
-                            }
-                        }
-                    }
-                    const width = Math.ceil(Math.min(2000, Math.max(800, needed)));
-                    body.style.width = width + 'px';
-                    const height = Math.ceil(body.getBoundingClientRect().height);
-                    const bounds = body.getBoundingClientRect();
-                    const fields = [...document.querySelectorAll('.analysis-table th, .analysis-table td, .cycle__top, .cycle__body, .fissure__task, .fissure__location, .fissure__time, .arbitration-time, .arbitration-node, .market-order, .trader-item, .weekly-table td, .nightwave-task__body, .nightwave-task__meta, .operation-period span, .operation-condition, .invasion-head, .invasion-reward, .bounty-refresh span, .bounty-location, .hub-bounty-top, .hub-bounty-meta, .hub-bounty-objective, .research-modifier p, .research-modifier-name, .research-period, .nightwave-task__body p, .nightwave-task__meta > span, .operation-period span, .operation-condition, .operation-task-head span, .invasion-head span, .invasion-reward')];
-                    const fits = fields.every(element => {
-                        const r = element.getBoundingClientRect();
-                        return r.right <= bounds.right + 1 && r.left >= bounds.left - 1 &&
-                            element.scrollWidth <= r.width + 1;
-                    });
-                    if (height <= 2000 && fits) {
-                        root.dataset.fitFont = String(font);
-                        root.dataset.fitWidth = String(width);
-                        root.dataset.fitHeight = String(height);
-                        return {width, height};
-                    }
-                }
-                throw new Error('Card content exceeds 2000px canvas capacity');
-            }""")
-            return await page.content(), int(ceil(dimensions["width"])), int(ceil(dimensions["height"]))
-
-    async def _encode_webp(self, image: bytes) -> bytes:
-        try:
-            from io import BytesIO
-
-            from PIL import Image
-
-            with Image.open(BytesIO(image)) as source:
-                output = BytesIO()
-                if max(source.size) > 2000:
-                    source.thumbnail((2000, 2000), Image.Resampling.LANCZOS)
-                source.save(output, format="WEBP", quality=94, method=4)
-                return output.getvalue()
-        except ImportError:
-            pass
-        # 未安装 Pillow 时回退到 Chromium canvas 编码 WebP。
-        from nonebot_plugin_htmlrender import get_default_application
-
-        async with get_default_application().extensions.playwright.page() as page:
-            encoded = await page.evaluate(
-                """async (payload) => {
-                    const image = new Image();
-                    image.src = 'data:image/png;base64,' + payload;
-                    await image.decode();
-                    const canvas = document.createElement('canvas');
-                    const scale = Math.min(1, 2000 / image.naturalWidth, 2000 / image.naturalHeight);
-                    canvas.width = Math.max(1, Math.floor(image.naturalWidth * scale));
-                    canvas.height = Math.max(1, Math.floor(image.naturalHeight * scale));
-                    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-                    const result = canvas.toDataURL('image/webp', 0.94);
-                    if (!result.startsWith('data:image/webp;base64,')) {
-                        throw new Error('WebP encoding is not supported');
-                    }
-                    return result.split(',')[1];
-                }""",
-                base64.b64encode(image).decode("ascii"),
-            )
-        return base64.b64decode(encoded, validate=True)
 
     async def close(self) -> None:
         await self.cache.close()
