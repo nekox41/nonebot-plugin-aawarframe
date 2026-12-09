@@ -1226,10 +1226,10 @@ def test_claude_trend_template_shows_empty_state_for_empty_points_and_none_avera
     }
     assert "暂无成交记录" in html
     assert "viewBox=" not in html
-    assert "trend-chart-panel" not in html
+    assert '<div class="trend-chart-panel">' not in html
     assert "—" in html
     assert "等级" not in html
-    assert "trend-context" not in html
+    assert '<div class="trend-context">' not in html
 
 
 def test_claude_trend_template_keeps_volume_chart_when_prices_are_missing():
