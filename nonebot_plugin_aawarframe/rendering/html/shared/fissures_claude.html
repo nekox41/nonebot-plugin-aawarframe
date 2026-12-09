@@ -1,0 +1,94 @@
+{% macro fissure_task(item) -%}
+<article class="fissure-row{% if item.urgent %} fissure-row--urgent{% endif %}">
+  <div class="fissure-cell fissure-cell--mission">
+    <strong>{{ item.mission }}</strong>
+    <span>{{ item.faction }}</span>
+  </div>
+  <div class="fissure-cell fissure-cell--location">
+    <strong>{{ item.node }}</strong>
+    <span>{{ item.planet }}</span>
+  </div>
+  <div class="fissure-cell fissure-cell--time">
+    <strong class="fissure-time__remaining">{{ item.remaining_short or item.remaining or '—' }}</strong>
+    <span class="fissure-time__expiry">
+      {{ (item.expiry | beijing).strftime('%H:%M:%S') }} 结束
+      {% if item.urgent %}<em class="fissure-urgent-label">即将结束</em>{% endif %}
+    </span>
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro fissure_tiers(card, order) -%}
+{% for key in order %}
+  {% set items = card.fissure_items | selectattr('tier_key', 'equalto', key) | list %}
+  {% if items %}
+  <section class="fissure-tier fissure-tier--{{ key }}" data-tier="{{ key }}">
+    <header class="fissure-tier__header">
+      <h3>{{ items[0].tier }}</h3>
+      <span>{{ items | length }} 个任务</span>
+    </header>
+    <div class="fissure-tier__items">
+      {% for item in items %}{{ fissure_task(item) }}{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+{% endfor %}
+{%- endmacro %}
+
+{% macro fissure_board(card) -%}
+<div class="fissure-summary">
+  <span class="fissure-summary__mode">
+    {% if card.fissure_mode == 'steel' %}钢铁之路
+    {% elif card.fissure_mode == 'railjack' %}九重天 · 虚空风暴
+    {% else %}普通任务{% endif %}
+  </span>
+  <span class="fissure-summary__count">共 {{ card.item_total }} 个进行中任务</span>
+</div>
+
+{% if card.stale %}
+<p class="fissure-notice">数据暂未更新，当前显示上次记录。</p>
+{% endif %}
+
+{% if not card.fissure_items %}
+<div class="fissure-empty">
+  <span class="fissure-empty__mark">—</span>
+  <h2>当前暂无任务</h2>
+</div>
+{% else %}
+  {% if card.fissure_mode == 'railjack' %}
+  <div class="fissure-columns fissure-columns--railjack">
+    <section class="fissure-column fissure-column--left" data-column="left">
+      {{ fissure_tiers(card, ['VoidT1', 'VoidT2']) }}
+    </section>
+    <section class="fissure-column fissure-column--right" data-column="right">
+      {{ fissure_tiers(card, ['VoidT3', 'VoidT4']) }}
+    </section>
+  </div>
+  <section class="fissure-wide" data-column="wide">
+    {{ fissure_tiers(card, ['VoidT5', 'VoidT6']) }}
+  </section>
+  {% else %}
+  <div class="fissure-columns">
+    <section class="fissure-column fissure-column--left" data-column="left">
+      {{ fissure_tiers(card, ['VoidT1', 'VoidT2', 'VoidT3']) }}
+    </section>
+    <section class="fissure-column fissure-column--right" data-column="right">
+      {{ fissure_tiers(card, ['VoidT4', 'VoidT6', 'VoidT5']) }}
+    </section>
+  </div>
+  {% endif %}
+
+  {% set unknown = card.fissure_items | selectattr('tier_key', 'equalto', 'unknown') | list %}
+  {% if unknown %}
+  <section class="fissure-tier fissure-tier--other" data-tier="unknown">
+    <header class="fissure-tier__header">
+      <h3>其他</h3>
+      <span>{{ unknown | length }} 个任务</span>
+    </header>
+    <div class="fissure-tier__items">
+      {% for item in unknown %}{{ fissure_task(item) }}{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+{% endif %}
+{%- endmacro %}
