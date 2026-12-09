@@ -12,7 +12,11 @@ from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
 from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
 from nonebot_plugin_aawarframe.models.market import MarketBoard, MarketUser, Order
-from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard, OperationTask
+from nonebot_plugin_aawarframe.models.operations import (
+    InvasionDisplay,
+    OperationBoard,
+    OperationTask,
+)
 from nonebot_plugin_aawarframe.models.relics import RelicBoard
 from nonebot_plugin_aawarframe.models.trend import TrendBoard, TrendPeriod, TrendPoint
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
