@@ -1,0 +1,557 @@
+<!doctype html>
+{% from 'shared/layout.html' import card_header, card_footer %}
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:">
+  <title>{{ card.title }}</title>
+  <style>
+{% include 'shared/base.css' %}
+{% include 'shared/features/cycles.css' %}
+
+/* Claude-inspired warm editorial palette */
+:root {
+  color-scheme: light;
+  --background: #f2eee8;
+  --paper: #fcfaf6;
+  --ink: #292722;
+  --muted: #777168;
+  --line: #e7dfd3;
+  --accent: #c36b45;
+  --soft: #f5f0e8;
+  --radius: 22px;
+}
+
+body.claude-page {
+  width: 1200px;
+  padding: 28px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(213, 174, 139, .14), transparent 38%),
+    var(--background);
+  color: var(--ink);
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+.claude-page .card {
+  padding: 34px;
+  border: 1px solid #e8dfd2;
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: 0 12px 36px rgba(68, 51, 34, .07);
+}
+
+.claude-page .card__header {
+  align-items: center;
+  margin-bottom: 12px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.claude-page .eyebrow {
+  color: #a16c50;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+}
+
+.claude-page h1 {
+  margin-top: 7px;
+  color: #302b25;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.6px;
+}
+
+.claude-page .header-label {
+  padding: 8px 13px;
+  border: 1px solid #eadbcb;
+  border-radius: 999px;
+  background: #f8f0e7;
+  color: #946044;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.source-line {
+  margin: -2px 0 22px;
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: .3px;
+  text-align: right;
+}
+
+.claude-page .notice {
+  margin-bottom: 18px;
+  padding: 11px 15px;
+  border: 1px solid #ecd2bd;
+  border-left: 4px solid #c36b45;
+  border-radius: 9px;
+  background: #fbf1e8;
+  color: #8f5034;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cycles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px;
+}
+
+.cycle {
+  --tone: #777168;
+  --tint: #f5f1ea;
+  min-width: 0;
+  padding: 22px 23px;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--tone);
+  border-radius: 15px;
+  background: linear-gradient(145deg, var(--paper), var(--tint));
+}
+
+.cycle--day {
+  --tone: #b28735;
+  --tint: #fbf5e8;
+}
+
+.cycle--night {
+  --tone: #75658f;
+  --tint: #f3eff8;
+}
+
+.cycle--warm {
+  --tone: #c16d43;
+  --tint: #fbf0e9;
+}
+
+.cycle--cold {
+  --tone: #4c8290;
+  --tint: #edf5f5;
+}
+
+.cycle--green {
+  --tone: #62836a;
+  --tint: #eff5ee;
+}
+
+.cycle--neutral {
+  --tone: #777168;
+  --tint: #f5f1ea;
+}
+
+.cycle__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.cycle__identity {
+  min-width: 0;
+}
+
+.cycle__eyebrow {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+}
+
+.cycle__name {
+  margin: 0;
+  color: var(--ink);
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.cycle__timer {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.cycle__countdown {
+  display: block;
+  color: #302b25;
+  font-size: 52px;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -1.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cycle__remaining {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.cycle__bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 22px;
+  padding-top: 15px;
+  border-top: 1px solid rgba(120, 103, 82, .16);
+}
+
+.cycle__current {
+  min-width: 0;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .4px;
+}
+
+.cycle__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tone);
+  font-size: 24px;
+  font-weight: 750;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.cycle__state::before {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-radius: 50%;
+  background: var(--tone);
+  content: "";
+}
+
+.cycle__next {
+  min-width: 0;
+  text-align: right;
+}
+
+.cycle__next-value {
+  color: #51483e;
+  font-size: 17px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.cycle__next-time {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A single cycle gets the visual priority of a hero card. */
+.cycles--single {
+  display: block;
+}
+
+.cycles--single .cycle {
+  padding: 30px 34px;
+  border-left-width: 7px;
+  border-radius: 18px;
+}
+
+.cycles--single .cycle__top {
+  align-items: center;
+  min-height: 112px;
+}
+
+.cycles--single .cycle__eyebrow {
+  font-size: 13px;
+}
+
+.cycles--single .cycle__name {
+  font-size: 36px;
+}
+
+.cycles--single .cycle__countdown {
+  font-size: 88px;
+  letter-spacing: -3px;
+}
+
+.cycles--single .cycle__remaining {
+  margin-top: 10px;
+  font-size: 17px;
+}
+
+.cycles--single .cycle__bottom {
+  margin-top: 26px;
+  padding-top: 19px;
+}
+
+.cycles--single .cycle__state {
+  font-size: 30px;
+}
+
+.cycles--single .cycle__next-value {
+  font-size: 20px;
+}
+
+.cycles--single .cycle__next-time {
+  font-size: 17px;
+}
+
+/* Unavailable cycles deliberately contain no timer or state values. */
+.cycle--unavailable {
+  min-height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #f7f4ef;
+}
+
+.cycle--unavailable .cycle__name {
+  font-size: 25px;
+}
+
+.cycle__unavailable-text {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border: 1px solid #e5ddd1;
+  border-radius: 8px;
+  background: #f0ece5;
+  color: #777168;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.cycles--single .cycle--unavailable {
+  min-height: 145px;
+}
+
+.empty-state {
+  padding: 34px 20px;
+  border: 1px dashed #ded4c6;
+  border-radius: 14px;
+  background: #f8f4ee;
+  color: var(--muted);
+  font-size: 18px;
+  text-align: center;
+}
+
+.claude-page .section {
+  margin-top: 28px;
+}
+
+.claude-page .section__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 13px;
+  color: #40372e;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.claude-page .section__title::before {
+  width: 4px;
+  height: 22px;
+  border-radius: 3px;
+  background: var(--accent);
+  content: "";
+}
+
+.section__table-wrap {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.claude-page table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-size: 16px;
+}
+
+.claude-page th,
+.claude-page td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.claude-page th {
+  background: #f5f0e8;
+  color: #776b5d;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.claude-page tbody tr:nth-child(even) {
+  background: #faf7f2;
+}
+
+.claude-page tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.section__empty {
+  padding: 16px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.section__notes {
+  margin-top: 10px;
+}
+
+.section__note {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.claude-page .notes {
+  margin-top: 25px;
+  padding-top: 17px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-page .note {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.claude-page .card__footer {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-page .footer-meta {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.claude-page .signature {
+  color: #a65f40;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+@media (max-width: 900px) {
+  .cycles {
+    grid-template-columns: 1fr;
+  }
+}
+  </style>
+</head>
+<body class="claude-page cycle-page">
+<main class="card">
+  {{ card_header(card, '环境周期') }}
+  <div class="source-line">数据来源 · {{ card.source }}</div>
+
+  <div class="card__content">
+    {% if card.stale %}
+    <p class="notice">暂未更新，当前显示上次记录。</p>
+    {% endif %}
+
+    {% if card.cycle_items %}
+    <div class="cycles{% if card.cycle_items | length == 1 %} cycles--single{% endif %}">
+      {% for cycle in card.cycle_items %}
+      {% set tone = cycle.tone if cycle.tone in ['day', 'night', 'warm', 'cold', 'green', 'neutral'] else 'neutral' %}
+      <article class="cycle cycle--{{ tone }}{% if not cycle.available %} cycle--unavailable{% endif %}">
+        {% if cycle.available %}
+        <div class="cycle__top">
+          <div class="cycle__identity">
+            <div class="cycle__eyebrow">ENVIRONMENT CYCLE</div>
+            <h2 class="cycle__name">{{ cycle.name }}</h2>
+          </div>
+          <div class="cycle__timer">
+            <strong class="cycle__countdown">{{ cycle.remaining_short }}</strong>
+            <span class="cycle__remaining">剩余 {{ cycle.remaining }}</span>
+          </div>
+        </div>
+
+        <div class="cycle__bottom">
+          <div class="cycle__current">
+            <span class="field-label">当前状态</span>
+            <strong class="cycle__state">{{ cycle.state }}</strong>
+          </div>
+          <div class="cycle__next">
+            <span class="field-label">下一状态</span>
+            <div class="cycle__next-value">→ {{ cycle.next_state or '—' }}</div>
+            {% if cycle.expiry %}
+            <div class="cycle__next-time">{{ (cycle.expiry | beijing).strftime('%H:%M:%S') }}</div>
+            {% endif %}
+          </div>
+        </div>
+        {% else %}
+        <h2 class="cycle__name">{{ cycle.name }}</h2>
+        <span class="cycle__unavailable-text">暂时无法获取状态</span>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">当前暂无可展示的环境周期</div>
+    {% endif %}
+
+    {% for section in card.sections %}
+    <section class="section">
+      <h2 class="section__title">{{ section.title }}</h2>
+      {% if section.rows %}
+      <div class="section__table-wrap">
+        <table>
+          {% if section.columns %}
+          <thead>
+            <tr>{% for column in section.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr>
+          </thead>
+          {% endif %}
+          <tbody>
+            {% for row in section.rows %}
+            <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="section__empty">暂无数据</div>
+      {% endif %}
+      {% if section.notes %}
+      <div class="section__notes">
+        {% for note in section.notes %}<p class="section__note">{{ note }}</p>{% endfor %}
+      </div>
+      {% endif %}
+    </section>
+    {% endfor %}
+
+    {% if card.notes %}
+    <aside class="notes">
+      {% for note in card.notes %}<p class="note">{{ note }}</p>{% endfor %}
+    </aside>
+    {% endif %}
+  </div>
+
+  {{ card_footer(card, page, total) }}
+</main>
+</body>
+</html>
