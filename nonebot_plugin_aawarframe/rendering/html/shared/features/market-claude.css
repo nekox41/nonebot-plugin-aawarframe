@@ -1,0 +1,358 @@
+/* Claude-inspired Warframe Market board. */
+:root {
+  color-scheme: light;
+  --background: #f2eee8;
+  --paper: #fcfaf6;
+  --ink: #292722;
+  --muted: #777168;
+  --line: #e7dfd3;
+  --accent: #c36b45;
+  --soft: #f5f0e8;
+}
+
+body.claude-page {
+  width: 1000px;
+  padding: 28px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(213, 174, 139, .14), transparent 38%),
+    var(--background);
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.claude-page .card {
+  padding: 34px;
+  border: 1px solid #e8dfd2;
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: 0 12px 36px rgba(68, 51, 34, .07);
+}
+
+.claude-page .card__header {
+  align-items: center;
+  margin-bottom: 12px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.claude-page .eyebrow {
+  color: #a16c50;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+}
+
+.claude-page h1 {
+  margin-top: 7px;
+  color: #302b25;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.6px;
+}
+
+.claude-page .header-label {
+  padding: 8px 13px;
+  border: 1px solid #eadbcb;
+  border-radius: 999px;
+  background: #f8f0e7;
+  color: #946044;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.market-notice {
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border: 1px solid #ecd2bd;
+  border-left: 4px solid #c36b45;
+  border-radius: 9px;
+  background: #fbf1e8;
+  color: #8f5034;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.market-item {
+  display: flex;
+  align-items: center;
+  gap: 25px;
+  min-height: 150px;
+  padding: 6px 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.market-item__image {
+  display: block;
+  width: 150px;
+  height: 150px;
+  flex: 0 0 150px;
+  object-fit: contain;
+  border: 1px solid #eee5d9;
+  border-radius: 17px;
+  background:
+    radial-gradient(circle, #fffdf9 0%, #f6f0e7 75%);
+}
+
+.market-item__details {
+  min-width: 0;
+  flex: 1;
+}
+
+.market-kicker {
+  color: #a16c50;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 1.8px;
+}
+
+.market-item__details h2 {
+  margin: 7px 0 0;
+  color: #302b25;
+  font-size: 30px;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.market-item__rank {
+  margin-top: 8px;
+  color: #a45f40;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-item__subtype {
+  margin-top: 6px;
+  color: #6f665b;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.market-item__description {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.market-side {
+  margin-top: 25px;
+}
+
+.market-side__header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 11px;
+}
+
+.market-side__eyebrow {
+  color: #a16c50;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 1.8px;
+}
+
+.market-side__header h2 {
+  margin-top: 3px;
+  color: #4f755d;
+  font-size: 25px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.market-side--buy .market-side__header h2 {
+  color: #627c9c;
+}
+
+.market-side__count {
+  padding-bottom: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-orders {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdfa;
+  font-size: 16px;
+}
+
+.market-orders__player { width: 31%; }
+.market-orders__status { width: 16%; }
+.market-orders__stock { width: 14%; }
+.market-orders__trade { width: 14%; }
+.market-orders__price { width: 25%; }
+
+.market-orders th,
+.market-orders td {
+  padding: 12px 13px;
+  border-bottom: 1px solid #eee8df;
+  text-align: center;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-orders th {
+  background: #f6f0e7;
+  color: #786c5e;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: .3px;
+  white-space: nowrap;
+}
+
+.market-side--buy .market-orders th {
+  background: #f0f2f5;
+}
+
+.market-orders tbody tr:nth-child(even) {
+  background: #faf7f2;
+}
+
+.market-orders tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.market-orders__user {
+  text-align: left !important;
+  overflow-wrap: anywhere;
+}
+
+.market-orders__user strong {
+  display: block;
+  color: #38332d;
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.market-orders__meta {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.market-status {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.market-status--online {
+  background: #edf3e9;
+  color: #5d7955;
+}
+
+.market-status--ingame {
+  background: #f0ebf7;
+  color: #78619a;
+}
+
+.market-status--unknown {
+  background: #f1eee8;
+  color: #8b8378;
+}
+
+.market-orders__number {
+  color: #625b52;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.market-orders__unit-price {
+  color: #a65f40;
+  font-size: 21px;
+  font-weight: 800;
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.market-orders__unit-price small {
+  color: #a18c79;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.market-empty {
+  padding: 20px 14px;
+  border: 1px dashed #ded4c6;
+  border-radius: 12px;
+  background: #f8f4ee;
+  color: var(--muted);
+  font-size: 16px;
+  text-align: center;
+}
+
+.claude-page .notes {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-page .note {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.claude-page .card__footer {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-page .footer-meta {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.claude-page .signature {
+  color: #a65f40;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+@media (max-width: 850px) {
+  .market-item {
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .market-item__image {
+    width: 112px;
+    height: 112px;
+    flex-basis: 112px;
+  }
+
+  .market-orders th,
+  .market-orders td {
+    padding: 10px 7px;
+  }
+
+  .market-orders__user strong {
+    font-size: 14px;
+  }
+
+  .market-orders__unit-price {
+    font-size: 18px;
+  }
+}
