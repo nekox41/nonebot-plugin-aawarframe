@@ -79,23 +79,19 @@ def test_cycle_template_escapes_names_and_has_signature():
     assert "官方希图斯赏金结束时间推算" not in html
 
 
-async def test_renderer_encodes_webp_at_qq_width(monkeypatch):
+async def test_renderer_outputs_native_jpeg_at_fixed_width(monkeypatch):
     import nonebot_plugin_htmlrender
 
-    render = AsyncMock(return_value=b"png-fixture")
+    render = AsyncMock(return_value=b"jpeg-fixture")
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
     renderer = CardRenderer()
-    encoder = AsyncMock(return_value=b"webp-fixture")
-    monkeypatch.setattr(renderer, "_encode_webp", encoder)
-    monkeypatch.setattr(
-        renderer, "_fit_document", AsyncMock(side_effect=lambda document: (document, 600, 900))
-    )
     try:
         images = await renderer.render(build_plains(snapshot(), NOW))
-        assert images == [b"webp-fixture"]
-        encoder.assert_awaited_once_with(b"png-fixture")
-        assert render.await_args.kwargs["image_format"] == "png"
-        assert render.await_args.kwargs["width"] == 600
-        assert render.await_args.kwargs["height"] == 900
+        assert images == [b"jpeg-fixture"]
+        kwargs = render.await_args.kwargs
+        assert kwargs["image_format"] == "jpeg"
+        assert kwargs["quality"] == 92
+        assert kwargs["width"] == 1200
+        assert kwargs["height"] is None
     finally:
         await renderer.close()
