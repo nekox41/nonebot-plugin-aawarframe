@@ -3,7 +3,6 @@
 # Author: Aameow
 
 import asyncio
-import base64
 import json
 from collections import deque
 from collections.abc import Callable
@@ -25,7 +24,7 @@ RENDER_CACHE_VERSION = 8
 RENDER_WIDTH = 1200
 DEFAULT_DATA_FONT = 28
 MAX_IMAGE_BYTES = 20_000_000
-JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 68, 62)
+JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 70)
 VOLATILE_FIELDS = {
     "fetched_at",
     "render_cache_until",
