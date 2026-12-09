@@ -766,21 +766,22 @@ def test_claude_fissure_templates_render_shared_board(template_name, mode, heade
     assert "12:00" in html
     assert "20:34:56 结束" in html
 
+    positions = {
+        key: html.index(f'data-tier="{key}"')
+        for key in ("VoidT1", "VoidT2", "VoidT3", "VoidT4", "VoidT5", "VoidT6")
+    }
+    left_column = html.index('data-column="left"')
+    right_column = html.index('data-column="right"')
     if mode == "railjack":
-        left = html.split('data-column="left">', 1)[1].split("</section>", 1)[0]
-        right = html.split('data-column="right">', 1)[1].split("</section>", 1)[0]
-        wide = html.split('data-column="wide">', 1)[1].split("</section>", 1)[0]
-        assert left.index('data-tier="VoidT1"') < left.index('data-tier="VoidT2"')
-        assert right.index('data-tier="VoidT3"') < right.index('data-tier="VoidT4"')
-        assert wide.index('data-tier="VoidT5"') < wide.index('data-tier="VoidT6"')
-        assert html.index('data-column="wide"') > html.index('data-column="right"')
+        wide_column = html.index('data-column="wide"')
+        assert left_column < positions["VoidT1"] < positions["VoidT2"] < right_column
+        assert right_column < positions["VoidT3"] < positions["VoidT4"] < wide_column
+        assert wide_column < positions["VoidT5"] < positions["VoidT6"]
     else:
-        left = html.split('data-column="left">', 1)[1].split("</section>", 1)[0]
-        right = html.split('data-column="right">', 1)[1].split("</section>", 1)[0]
-        assert left.index('data-tier="VoidT1"') < left.index('data-tier="VoidT2"')
-        assert left.index('data-tier="VoidT2"') < left.index('data-tier="VoidT3"')
-        assert right.index('data-tier="VoidT4"') < right.index('data-tier="VoidT6"')
-        assert right.index('data-tier="VoidT6"') < right.index('data-tier="VoidT5"')
+        assert left_column < positions["VoidT1"] < positions["VoidT2"] < positions["VoidT3"]
+        assert positions["VoidT3"] < right_column
+        assert right_column < positions["VoidT4"] < positions["VoidT6"] < positions["VoidT5"]
+    assert positions["VoidT5"] < html.index('data-tier="unknown"')
 
 
 def test_claude_fissure_rows_prioritize_short_time_and_mark_urgent():
