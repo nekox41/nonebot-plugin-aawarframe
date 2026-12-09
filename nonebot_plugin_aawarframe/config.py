@@ -3,8 +3,11 @@
 import json
 import os
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl
+
+RenderTemplate = Literal["default", "claude"]
 
 
 class Config(BaseModel):
@@ -38,6 +41,7 @@ class RuntimeConfig(BaseModel):
     aawarframe_network_policy_version: int = 1
     aawarframe_config_schema_version: int = 1
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
+    aawarframe_render_template: RenderTemplate = "default"
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)

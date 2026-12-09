@@ -54,6 +54,27 @@ def test_claude_template_set_covers_all_default_feature_directories():
     assert claude_features == default_features
 
 
+async def test_template_switch_uses_separate_render_cache_entries(monkeypatch):
+    import nonebot_plugin_htmlrender
+
+    renderer = CardRenderer()
+    card = get_preview_card("card")
+    renders = []
+
+    async def render_html(document, **kwargs):
+        renders.append(document)
+        return str(len(renders)).encode()
+
+    monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render_html)
+    assert await renderer.render(card) == [b"1"]
+    renderer.template_style = "claude"
+    assert await renderer.render(card) == [b"2"]
+    assert renders[0] != renders[1]
+    renderer.template_style = "default"
+    assert await renderer.render(card) == [b"1"]
+    assert len(renders) == 2
+
+
 def test_claude_subscription_only_emphasizes_the_trigger_section():
     renderer = CardRenderer()
     card = Card(
