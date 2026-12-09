@@ -618,3 +618,85 @@ def test_asset_fingerprint_tracks_css_and_html_changes(monkeypatch, tmp_path):
     template.write_text("<html>two</html>", encoding="utf-8")
     third = renderer._asset_fingerprint()
     assert second != third
+
+
+
+def test_claude_cycles_template_renders_state_sections_and_footer():
+    renderer = CardRenderer()
+    card = Card(
+        title="环境周期",
+        source="Warframe WorldState",
+        fetched_at=datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
+        stale=True,
+        cycle_items=[
+            CycleDisplay(
+                name="夜灵平原",
+                state="白天",
+                next_state="黑夜",
+                remaining="12 分钟",
+                remaining_short="12:00",
+                expiry=datetime(2026, 12, 9, 12, 30, tzinfo=timezone.utc),
+                tone="day",
+            ),
+            CycleDisplay(
+                name="奥布山谷",
+                state="冷冻",
+                next_state="温暖",
+                remaining="99 分钟",
+                remaining_short="99:99",
+                expiry=datetime(2026, 12, 9, 13, 0, tzinfo=timezone.utc),
+                tone="cold",
+                available=False,
+            ),
+        ],
+        sections=[
+            Section(
+                title="补充信息",
+                columns=["区域", "说明"],
+                rows=[["魔胎之境", "当前状态正常"]],
+                notes=["此处为附加说明"],
+            )
+        ],
+        notes=["数据来自公开世界状态。"],
+    )
+
+    template = renderer.environment.get_template("cycles/claude.html")
+    html = template.render(**renderer.template_context(card, page=1, total=2))
+
+    assert "数据来源 · Warframe WorldState" in html
+    assert "12:00" in html
+    assert "→ 黑夜" in html
+    assert "20:30:00" in html
+    assert "暂时无法获取状态" in html
+    assert "99:99" not in html
+    assert "99 分钟" not in html
+    assert "冷冻" not in html
+    assert "补充信息" in html and "当前状态正常" in html
+    assert "此处为附加说明" in html
+    assert "数据来自公开世界状态。" in html
+    assert "1 / 2 页" in html
+    assert "暂未更新，当前显示上次记录。" in html
+
+
+def test_claude_cycles_template_uses_hero_layout_for_one_item():
+    renderer = CardRenderer()
+    card = Card(
+        title="环境周期",
+        source="fixture",
+        cycle_items=[
+            CycleDisplay(
+                name="夜灵平原",
+                state="白天",
+                next_state="黑夜",
+                remaining="12 分钟",
+                remaining_short="12:00",
+                expiry=datetime(2026, 12, 9, 12, 30, tzinfo=timezone.utc),
+                tone="day",
+            )
+        ],
+    )
+
+    html = renderer.environment.get_template("cycles/claude.html").render(
+        **renderer.template_context(card)
+    )
+    assert 'class="cycles cycles--single"' in html
