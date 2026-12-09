@@ -44,7 +44,7 @@ def test_recorded_tasks_translated_grouped_and_rendered():
         for row in section.rows
     )
     html = CardRenderer().html(card)
-    assert "nightwave-page" in html and html.count('class="nightwave-task"') == 10
+    assert html.count('class="nightwave-task"') == 10
     assert "By. Aameow" in html
 
 

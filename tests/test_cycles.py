@@ -74,7 +74,7 @@ def test_missing_cetus_data_does_not_hide_other_regions():
 
 def test_claude_cycles_use_region_palette_even_when_status_is_unavailable():
     card = build_plains(Snapshot(data={}, source="fixture"), NOW)
-    renderer = CardRenderer(template_style="claude")
+    renderer = CardRenderer()
     html = renderer.html(card)
     for region in ("cetus", "vallis", "cambion", "duviri", "earth"):
         assert f'<article class="cycle cycle--{region}' in html

@@ -47,8 +47,8 @@ def test_overview_contains_only_task_level_and_standing():
     assert first.standing == 1080 and first.min_level == 5 and first.max_level == 15
     assert all(not job.rewards and not job.task_pools for job in card.bounty_items)
     html = CardRenderer().html(card)
-    assert 'class="bounty-overview"' in html and html.count('class="bounty-refresh"') == 1
-    assert 'class="bounty-rewards"' not in html and 'class="bounty-pool"' not in html
+    assert 'class="claude-table bounty-overview"' in html and html.count('class="claude-summary bounty-period"') == 1
+    assert 'class="claude-table bounty-rewards"' not in html and "五阶段可能任务池" not in html
     assert "1080" in html and "破坏原型机" in html
 
 

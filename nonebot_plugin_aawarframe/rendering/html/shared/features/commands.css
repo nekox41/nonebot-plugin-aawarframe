@@ -1,3 +1,0 @@
-.command-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.command-name { padding: 14px 12px; border-radius: 10px; background: var(--soft); color: var(--ink); text-align: center; white-space: nowrap; font-size: var(--data-font, 36px); font-weight: 600; }
-.command-footer { justify-content: flex-end; }

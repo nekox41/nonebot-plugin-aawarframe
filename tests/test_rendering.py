@@ -36,7 +36,7 @@ from nonebot_plugin_aawarframe.rendering.viewmodels import paginate
 def test_claude_template_renders_each_preview_feature(feature):
     renderer = CardRenderer()
     card = get_preview_card(feature)
-    assert renderer._template_name(card) == f"{feature}/default.html"
+    assert renderer._template_name(card) == f"{feature}/claude.html"
 
     template = renderer.environment.get_template(f"{feature}/claude.html")
     html = template.render(**renderer.template_context(card))
@@ -49,33 +49,11 @@ def test_claude_template_renders_each_preview_feature(feature):
     assert 'class="header-label"' not in html
 
 
-def test_claude_template_set_covers_all_default_feature_directories():
-    loader = CardRenderer().environment.loader
-    templates = set(loader.list_templates())
-    default_features = {name.split("/")[0] for name in templates if name.endswith("/default.html")}
-    claude_features = {name.split("/")[0] for name in templates if name.endswith("/claude.html")}
-    assert claude_features == default_features
-
-
-async def test_template_switch_uses_separate_render_cache_entries(monkeypatch):
-    import nonebot_plugin_htmlrender
-
-    renderer = CardRenderer()
-    card = get_preview_card("card")
-    renders = []
-
-    async def render_html(document, **kwargs):
-        renders.append(document)
-        return str(len(renders)).encode()
-
-    monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render_html)
-    assert await renderer.render(card) == [b"1"]
-    renderer.template_style = "claude"
-    assert await renderer.render(card) == [b"2"]
-    assert renders[0] != renders[1]
-    renderer.template_style = "default"
-    assert await renderer.render(card) == [b"1"]
-    assert len(renders) == 2
+def test_only_claude_templates_are_packaged():
+    templates = set(CardRenderer().environment.loader.list_templates())
+    assert not any(path.endswith("/default.html") for path in templates)
+    features = {path.split("/")[0] for path in templates if path.endswith("/claude.html")}
+    assert features == {*PREVIEW_CARDS, "steel_fissures", "railjack_fissures"}
 
 
 def test_claude_subscription_only_emphasizes_the_trigger_section():
@@ -483,12 +461,12 @@ def test_each_feature_resolves_its_own_complete_template():
 
     generic_name = renderer._template_name(generic)
     cycles_name = renderer._template_name(cycles)
-    assert generic_name == "card/default.html"
-    assert cycles_name == "cycles/default.html"
+    assert generic_name == "card/claude.html"
+    assert cycles_name == "cycles/claude.html"
     generic_source = renderer.environment.loader.get_source(renderer.environment, generic_name)[1]
     cycles_source = renderer.environment.loader.get_source(renderer.environment, cycles_name)[1]
-    assert Path(generic_source).parts[-2:] == ("card", "default.html")
-    assert Path(cycles_source).parts[-2:] == ("cycles", "default.html")
+    assert Path(generic_source).parts[-2:] == ("card", "claude.html")
+    assert Path(cycles_source).parts[-2:] == ("cycles", "claude.html")
     assert generic_source != cycles_source
 
 
@@ -620,73 +598,14 @@ async def test_render_offloads_blocking_preparation_and_skips_template_on_cache_
         await renderer.close()
 
 
-@pytest.mark.parametrize(
-    ("feature", "stylesheet"),
-    [
-        ("card", None),
-        ("cycles", "cycles"),
-        ("fissures", "fissures"),
-        ("steel_fissures", "fissures"),
-        ("railjack_fissures", "fissures"),
-        ("bounties", "bounties"),
-        ("challenge_bounties", "bounties"),
-        ("archimedea", "archimedea"),
-        ("nightwave", "nightwave"),
-        ("weekly", "weekly"),
-        ("sortie", "operations"),
-        ("archon", "operations"),
-        ("invasions", "operations"),
-        ("market", "market"),
-        ("arbitration", "arbitration"),
-        ("void_trader", "void_trader"),
-        ("riven_values", "riven_values"),
-        ("riven_market", "riven_market"),
-        ("trend", "trend"),
-        ("relics", "relics"),
-        ("parts", "relics"),
-        ("riven_analysis", "riven_analysis"),
-        ("attributes", "attributes"),
-        ("commands", "commands"),
-    ],
-)
-def test_feature_templates_use_shared_and_scoped_styles(feature, stylesheet):
-    renderer = CardRenderer()
-    template_name = f"{feature}/default.html"
-    source, _, _ = renderer.environment.loader.get_source(
-        renderer.environment, template_name
-    )
-
-    assert "{% include 'shared/base.css' %}" in source
-    renderer.environment.get_template("shared/base.css").render()
-    feature_includes = [
-        line.strip()
-        for line in source.splitlines()
-        if "include 'shared/features/" in line
-    ]
-    if stylesheet is None:
-        assert feature_includes == []
-    else:
-        assert feature_includes == [
-            f"{{% include 'shared/features/{stylesheet}.css' %}}"
-        ]
-        renderer.environment.get_template(
-            f"shared/features/{stylesheet}.css"
-        ).render()
-
-    renderer.environment.get_template(template_name)
-
-
-def test_shared_layout_macros_keep_header_and_pagination_consistent():
+def test_shared_layout_macro_renders_centered_title_and_pagination():
     renderer = CardRenderer()
     template = renderer.environment.from_string(
-        "{% from 'shared/layout.html' import card_header, card_footer %}"
-        "{{ card_header(card, '虚空裂缝') }}"
-        "{{ card_footer(card, 1, 3) }}"
+        "{% from 'shared/layout.html' import claude_header, card_footer %}"
+        "{{ claude_header(card) }}{{ card_footer(card, 1, 3) }}"
     )
     html = template.render(card=Card(title="模板测试", source="fixture"), page=1, total=3)
-
-    assert 'class="header-label">虚空裂缝</span>' in html
-    assert "模板测试" in html
+    assert '<header class="card__header claude-header"><h1>模板测试</h1></header>' in html
     assert "1 / 3 页" in html
     assert "By. Aameow" in html
 
@@ -697,7 +616,7 @@ def test_asset_fingerprint_tracks_css_and_html_changes(monkeypatch, tmp_path):
     root = tmp_path / "rendering"
     html_root = root / "html"
     html_root.mkdir(parents=True)
-    template = html_root / "card" / "default.html"
+    template = html_root / "card" / "claude.html"
     stylesheet = html_root / "shared" / "base.css"
     template.parent.mkdir()
     stylesheet.parent.mkdir()

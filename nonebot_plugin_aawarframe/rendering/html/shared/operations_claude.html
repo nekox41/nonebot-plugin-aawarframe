@@ -55,9 +55,9 @@
   <header class="invasion-card__header">
     <div>
       <h2>{{ item.node }}{% if item.planet %}<span> · {{ item.planet }}</span>{% endif %}</h2>
-      <p>{{ item.mission_type or '暂缺' }}</p>
+      <p>节点基础任务：{{ item.mission_type or '暂缺' }}</p>
     </div>
-    {% if item.infestation %}<span class="invasion-kind">感染入侵</span>{% endif %}
+    {% if item.infestation %}<span class="invasion-kind">感染入侵 · 清除 {{ '%.1f%%' | format(item.defender_percent) }}</span>{% endif %}
   </header>
 
   <div class="invasion-progress" role="img" aria-label="进攻方 {{ '%.1f' | format(item.attacker_percent) }}%，防守方 {{ '%.1f' | format(item.defender_percent) }}%">

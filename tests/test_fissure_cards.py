@@ -78,10 +78,10 @@ def test_two_columns_have_requested_tier_order(hard):
 
         def handle_starttag(self, tag, attrs):
             values = dict(attrs)
-            if "data-side" in values:
-                self.side = values["data-side"]
-            if tag == "h2" and self.side:
-                self.tiers[self.side].append(values["class"].split("fissure-tier--")[-1])
+            if "data-column" in values:
+                self.side = values["data-column"]
+            if "data-tier" in values and self.side in self.tiers:
+                self.tiers[self.side].append(values["data-tier"])
 
     card = build_fissures(
         Snapshot(
@@ -108,7 +108,7 @@ def test_railjack_has_lith_meso_left_and_neo_axi_right():
         storms.append(raw)
     card = build_void_storms(Snapshot(source="fixture", data={"VoidStorms": storms}), NOW)
     html = CardRenderer().html(card)
-    left, right = html.split('data-side="right"', 1)
+    left, right = html.split('data-column="right"', 1)
     assert "古纪" in left and "前纪" in left
     assert "中纪" not in left and "后纪" not in left
     assert right.index("中纪") < right.index("后纪")

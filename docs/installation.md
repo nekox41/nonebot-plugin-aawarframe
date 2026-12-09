@@ -87,7 +87,7 @@ PLAYWRIGHT_BROWSERS_PATH="$HOME/.local/share/nonebot2/nonebot_plugin_htmlrender"
 
 如果配置了 `render.provider_config.storage_path`，请把命令中的路径替换为该配置值。全新 Ubuntu 主机缺少浏览器系统依赖时，可给安装命令加上 `--with-deps`。安装后做一次图片查询，确认能实际出图。
 
-在 WebUI 的「功能设置 → 渲染 → 卡片模板」可选择「默认」或「Claude」。可先打开环境周期卡片预览，再保存设置。保存后，机器人新生成的图片卡片立即使用所选模板。
+所有图片卡片使用新版模板。WebUI 的「总览 → 卡片预览」可以用示例数据查看各类卡片的样式。
 
 ## 升级前
 
