@@ -15,6 +15,11 @@ def axis_number(value):
 
 def trend_chart(period):
     points = period.points
+    if not points:
+        return {
+            "path": "", "dots": [], "bars": [], "ticks": [],
+            "prices": [], "volume_max": "0",
+        }
     prices = [p.price for p in points if p.price is not None]
     low, high = min(prices, default=0), max(prices, default=1)
     padding = max((high - low) * 0.1, high * 0.05, 0.1)
