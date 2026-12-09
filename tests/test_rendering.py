@@ -1004,7 +1004,7 @@ def _claude_market_order(
         rank=rank,
         subtype=subtype,
         visible=True,
-        updated_at=datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
+        updatedAt=datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
         user=user,
     )
 
