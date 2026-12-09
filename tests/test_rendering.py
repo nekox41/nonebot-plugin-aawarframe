@@ -51,11 +51,10 @@ async def test_render_concurrency_cache_and_singleflight(monkeypatch):
         maximum = max(maximum, running)
         await asyncio.sleep(0.01)
         running -= 1
-        return b"png"
+        return b"jpeg"
 
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
-    monkeypatch.setattr(CardRenderer, "_encode_webp", AsyncMock(return_value=b"webp"))
-    renderer = CardRenderer()
+        renderer = CardRenderer()
     first = Card(title="one", source="fixture")
     await asyncio.gather(*(renderer.render(first) for _ in range(5)))
     assert calls == 1
@@ -181,12 +180,11 @@ async def test_render_cache_uses_stable_data_and_ten_second_time_buckets(monkeyp
         nonlocal calls
         calls += 1
         await asyncio.sleep(0.001)
-        return b"png"
+        return b"jpeg"
 
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
 
-    monkeypatch.setattr(CardRenderer, "_encode_webp", AsyncMock(return_value=b"webp"))
-    expiry = now[0] + timedelta(minutes=5)
+        expiry = now[0] + timedelta(minutes=5)
 
     def make_card():
         return Card(
@@ -233,11 +231,10 @@ async def test_render_cache_ttl_never_crosses_card_transition(monkeypatch):
     monotonic_time = [100.0]
 
     async def render(html, **kwargs):
-        return b"png"
+        return b"jpeg"
 
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
-    monkeypatch.setattr(CardRenderer, "_encode_webp", AsyncMock(return_value=b"webp"))
-    expiry = now + timedelta(seconds=4)
+        expiry = now + timedelta(seconds=4)
     renderer = CardRenderer(
         now_provider=lambda: now,
         cache_clock=lambda: monotonic_time[0],
@@ -265,11 +262,10 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
 
     async def render(html, **kwargs):
         now[0] += timedelta(seconds=5)
-        return b"png"
+        return b"jpeg"
 
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
-    monkeypatch.setattr(CardRenderer, "_encode_webp", AsyncMock(return_value=b"webp"))
-    renderer = CardRenderer(now_provider=lambda: now[0])
+        renderer = CardRenderer(now_provider=lambda: now[0])
     await renderer.render(
         Card(
             title="即将切换",
@@ -359,13 +355,12 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
 async def test_compact_cards_use_fixed_viewport_and_natural_height(monkeypatch, card):
     import nonebot_plugin_htmlrender
 
-    render = AsyncMock(return_value=b"png")
+    render = AsyncMock(return_value=b"jpeg")
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
-    monkeypatch.setattr(CardRenderer, "_encode_webp", AsyncMock(return_value=b"webp"))
-
+    
     renderer = CardRenderer()
     try:
-        assert await renderer.render(card) == [b"webp"]
+        assert await renderer.render(card) == [b"jpeg"]
         kwargs = render.await_args.kwargs
         assert kwargs["width"] == 1200
         assert kwargs["height"] is None
@@ -399,3 +394,61 @@ def test_each_feature_resolves_its_own_complete_template():
     assert generic_source.endswith("/card/default.html")
     assert cycles_source.endswith("/cycles/default.html")
     assert generic_source != cycles_source
+
+
+async def test_jpeg_render_uses_quality_92_and_retries_until_under_limit(monkeypatch):
+    import nonebot_plugin_htmlrender
+
+    qualities = []
+    payloads = {92: b"x" * 11, 86: b"x" * 9}
+
+    async def render(html, **kwargs):
+        qualities.append(kwargs["quality"])
+        return payloads[kwargs["quality"]]
+
+    monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
+    monkeypatch.setattr("nonebot_plugin_aawarframe.rendering.renderer.MAX_IMAGE_BYTES", 10)
+    renderer = CardRenderer()
+    try:
+        result = await renderer.render(Card(title="JPEG", source="fixture"))
+        assert result == [b"x" * 9]
+        assert qualities == [92, 86]
+    finally:
+        await renderer.close()
+
+
+async def test_jpeg_render_fails_when_minimum_quality_exceeds_limit(monkeypatch):
+    import nonebot_plugin_htmlrender
+
+    qualities = []
+
+    async def render(html, **kwargs):
+        qualities.append(kwargs["quality"])
+        return b"x" * 11
+
+    monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
+    monkeypatch.setattr("nonebot_plugin_aawarframe.rendering.renderer.MAX_IMAGE_BYTES", 10)
+    renderer = CardRenderer()
+    try:
+        with pytest.raises(RuntimeError, match="20 MB QQ upload limit"):
+            await renderer.render(Card(title="JPEG", source="fixture"))
+        assert qualities == [92, 86, 80, 74, 68, 62]
+    finally:
+        await renderer.close()
+
+
+async def test_jpeg_render_passes_native_format_and_quality(monkeypatch):
+    import nonebot_plugin_htmlrender
+
+    render = AsyncMock(return_value=b"jpeg")
+    monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
+    renderer = CardRenderer()
+    try:
+        assert await renderer.render(Card(title="JPEG", source="fixture")) == [b"jpeg"]
+        kwargs = render.await_args.kwargs
+        assert kwargs["image_format"] == "jpeg"
+        assert kwargs["quality"] == 92
+        assert kwargs["width"] == 1200
+        assert kwargs["height"] is None
+    finally:
+        await renderer.close()
