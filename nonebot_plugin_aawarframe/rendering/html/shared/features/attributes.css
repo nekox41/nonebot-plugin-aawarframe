@@ -1,4 +1,0 @@
-.attribute-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.attribute-table { table-layout: auto; font-size: var(--data-font); }
-.attribute-table th, .attribute-table td { padding: 6px 8px; font-size: inherit; line-height: 1.2; white-space: nowrap; overflow-wrap: normal; }
-.attribute-table td:first-child { color: var(--accent); font-weight: 600; }

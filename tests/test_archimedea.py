@@ -35,7 +35,7 @@ def test_recorded_research_conditions_and_localization(kind, title):
     assert "/Lotus/" not in card.text() and "|val|" not in card.text()
     assert "InfectedWounds" not in card.text() and "DullBlades" not in card.text()
     html = CardRenderer().html(card)
-    assert "research-tag--elite" in html and "By. Aameow" in html
+    assert 'class="claude-chip research-elite">精英风险' in html and "By. Aameow" in html
     assert "刷新" in html
 
 

@@ -44,7 +44,7 @@ async def test_webui_is_mounted_on_nonebot_fastapi_app_and_serves_real_http(tmp_
 
     script = await request(driver.server_app, "/aawarframe/app.js")
     assert script.status_code == 200
-    assert "fetch('api/'+path" in script.text
+    assert "fetch('api/' + path" in script.text
 
     session = await request(driver.server_app, "/aawarframe/api/session")
     assert session.status_code == 200

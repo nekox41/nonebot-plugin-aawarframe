@@ -1,68 +1,272 @@
 'use strict';
-const $=id=>document.getElementById(id);
-const node=(tag,text,className)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=String(text);if(className)e.className=className;return e;};
-let toastTimer=null,ocrTimer=null;
-function toast(message){const t=$('toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600);}
-async function api(path,method='GET',body){const headers={};if(body!==undefined)headers['Content-Type']='application/json';const r=await fetch('api/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});let d={};try{d=await r.json();}catch(_){}if(!r.ok){const e=new Error(typeof d.detail==='string'?d.detail:'操作未成功，请重试。');e.status=r.status;throw e;}return d;}
-function showError(id,error){$(id).textContent=error&&error.message?error.message:String(error);}
-function openView(view){const page=$(view+'-view');if(!page)return;document.querySelectorAll('.page-view').forEach(s=>s.hidden=s!==page);document.querySelectorAll('.nav-item[data-view]').forEach(b=>{const active=b.dataset.view===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});const title=page.querySelector('h1');const pageName=title?title.textContent.trim():'控制中心';$('current-page-name').textContent=pageName;document.title=pageName+' · Aa Warframe';if(ocrTimer){clearInterval(ocrTimer);ocrTimer=null;}if(view==='dashboard')loadDashboard();if(view==='groups')loadGroups();if(view==='subscriptions')loadSubscriptions();if(view==='settings')loadSettings();if(view==='ocr'){loadOCR();ocrTimer=setInterval(loadOCR,10000);}if(view==='updates')loadUpdates();}
-function applyTheme(theme){const selected=theme==='dark'?'dark':'light';document.documentElement.dataset.theme=selected;const button=$('theme-toggle');const dark=selected==='dark';button.setAttribute('aria-pressed',String(dark));button.setAttribute('aria-label',dark?'切换浅色主题':'切换深色主题');button.title=dark?'切换浅色主题':'切换深色主题';button.querySelector('.theme-toggle-label').textContent=dark?'浅色模式':'深色模式';const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=dark?'#101722':'#f4f6fa';}
-function loadTheme(){let saved='light';try{saved=localStorage.getItem('aawarframe-webui-theme')||'light';}catch(_){}applyTheme(saved);}
-loadTheme();
-$('theme-toggle').addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(next);try{localStorage.setItem('aawarframe-webui-theme',next);}catch(_){}});
-$('console').hidden=false;openView('dashboard');
-document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>openView(b.dataset.view)));
-const configFields={'cfg-http-timeout':'http_timeout','cfg-render-concurrency':'render_concurrency','cfg-render-template':'render_template','cfg-riven-passive':'riven_passive','cfg-riven-threshold':'riven_passive_threshold','cfg-riven-cooldown':'riven_passive_cooldown'};
-const renderTemplatePreview=$('render-template-preview');
-function syncRenderTemplatePreview(){
-  const query=new URLSearchParams({style:$('cfg-render-template').value});
-  renderTemplatePreview.href='api/config/render-preview?'+query.toString();
-}
-$('cfg-render-template').addEventListener('change',syncRenderTemplatePreview);
-let configRevision=0;
-function filterSettingsCards(){const query=$('settings-search').value.trim().toLocaleLowerCase();let visible=0;document.querySelectorAll('.settings-card[data-setting-group]').forEach(card=>{const matches=!query||card.textContent.toLocaleLowerCase().includes(query);card.hidden=!matches;if(matches)visible++;});$('settings-empty').hidden=visible>0;}
-async function loadSettings(){try{const d=await api('config');configRevision=d.revision;const notice=$('config-migration-notice'),report=d.migration_report;if(report){notice.hidden=false;$('config-migration-title').textContent=report.status==='initialized'?'初始配置导入记录':'旧配置迁移记录';$('config-migration-message').textContent=(report.warnings||[]).length?report.warnings.join(' '):report.summary||'配置格式已升级。';const sections=[[report.status==='initialized'?'已导入配置':'保留原配置',report.preserved_fields],['采用当前默认值',report.defaulted_fields],['按当前策略调整',report.normalized_fields],['已忽略旧字段',report.ignored_fields]];$('config-migration-fields').textContent=sections.filter(([,fields])=>fields&&fields.length).map(([label,fields])=>label+'：'+fields.join('、')).join('；');$('config-migration-backup').textContent=report.backup_key?'迁移前配置备份：'+report.backup_key:'首次初始化无旧版 SQLite 配置需要备份。';}else{notice.hidden=true;$('config-migration-message').textContent='';$('config-migration-fields').textContent='';$('config-migration-backup').textContent='';}$('cfg-data-dir').value=d.values.data_dir||'';$('cfg-ocr-python').value=d.values.ocr_python||'';$('cfg-network-proxy').value='';$('cfg-network-proxy-clear').checked=false;$('cfg-network-proxy').disabled=false;$('cfg-network-proxy-current').textContent=d.values.network_proxy_configured?'当前已配置：'+d.values.network_proxy_display+'（凭据与路径已隐藏）':'当前未配置代理';for(const [id,key] of Object.entries(configFields)){const f=$(id),v=d.values[key];if(f.type==='checkbox')f.checked=Boolean(v);else f.value=v??'';}syncRenderTemplatePreview();filterSettingsCards();$('settings-status').textContent='配置已加载 · 修订版本 '+configRevision;$('settings-error').textContent='';}catch(e){showError('settings-error',e);}}
-$('cfg-network-proxy-clear').addEventListener('change',()=>{$('cfg-network-proxy').disabled=$('cfg-network-proxy-clear').checked;});
-$('settings-search').addEventListener('input',filterSettingsCards);
-$('settings-search').addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault();});
-async function resetSettings(group){if(group==='all'&&!window.confirm('确定恢复所有可编辑设置的默认值吗？'))return;const buttons=[...document.querySelectorAll('[data-reset-group]'),$('reset-all-settings')];buttons.forEach(button=>button.disabled=true);try{const result=await api('config/reset','POST',{revision:configRevision,group});await loadSettings();const restart=result.restart_required||[];toast(restart.length?'默认值已恢复；部分设置需要重启':'已恢复默认设置');}catch(error){showError('settings-error',error);}finally{buttons.forEach(button=>button.disabled=false);}}
-document.querySelectorAll('[data-reset-group]').forEach(button=>button.addEventListener('click',()=>resetSettings(button.dataset.resetGroup)));
-$('reset-all-settings').addEventListener('click',()=>resetSettings('all'));
-$('settings-form').addEventListener('submit',async e=>{e.preventDefault();const payload={revision:configRevision};for(const [id,key] of Object.entries(configFields)){const field=$(id);payload[key]=field.type==='checkbox'?field.checked:field.type==='number'?Number(field.value):field.value;}const proxy=$('cfg-network-proxy').value.trim();if($('cfg-network-proxy-clear').checked)payload.network_proxy='';else if(proxy)payload.network_proxy=proxy;const button=$('save-settings');button.disabled=true;try{const result=await api('config','PUT',payload);configRevision=result.revision;const restart=result.restart_required||[];$('settings-error').textContent='';await loadSettings();$('settings-status').textContent=restart.length?'已保存；部分设置需要重启后生效':'已保存并立即生效';toast(restart.length?'设置已保存，部分设置需要重启':'设置已保存');}catch(error){showError('settings-error',error);}finally{button.disabled=false;}});
-async function loadDashboard(){try{const d=await api('overview');$('group-count').textContent=d.groups;$('plugin-version').textContent=d.version;$('ocr-state').textContent=d.ocr_running?'运行中':'待机';$('dashboard-error').textContent='';}catch(e){showError('dashboard-error',e);}}
-let qqGroups=[];
-let selectedGroupKeys=new Set();
-let accessRevision=0;
-const groupKey=g=>g.bot_id+'/'+g.group_id;
-function visibleGroups(){const q=$('group-search').value.trim().toLocaleLowerCase(),filter=$('group-filter').value;return qqGroups.filter(g=>{const matches=(g.name||'').toLocaleLowerCase().includes(q)||(g.number||g.group_id||'').toLocaleLowerCase().includes(q)||(g.bot_id||'').toLocaleLowerCase().includes(q);return matches&&(filter==='all'||(filter==='enabled'?g.enabled:!g.enabled));});}
-async function loadGroups(){try{qqGroups=(await api('groups')).items||[];const known=new Set(qqGroups.map(groupKey));selectedGroupKeys=new Set([...selectedGroupKeys].filter(key=>known.has(key)));$('groups-count').textContent=qqGroups.length+' 个群组';drawGroups();$('groups-error').textContent='';}catch(e){$('groups-count').textContent='—';showError('groups-error',e);}await loadAccess();}
-function updateGroupSelectionUi(visible){const selected=qqGroups.filter(g=>selectedGroupKeys.has(groupKey(g)));const visibleSelected=visible.filter(g=>selectedGroupKeys.has(groupKey(g)));$('selected-groups-count').textContent='已选 '+selected.length+' 个';$('bulk-enable-groups').disabled=selected.length===0;$('bulk-disable-groups').disabled=selected.length===0;const all=$('select-visible-groups');all.disabled=visible.length===0;all.checked=visible.length>0&&visibleSelected.length===visible.length;all.indeterminate=visibleSelected.length>0&&visibleSelected.length<visible.length;}
-function drawGroups(){const visible=visibleGroups(),body=$('group-list');body.replaceChildren();for(const g of visible){const tr=node('tr'),selectCell=node('td'),identity=node('td'),countCell=node('td'),action=node('td'),avatar=node('span',undefined,'group-avatar');const key=groupKey(g),select=node('input');select.type='checkbox';select.checked=selectedGroupKeys.has(key);select.setAttribute('aria-label','选择 '+(g.name||'QQ群'));select.addEventListener('change',()=>{if(select.checked)selectedGroupKeys.add(key);else selectedGroupKeys.delete(key);updateGroupSelectionUi(visible);});selectCell.append(select);if(g.avatar){const img=node('img');img.src=g.avatar;img.alt='';img.loading='lazy';img.onerror=()=>{img.remove();avatar.textContent=(g.name||'群').slice(0,1);};avatar.append(img);}else avatar.textContent=(g.name||'群').slice(0,1);const details=node('div',undefined,'group-identity');details.append(node('strong',g.name||'群名称暂不可用'));details.append(node('small',g.number?'群号：'+g.number:'群标识：'+g.group_id));details.append(node('small','Bot：'+g.bot_id));identity.classList.add('group-identity-cell');identity.append(avatar,details);countCell.textContent=String(g.subscription_count||0);const toggle=node('button',undefined,'group-switch');toggle.type='button';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',(g.name||'QQ群')+' 群消息');toggle.setAttribute('aria-checked',String(g.enabled));toggle.onclick=async()=>{toggle.disabled=true;try{await api('groups','PUT',{bot_id:g.bot_id,group_id:g.group_id,enabled:!g.enabled});g.enabled=!g.enabled;toast(g.enabled?'已启用群消息':'已停用群消息');drawGroups();}catch(e){showError('groups-error',e);}finally{toggle.disabled=false;}};action.append(toggle);tr.append(selectCell,identity,countCell,action);body.append(tr);}if(!body.children.length){const tr=node('tr'),td=node('td','暂无符合条件的群组','empty');td.colSpan=4;tr.append(td);body.append(tr);}const enabled=qqGroups.filter(g=>g.enabled).length,totalSubscriptions=qqGroups.reduce((sum,g)=>sum+(g.subscription_count||0),0);$('group-enabled-count').textContent=enabled+' / '+qqGroups.length;$('group-subscription-count').textContent=String(totalSubscriptions);updateGroupSelectionUi(visible);}
-async function updateSelectedGroups(enabled){const selected=qqGroups.filter(g=>selectedGroupKeys.has(groupKey(g)));if(!selected.length)return;if(!enabled&&!window.confirm('确定批量停用所选群组的消息接收？'))return;const buttons=[$('bulk-enable-groups'),$('bulk-disable-groups')];buttons.forEach(b=>b.disabled=true);try{const result=await api('groups/batch','PUT',{items:selected.map(g=>({bot_id:g.bot_id,group_id:g.group_id,enabled}))});selected.forEach(g=>g.enabled=enabled);toast('已'+(enabled?'启用':'停用')+' '+result.updated+' 个群组');drawGroups();}catch(e){showError('groups-error',e);}finally{buttons.forEach(b=>b.disabled=false);updateGroupSelectionUi(visibleGroups());}}
-$('group-search').addEventListener('input',drawGroups);
-$('group-filter').addEventListener('change',drawGroups);
-$('select-visible-groups').addEventListener('change',()=>{for(const g of visibleGroups()){const key=groupKey(g);if($('select-visible-groups').checked)selectedGroupKeys.add(key);else selectedGroupKeys.delete(key);}drawGroups();});
-$('bulk-enable-groups').addEventListener('click',()=>updateSelectedGroups(true));
-$('bulk-disable-groups').addEventListener('click',()=>updateSelectedGroups(false));
-async function loadAccess(){try{const data=await api('access');accessRevision=data.revision;for(const [id,key] of [['acl-allow-users','allow_users'],['acl-allow-groups','allow_groups'],['acl-deny-users','deny_users'],['acl-deny-groups','deny_groups']])$(id).value=(data.acl[key]||[]).join('\n');$('access-status').textContent='访问规则已加载';$('access-error').textContent='';}catch(e){showError('access-error',e);}}
-function parseAclList(id){return [...new Set($(id).value.split(/\r?\n/).map(value=>value.trim()).filter(Boolean))];}
-$('access-form').addEventListener('submit',async e=>{e.preventDefault();const button=$('save-access');button.disabled=true;const payload={revision:accessRevision,acl:{allow_users:parseAclList('acl-allow-users'),allow_groups:parseAclList('acl-allow-groups'),deny_users:parseAclList('acl-deny-users'),deny_groups:parseAclList('acl-deny-groups')}};try{const result=await api('access','PUT',payload);accessRevision=result.revision;$('access-status').textContent='已保存';$('access-error').textContent='';toast('访问规则已保存');}catch(error){showError('access-error',error);}finally{button.disabled=false;}});
 
-let subscriptionItems=[];
-let subscriptionGroups=[];
-const subscriptionKindLabels={cetus_night:'夜灵周期',fissure:'虚空裂缝',arbitration:'仲裁',bounty:'高效赏金',aya:'阿耶',market_user:'Market 用户排名',riven:'紫卡市场',market:'旧版 Market'};
-function subscriptionKindLabel(kind){return subscriptionKindLabels[kind]||kind||'其他';}
-function updateSubscriptionSelectors(){const groupSelect=$('subscription-group'),groupFilter=$('subscription-group-filter'),previousGroup=groupSelect.value,previousFilter=groupFilter.value;groupSelect.replaceChildren(node('option','请选择目标群组'));groupSelect.firstElementChild.value='';groupFilter.replaceChildren(node('option','全部群组'));groupFilter.firstElementChild.value='all';for(const group of subscriptionGroups){const label=(group.name||'QQ群')+(group.number?' · '+group.number:'')+' · '+group.bot_id;const add=node('option',label);add.value=groupKey(group);groupSelect.append(add);const filter=node('option',label);filter.value=groupKey(group);groupFilter.append(filter);}if(subscriptionGroups.some(g=>groupKey(g)===previousGroup))groupSelect.value=previousGroup;if(subscriptionGroups.some(g=>groupKey(g)===previousFilter))groupFilter.value=previousFilter;const kindFilter=$('subscription-kind-filter'),previousKind=kindFilter.value,kinds=[...new Set(subscriptionItems.map(item=>item.kind))].sort();kindFilter.replaceChildren(node('option','全部模块'));kindFilter.firstElementChild.value='all';for(const kind of kinds){const option=node('option',subscriptionKindLabel(kind));option.value=kind;kindFilter.append(option);}if(kinds.includes(previousKind))kindFilter.value=previousKind;$('create-subscription').disabled=subscriptionGroups.length===0;}
-async function loadSubscriptions(){try{const [data,groups]=await Promise.all([api('subscriptions'),api('groups')]);subscriptionItems=data.items||[];subscriptionGroups=groups.items||[];$('subscriptions-count').textContent=data.total+' 条订阅';updateSubscriptionSelectors();drawSubscriptionMatrix();drawSubscriptions();$('subscriptions-error').textContent='';}catch(e){showError('subscriptions-error',e);}}
-function drawSubscriptionMatrix(){const container=$('subscription-matrix');container.replaceChildren();if(!subscriptionGroups.length){container.append(node('p','暂无已接入群组','empty'));return;}const kinds=[...new Set([...Object.keys(subscriptionKindLabels),...subscriptionItems.map(item=>item.kind)])],counts=new Map();for(const item of subscriptionItems){const key=groupKey({bot_id:item.bot_id,group_id:item.group_id})+'|'+item.kind;counts.set(key,(counts.get(key)||0)+1);}const table=node('table',undefined,'matrix-table'),head=node('thead'),header=node('tr'),body=node('tbody');header.append(node('th','群组'));for(const kind of kinds)header.append(node('th',subscriptionKindLabel(kind)));head.append(header);for(const group of subscriptionGroups){const row=node('tr'),identity=node('td',undefined,'matrix-group');identity.append(node('strong',group.name||'QQ群'),node('small',group.number||group.bot_id));row.append(identity);for(const kind of kinds){const cell=node('td'),key=groupKey(group)+'|'+kind,count=counts.get(key)||0;if(count){const button=node('button',String(count),'matrix-cell-button');button.type='button';button.title='筛选 '+(group.name||'QQ群')+' · '+subscriptionKindLabel(kind)+' · '+count+' 条';button.setAttribute('aria-label',button.title);button.addEventListener('click',()=>{$('subscription-group-filter').value=groupKey(group);$('subscription-kind-filter').value=kind;drawSubscriptions();$('subscription-list').closest('.subscription-list-card').scrollIntoView({block:'start'});});cell.append(button);}else cell.append(node('span','—','matrix-zero'));row.append(cell);}body.append(row);}table.append(head,body);container.append(table);}
-function subscriptionGroupName(item){const matchedGroup=subscriptionGroups.find(group=>group.bot_id===item.bot_id&&group.group_id===item.group_id);return matchedGroup?matchedGroup.name:item.group_name;}
-function drawSubscriptions(){const q=$('subscription-search').value.trim().toLocaleLowerCase(),groupFilter=$('subscription-group-filter').value,kindFilter=$('subscription-kind-filter').value,body=$('subscription-list');const rows=subscriptionItems.filter(item=>{const groupName=subscriptionGroupName(item);const text=[groupName,item.label,item.kind,item.user_hint,item.status,item.bot_id].join(' ').toLocaleLowerCase();return (groupFilter==='all'||groupFilter===groupKey({bot_id:item.bot_id,group_id:item.group_id}))&&(kindFilter==='all'||kindFilter===item.kind)&&(!q||text.includes(q));});body.replaceChildren();for(const item of rows){const groupName=subscriptionGroupName(item),tr=node('tr'),groupCell=node('td'),kindCell=node('td',subscriptionKindLabel(item.kind)),labelCell=node('td',item.label),userCell=node('td',item.user_hint),statusCell=node('td',item.status),createdCell=node('td'),actionCell=node('td'),groupElement=node('div',undefined,'subscription-group-cell');groupElement.append(node('strong',groupName||'QQ群'),node('small','Bot：'+item.bot_id));groupCell.append(groupElement);const date=new Date(item.created_at);createdCell.textContent=Number.isNaN(date.getTime())?item.created_at:date.toLocaleString();const remove=node('button','取消','button subtle danger subscription-remove');remove.type='button';remove.addEventListener('click',async()=>{if(!window.confirm('确定取消这条订阅吗？相关提醒将停止。'))return;remove.disabled=true;try{await api('subscriptions/'+item.id,'DELETE');subscriptionItems=subscriptionItems.filter(entry=>entry.id!==item.id);toast('订阅已取消');$('subscriptions-count').textContent=subscriptionItems.length+' 条订阅';drawSubscriptionMatrix();drawSubscriptions();}catch(e){showError('subscriptions-error',e);}finally{remove.disabled=false;}});actionCell.append(remove);tr.append(groupCell,kindCell,labelCell,userCell,statusCell,createdCell,actionCell);body.append(tr);}if(!body.children.length){const tr=node('tr'),td=node('td','暂无符合条件的订阅','empty');td.colSpan=7;tr.append(td);body.append(tr);}}
-$('subscription-group-filter').addEventListener('change',drawSubscriptions);
-$('subscription-kind-filter').addEventListener('change',drawSubscriptions);
-$('subscription-search').addEventListener('input',drawSubscriptions);
-$('subscription-form').addEventListener('submit',async e=>{e.preventDefault();const group=subscriptionGroups.find(item=>groupKey(item)===$('subscription-group').value);if(!group){showError('subscription-form-error',new Error('请先选择目标群组。'));return;}const button=$('create-subscription');button.disabled=true;$('subscription-form-error').textContent='';try{const result=await api('subscriptions','POST',{bot_id:group.bot_id,group_id:group.group_id,user_id:$('subscription-user').value.trim(),rule:$('subscription-rule').value.trim()});toast(result.message||'订阅已创建');$('subscription-rule').value='';await loadSubscriptions();}catch(error){showError('subscription-form-error',error);}finally{button.disabled=subscriptionGroups.length===0;}});
-function tableRow(cells){const tr=node('tr');for(const value of cells)tr.append(node('td',value));return tr;}
-async function loadOCR(){const b=$('refresh-ocr');b.disabled=true;$('ocr-error').textContent='';try{const d=await api('ocr/status'),state=d.state||'stopped';$('ocr-process-state').textContent=state==='running'?'运行中':state==='crashed'?'异常退出':'未启动';$('ocr-process-detail').textContent=state==='crashed'?'进程退出代码：'+d.process_returncode:state==='running'?'OCR 工作进程已启动':'按需启动：首次识别图片时启动进程';$('ocr-python-state').textContent=d.python.available?'可用':'不可用';$('ocr-python-detail').textContent=d.python.path+(d.python.version?' · Python '+d.python.version:'');$('ocr-ready-state').textContent=d.ready?'全部就绪':'需要处理';$('ocr-ready-detail').textContent=d.ready?'依赖可导入且全部模型校验通过':'请检查依赖导入和模型完整性校验';const deps=Object.entries(d.dependencies||{});$('ocr-dependency-count').textContent=deps.filter(([,v])=>v.installed).length+' / '+deps.length+' 可导入';const depBody=$('ocr-dependencies');depBody.replaceChildren(...deps.map(([m,v])=>tableRow([v.package+' ('+m+')',v.version||'—',v.installed?'可导入':(v.error||'导入失败')])));if(!deps.length)depBody.append(tableRow(['无法检查','—','未知']));const models=d.models||[];$('ocr-model-count').textContent=models.filter(x=>x.verified).length+' / '+models.length+' 校验通过';const modelBody=$('ocr-models');modelBody.replaceChildren(...models.map(x=>tableRow([x.name,x.exists?(x.size/1048576).toFixed(2)+' MB':'—',x.verified?'校验通过':x.exists?'校验失败':'缺失'])));const errors=[d.check_error,d.model_error,...(d.recent_errors||[])].filter(Boolean);$('ocr-diagnostics').hidden=!errors.length;$('ocr-diagnostics-text').textContent=errors.join('\n');$('ocr-updated-at').textContent='最近检查：'+new Date().toLocaleTimeString()+' · 状态每 10 秒刷新，环境诊断缓存 30 秒';}catch(e){showError('ocr-error',e);}finally{b.disabled=false;}}
-$('refresh-ocr').addEventListener('click',loadOCR);$('refresh-dashboard').addEventListener('click',loadDashboard);
-async function loadUpdates(){const b=$('check-updates');b.disabled=true;$('updates-error').textContent='';$('update-status').textContent='正在检查 GitHub 最新 Release…';try{const d=await api('updates');$('installed-version').textContent=d.installed_version;$('latest-version').textContent=d.latest_version||'暂无正式 Release';$('update-status').textContent=d.update_available===true?'发现新版本，建议查看更新说明。':d.update_available===false?'当前已是最新版本。':'无法自动比较版本，请查看 Release 页面。';$('release-published').textContent=d.published_at?'发布时间：'+new Date(d.published_at).toLocaleString():'';$('release-link').href=d.release_url||'https://github.com/nekox41/nonebot-plugin-aawarframe/releases';$('release-notes').textContent=d.release_notes||'';}catch(e){$('update-status').textContent='版本检查失败。';showError('updates-error',e);}finally{b.disabled=false;}}
-$('check-updates').addEventListener('click',loadUpdates);
+const byId = id => document.getElementById(id);
+const navigation = [...document.querySelectorAll('nav [data-view]')];
+const statusMessage = byId('status-message');
+const settingsForm = byId('settings-form');
+const subscriptionForm = byId('subscription-form');
+let groups = [];
+let subscriptions = [];
+let configRevision = null;
+let currentView = null;
+let messageTimer;
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+async function request(path, method = 'GET', payload) {
+  const options = { method, cache: 'no-store' };
+  if (payload !== undefined) {
+    options.headers = { 'Content-Type': 'application/json' };
+    options.body = JSON.stringify(payload);
+  }
+  const response = await fetch('api/' + path, options);
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof data.detail === 'string' ? data.detail : '请求失败，请检查输入后重试。');
+  }
+  return data;
+}
+
+function notify(message, error = false) {
+  clearTimeout(messageTimer);
+  statusMessage.textContent = message;
+  statusMessage.classList.toggle('error', error);
+  if (!error) messageTimer = setTimeout(() => { statusMessage.textContent = ''; }, 4000);
+}
+
+function emptyList(target, message) {
+  target.replaceChildren(element('li', message, 'empty'));
+}
+
+async function loadDashboard() {
+  const [overview, active] = await Promise.all([request('overview'), request('subscriptions')]);
+  byId('metric-groups').textContent = overview.groups;
+  byId('metric-subscriptions').textContent = active.total;
+  byId('metric-ocr').textContent = overview.ocr_running ? '运行中' : '未运行';
+  byId('sidebar-version').textContent = overview.version;
+}
+
+byId('preview-feature').addEventListener('change', event => {
+  const url = 'api/config/render-preview?' + new URLSearchParams({ feature: event.target.value });
+  byId('card-preview').src = url + '&embedded=true';
+  byId('preview-link').href = url;
+});
+
+const previewFrame = byId('card-preview');
+new ResizeObserver(([entry]) => {
+  if (!entry.contentRect.width) return;
+  const scale = Math.min(1, entry.contentRect.width / previewFrame.offsetWidth);
+  previewFrame.style.zoom = scale;
+  previewFrame.style.height = Math.min(900, 545 / scale) + 'px';
+}).observe(previewFrame.parentElement);
+
+const groupKey = group => JSON.stringify([group.bot_id, group.group_id]);
+const groupName = group => group.name || group.group_name || group.number || group.group_id;
+
+function renderGroups() {
+  const target = byId('groups-list');
+  const query = byId('group-search').value.trim().toLocaleLowerCase();
+  const visible = groups.filter(group =>
+    [groupName(group), group.group_id].some(value => value.toLocaleLowerCase().includes(query)));
+  if (!visible.length) {
+    emptyList(target, groups.length ? '没有匹配的群组。' : '还没有发现群组。');
+    return;
+  }
+  target.replaceChildren(...visible.map(group => {
+    const row = element('li');
+    const info = element('div');
+    info.append(element('strong', groupName(group)), element('p', group.subscription_count + ' 项订阅'));
+    const actions = element('div', undefined, 'entry-actions');
+    actions.append(element('span', group.enabled ? '已启用' : '已停用', group.enabled ? 'enabled' : ''));
+    const button = element('button', group.enabled ? '停用' : '启用', 'button');
+    button.type = 'button';
+    button.setAttribute('aria-label', button.textContent + ' ' + groupName(group));
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await request('groups', 'PUT', {
+          bot_id: group.bot_id, group_id: group.group_id, enabled: !group.enabled
+        });
+        group.enabled = !group.enabled;
+        renderGroups();
+        notify(group.enabled ? '群组已启用。' : '群组已停用。');
+      } catch (error) {
+        notify(error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    actions.append(button);
+    row.append(info, actions);
+    return row;
+  }));
+}
+
+async function loadGroups() {
+  groups = (await request('groups')).items;
+  renderGroups();
+}
+
+byId('group-search').addEventListener('input', renderGroups);
+
+function fillGroups(select, entries, placeholder) {
+  const selected = select.value;
+  const first = new Option(placeholder, '');
+  if (select.required) first.disabled = true;
+  select.replaceChildren(first, ...entries.map(group => new Option(groupName(group), groupKey(group))));
+  select.value = entries.some(group => groupKey(group) === selected) ? selected : '';
+}
+
+function renderSubscriptions() {
+  const target = byId('subscriptions-list');
+  const selected = byId('subscription-filter').value;
+  const visible = subscriptions.filter(item => !selected || groupKey(item) === selected);
+  if (!visible.length) {
+    emptyList(target, '暂无有效订阅。');
+    return;
+  }
+  target.replaceChildren(...visible.map(item => {
+    const row = element('li');
+    const info = element('div');
+    const group = groups.find(group => groupKey(group) === groupKey(item));
+    info.append(element('strong', item.label), element('p', [groupName(group || item), item.user_hint, item.status].filter(Boolean).join(' · ')));
+    const remove = element('button', '取消订阅', 'button');
+    remove.type = 'button';
+    remove.addEventListener('click', async () => {
+      if (!window.confirm('取消「' + item.label + '」？')) return;
+      remove.disabled = true;
+      try {
+        await request('subscriptions/' + encodeURIComponent(item.id), 'DELETE');
+        await loadSubscriptions();
+        notify('订阅已取消。');
+      } catch (error) {
+        notify(error.message, true);
+      } finally {
+        remove.disabled = false;
+      }
+    });
+    row.append(info, remove);
+    return row;
+  }));
+}
+
+async function loadSubscriptions() {
+  const [known, active] = await Promise.all([request('groups'), request('subscriptions')]);
+  groups = known.items;
+  subscriptions = active.items;
+  const subscriptionGroups = new Map(subscriptions.map(item => [groupKey(item), item]));
+  for (const group of groups) subscriptionGroups.set(groupKey(group), group);
+  fillGroups(byId('subscription-filter'), [...subscriptionGroups.values()], '全部群组');
+  fillGroups(byId('subscription-group'), groups, groups.length ? '选择群组' : '暂无可选群组');
+  subscriptionForm.querySelector('button').disabled = !groups.length;
+  renderSubscriptions();
+}
+
+byId('subscription-filter').addEventListener('change', renderSubscriptions);
+subscriptionForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = subscriptionForm.querySelector('button');
+  button.disabled = true;
+  const values = new FormData(subscriptionForm);
+  try {
+    const [botId, groupId] = JSON.parse(values.get('group'));
+    const result = await request('subscriptions', 'POST', {
+      bot_id: botId, group_id: groupId, user_id: values.get('user').trim(), rule: values.get('rule').trim()
+    });
+    subscriptionForm.elements.rule.value = '';
+    await loadSubscriptions();
+    notify(result.message || '订阅已添加。');
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    button.disabled = !groups.length;
+  }
+});
+
+const numericSettings = ['http_timeout', 'render_concurrency', 'riven_passive_threshold', 'riven_passive_cooldown'];
+
+async function loadSettings() {
+  const fieldsets = settingsForm.querySelectorAll('fieldset');
+  for (const fieldset of fieldsets) fieldset.disabled = true;
+  byId('save-settings').disabled = true;
+  const config = await request('config');
+  const values = config.values;
+  configRevision = config.revision;
+  for (const field of numericSettings) settingsForm.elements[field].value = values[field];
+  settingsForm.elements.riven_passive.checked = values.riven_passive;
+  settingsForm.elements.network_proxy.value = '';
+  settingsForm.elements.network_proxy.disabled = false;
+  settingsForm.elements.clear_proxy.checked = false;
+  byId('current-proxy').textContent = values.network_proxy_configured
+    ? '当前代理 ' + values.network_proxy_display : '未配置代理。';
+  for (const fieldset of fieldsets) fieldset.disabled = false;
+  byId('save-settings').disabled = false;
+}
+
+settingsForm.elements.clear_proxy.addEventListener('change', event => {
+  settingsForm.elements.network_proxy.disabled = event.target.checked;
+});
+
+settingsForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (configRevision === null) return;
+  const button = byId('save-settings');
+  button.disabled = true;
+  const values = new FormData(settingsForm);
+  const payload = { revision: configRevision, riven_passive: values.has('riven_passive') };
+  for (const field of numericSettings) payload[field] = Number(values.get(field));
+  const proxy = values.get('network_proxy')?.trim();
+  if (values.has('clear_proxy')) payload.network_proxy = '';
+  else if (proxy) payload.network_proxy = proxy;
+
+  try {
+    const result = await request('config', 'PUT', payload);
+    configRevision = result.revision;
+    await loadSettings();
+    notify(result.restart_required.length ? '设置已保存，部分参数将在重启后生效。' : '设置已保存。');
+  } catch (error) {
+    notify(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+const loaders = { dashboard: loadDashboard, groups: loadGroups, subscriptions: loadSubscriptions, settings: loadSettings };
+
+async function loadView(view) {
+  try {
+    await loaders[view]();
+  } catch (error) {
+    if (view === currentView) notify(error.message, true);
+  }
+}
+
+function navigate() {
+  const hash = location.hash.slice(1);
+  const view = Object.hasOwn(loaders, hash) ? hash : 'dashboard';
+  if (view === currentView) return;
+  currentView = view;
+  notify('');
+  for (const link of navigation) {
+    const active = link.dataset.view === view;
+    byId(link.dataset.view + '-view').hidden = !active;
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  loadView(view);
+}
+
+for (const button of document.querySelectorAll('[data-refresh]')) {
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    await loadView(button.dataset.refresh);
+    button.disabled = false;
+  });
+}
+window.addEventListener('hashchange', navigate);
+navigate();

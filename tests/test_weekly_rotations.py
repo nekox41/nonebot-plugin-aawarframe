@@ -59,7 +59,7 @@ def test_circuit_current_and_next_are_verified_by_live_choices():
     assert len(section.rows) == 9 and section.highlighted_rows == [1]
     assert "本周" in section.rows[1][0]
     html = CardRenderer().html(incarnons)
-    assert html.count('class="weekly-current"') == 1
+    assert html.count('<tr class="current">') == 1
     assert rotation_index(["Boar", "New Weapon"], [["Boar", "Gammacor"]]) is None
     snapshot.data["EndlessXpSchedule"][0]["CategoryChoices"][1]["Choices"] = ["New Weapon"]
     changed = build_circuit(snapshot, now)

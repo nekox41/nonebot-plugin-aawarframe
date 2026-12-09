@@ -14,7 +14,6 @@ from time import monotonic, perf_counter
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
-from ..config import RenderTemplate
 from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, Snapshot, utcnow
 from .charts import trend_chart
@@ -23,7 +22,6 @@ from .viewmodels import paginate
 ROOT = Path(__file__).parent
 RENDER_CACHE_VERSION = 9
 RENDER_WIDTH = 1200
-DEFAULT_DATA_FONT = 28
 MAX_IMAGE_BYTES = 20_000_000
 JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 70)
 VOLATILE_FIELDS = {
@@ -53,11 +51,9 @@ class CardRenderer:
         self,
         concurrency: int = 2,
         *,
-        template_style: RenderTemplate = "default",
         now_provider: Callable[[], datetime] = utcnow,
         cache_clock: Callable[[], float] = monotonic,
     ):
-        self.template_style = template_style
         self.environment = Environment(
             loader=FileSystemLoader(ROOT / "html"),
             autoescape=select_autoescape(default=True),
@@ -166,9 +162,9 @@ class CardRenderer:
             return "cycles"
         return "card"
 
-    def _template_name(self, card: Card, template_style: RenderTemplate | None = None) -> str:
+    def _template_name(self, card: Card) -> str:
         feature = self._feature_name(card)
-        return f"{feature}/{template_style or self.template_style}.html"
+        return f"{feature}/claude.html"
 
     def template_context(
         self, card: Card, page: int | None = None, total: int | None = None
@@ -192,20 +188,11 @@ class CardRenderer:
         card: Card,
         page: int | None = None,
         total: int | None = None,
-        *,
-        template_style: RenderTemplate | None = None,
     ) -> str:
-        template = self._template_name(card, template_style)
-        document = self.environment.get_template(template).render(
+        template = self._template_name(card)
+        return self.environment.get_template(template).render(
             **self.template_context(card, page, total)
         )
-        # Keep a predictable readable layout without opening a second browser
-        # page to measure and rewrite the document.
-        layout = (
-            f"<style>:root{{--data-font:{DEFAULT_DATA_FONT}px}}"
-            f"body.compact-page{{width:{RENDER_WIDTH}px}}</style>"
-        )
-        return document.replace("</head>", f"{layout}</head>", 1)
 
     def _deadlines(self, card: Card) -> list[tuple[str, datetime]]:
         deadlines: list[tuple[str, datetime]] = []
@@ -244,8 +231,6 @@ class CardRenderer:
         page: int,
         total: int,
         now: datetime,
-        *,
-        template_style: RenderTemplate | None = None,
     ) -> str:
         if self.asset_fingerprint is None:
             raise RuntimeError("Template fingerprint has not been initialized")
@@ -263,7 +248,7 @@ class CardRenderer:
             buckets.append((name, ceil(seconds / 10)))
         payload = {
             "renderer": self.asset_fingerprint,
-            "template": self._template_name(card, template_style),
+            "template": self._template_name(card),
             "page": page,
             "total": total,
             "fetched_at_minute": int(card.fetched_at.timestamp() // 60),
@@ -306,7 +291,6 @@ class CardRenderer:
         return [card] if single_page else paginate(card)
 
     async def render(self, card: Card) -> list[bytes]:
-        template_style = self.template_style
         # Pagination and model copies can be sizeable for large result sets.
         # Keep them, along with cache-key serialization and template I/O,
         # outside the NoneBot event loop.
@@ -318,7 +302,7 @@ class CardRenderer:
             total_pages = page.total_pages or len(pages)
             now = self.now_provider()
             key = await asyncio.to_thread(
-                self._cache_key, page, page_number, total_pages, now, template_style=template_style
+                self._cache_key, page, page_number, total_pages, now
             )
 
             async def load(
@@ -342,7 +326,6 @@ class CardRenderer:
                             current_page,
                             current_page_number,
                             current_total,
-                            template_style=template_style,
                         )
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html

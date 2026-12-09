@@ -314,6 +314,6 @@ def test_subscription_card_renders_with_notification_header():
         sections=[Section(title="本次触发", rows=[["古纪生存", "虚空"]])],
     )
     rendered = renderer.html(card)
-    assert "subscription-page" in rendered
-    assert "订阅提醒" in rendered
+    assert 'class="claude-group subscription-event"' in rendered
+    assert "<h1>发现新虚空裂缝</h1>" in rendered
     assert "古纪生存" in rendered
