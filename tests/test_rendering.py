@@ -1049,7 +1049,7 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
                 _claude_market_order(
                     "buy-1",
                     "buy",
-                    10,
+                    16,
                     20,
                     4,
                     user=MarketUser(
