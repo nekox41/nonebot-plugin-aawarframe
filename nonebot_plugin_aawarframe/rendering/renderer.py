@@ -1,4 +1,4 @@
-# Desc: 通过 htmlrender 渲染并缓存 WebP 查询卡片。
+# Desc: 通过 htmlrender 渲染并缓存 JPEG 查询卡片。
 # Date: 2026-11-19
 # Author: Aameow
 
@@ -21,10 +21,11 @@ from .charts import trend_chart
 from .viewmodels import paginate
 
 ROOT = Path(__file__).parent
-RENDER_CACHE_VERSION = 7
+RENDER_CACHE_VERSION = 8
 RENDER_WIDTH = 1200
 DEFAULT_DATA_FONT = 28
-MAX_WEBP_BYTES = 20_000_000
+MAX_IMAGE_BYTES = 20_000_000
+JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 68, 62)
 VOLATILE_FIELDS = {
     "fetched_at",
     "render_cache_until",
@@ -287,16 +288,24 @@ class CardRenderer:
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
 
-                        image = await render_html(
-                            document,
-                            width=RENDER_WIDTH,
-                            height=None,
-                            device_pixel_ratio=1,
-                            image_format="png",
-                            timeout_seconds=30,
+                        for quality in JPEG_QUALITY_LEVELS:
+                            image = await render_html(
+                                document,
+                                width=RENDER_WIDTH,
+                                height=None,
+                                device_pixel_ratio=1,
+                                image_format="jpeg",
+                                quality=quality,
+                                timeout_seconds=30,
+                            )
+                            jpeg = bytes(image)
+                            if len(jpeg) < MAX_IMAGE_BYTES:
+                                return Snapshot(data=jpeg, source=cache_key)
+                        raise RuntimeError(
+                            "JPEG image exceeds the 20 MB QQ upload limit "
+                            "even at the minimum supported quality"
                         )
-                        webp = await self._encode_webp(bytes(image))
-                        return Snapshot(data=webp, source=cache_key)
+
                     finally:
                         self.active_renders -= 1
                         self.render_count += 1
@@ -313,71 +322,6 @@ class CardRenderer:
                 ).data
             )
         return images
-
-    async def _encode_webp(self, image: bytes) -> bytes:
-        try:
-            from io import BytesIO
-
-            from PIL import Image
-
-            with Image.open(BytesIO(image)) as source:
-                encoded_image = source.copy()
-                quality = 94
-                while True:
-                    output = BytesIO()
-                    encoded_image.save(
-                        output,
-                        format="WEBP",
-                        quality=quality,
-                        method=4,
-                    )
-                    webp = output.getvalue()
-                    if len(webp) < MAX_WEBP_BYTES:
-                        return webp
-                    if quality > 70:
-                        quality = max(70, quality - 6)
-                        continue
-
-                    # Only reduce pixel dimensions when quality reduction is
-                    # insufficient to meet QQ's 20 MB soft upload limit.
-                    scale = min(0.9, (MAX_WEBP_BYTES / len(webp)) ** 0.5 * 0.95)
-                    width = max(1, int(encoded_image.width * scale))
-                    height = max(1, int(encoded_image.height * scale))
-                    if (width, height) == encoded_image.size:
-                        raise RuntimeError("WebP image exceeds the 20 MB upload limit")
-                    encoded_image = encoded_image.resize(
-                        (width, height),
-                        Image.Resampling.LANCZOS,
-                    )
-                    quality = 82
-        except ImportError:
-            pass
-        # 未安装 Pillow 时回退到 Chromium canvas 编码 WebP。
-        from nonebot_plugin_htmlrender import get_default_application
-
-        async with get_default_application().extensions.playwright.page() as page:
-            encoded = await page.evaluate(
-                """async (payload) => {
-                    const image = new Image();
-                    image.src = 'data:image/png;base64,' + payload;
-                    await image.decode();
-                    const canvas = document.createElement('canvas');
-                    const scale = Math.min(1, 2000 / image.naturalWidth, 2000 / image.naturalHeight);
-                    canvas.width = Math.max(1, Math.floor(image.naturalWidth * scale));
-                    canvas.height = Math.max(1, Math.floor(image.naturalHeight * scale));
-                    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-                    const result = canvas.toDataURL('image/webp', 0.94);
-                    if (!result.startsWith('data:image/webp;base64,')) {
-                        throw new Error('WebP encoding is not supported');
-                    }
-                    return result.split(',')[1];
-                }""",
-                base64.b64encode(image).decode("ascii"),
-            )
-        webp = base64.b64decode(encoded, validate=True)
-        if len(webp) >= MAX_WEBP_BYTES:
-            raise RuntimeError("WebP image exceeds the 20 MB upload limit")
-        return webp
 
     async def close(self) -> None:
         await self.cache.close()
