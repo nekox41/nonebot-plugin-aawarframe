@@ -1,0 +1,37 @@
+{% extends 'shared/claude_layout.html' %}
+{% set label = '深渊科研' %}
+{% block styles %}
+{% include 'shared/features/challenges-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% if card.archimedea_expiry or card.archimedea_remaining %}
+  <div class="claude-summary">
+    {% if card.archimedea_activation and card.archimedea_expiry %}
+    <span>{{ (card.archimedea_activation | beijing).strftime('%m-%d') }} — {{ (card.archimedea_expiry | beijing).strftime('%m-%d') }}</span>
+    {% endif %}
+    {% if card.archimedea_remaining %}<strong>剩余 {{ card.archimedea_remaining }}</strong>{% endif %}
+    {% if card.archimedea_expiry %}<span>{{ (card.archimedea_expiry | beijing).strftime('%m-%d %H:%M') }} 刷新</span>{% endif %}
+  </div>
+  {% endif %}
+  {% if card.sections %}
+  <div class="claude-chips research-legend">
+    <span class="claude-chip">偏差 / 风险 · 共有条件</span>
+    <span class="claude-chip research-elite">精英风险 · 仅精英生效</span>
+  </div>
+  {% endif %}
+  {% for section in card.sections %}
+  <section class="claude-group research-section{% if section.title.startswith('个人') %} research-section--personal{% endif %}">
+    <h2 class="claude-title">{{ section.title }}</h2>
+    {% for tag, name, description in section.rows %}
+    {% set elite = tag.startswith('精英') %}
+    <article class="research-modifier">
+      <h3><span class="claude-chip{% if elite %} research-elite{% endif %}">{{ tag }}</span> {{ name }}</h3>
+      {% if description %}<p>{{ description }}</p>{% endif %}
+    </article>
+    {% endfor %}
+    {% for note in section.notes %}<p class="note">{{ note }}</p>{% endfor %}
+  </section>
+  {% else %}
+  <p class="claude-empty">暂无科研轮换记录。</p>
+  {% endfor %}
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends 'shared/claude_layout.html' %}
+{% set label = '紫卡词条数值' %}
+{% block styles %}
+{% include 'shared/features/riven-details-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% set board = card.riven_values_board %}
+  {% if board %}
+  {% set has_negative = board.layout.endswith('1') %}
+  <div class="claude-summary">
+    <span>{{ board.name }} · {{ board.weapon_class }} · 满级数值</span>
+    <strong>{{ board.layout }}</strong>
+  </div>
+  {% if board.variants %}
+  <div class="claude-chips riven-family">
+    {% for name in board.variants %}<span class="claude-chip">{{ name }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  {% set available = namespace(groups=0) %}
+  {% for title, attributes in [('普通词条', board.ordinary), ('融合词条', board.spliced)] %}
+  {% set entries = attributes if has_negative else attributes | rejectattr('positive', 'equalto', '—') | list %}
+  {% if entries %}
+  {% set available.groups = available.groups + 1 %}
+  <section class="claude-group">
+    <h2 class="claude-title">{{ title }}</h2>
+    <table class="claude-table riven-values-table">
+      <thead><tr>
+        <th scope="col">词条</th><th scope="col" class="number">正面范围</th>
+        {% if has_negative %}<th scope="col" class="number">负面范围</th>{% endif %}
+      </tr></thead>
+      <tbody>
+        {% for attribute in entries %}
+        <tr>
+          <td>{{ attribute.name }}</td><td class="number riven-positive">{{ attribute.positive }}</td>
+          {% if has_negative %}<td class="number riven-negative">{{ attribute.negative }}</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+  {% endfor %}
+  {% if not available.groups %}<p class="claude-empty">暂无词条数值。</p>{% endif %}
+  {% else %}
+  <p class="claude-empty">暂无词条数值。</p>
+  {% endif %}
+{% endblock %}

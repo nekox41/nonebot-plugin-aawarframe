@@ -1,0 +1,17 @@
+{% macro section_table(section) %}
+  {% if section.rows %}
+  <table class="claude-table">
+    {% if section.columns %}
+    <thead><tr>{% for column in section.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+    {% endif %}
+    <tbody>
+      {% for row in section.rows %}
+      <tr{% if loop.index0 in section.highlighted_rows %} class="current"{% endif %}>
+        {% for cell in row %}<td>{{ cell }}</td>{% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% for note in section.notes %}<p class="note">{{ note }}</p>{% endfor %}
+{% endmacro %}

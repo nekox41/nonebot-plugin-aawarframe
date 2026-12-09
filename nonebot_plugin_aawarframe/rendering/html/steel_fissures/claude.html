@@ -1,0 +1,29 @@
+<!doctype html>
+{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/fissures_claude.html' import fissure_board %}
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:">
+  <title>{{ card.title }}</title>
+  <style>
+{% include 'shared/base.css' %}
+{% include 'shared/features/fissures-claude.css' %}
+  </style>
+</head>
+<body class="claude-page fissure-page">
+<main class="card">
+  {{ card_header(card, '钢铁裂缝') }}
+  <div class="card__content">
+    {{ fissure_board(card) }}
+    {% if card.notes %}
+    <aside class="notes">
+      {% for note in card.notes %}<p class="note">{{ note }}</p>{% endfor %}
+    </aside>
+    {% endif %}
+  </div>
+  {{ card_footer(card, page, total) }}
+</main>
+</body>
+</html>

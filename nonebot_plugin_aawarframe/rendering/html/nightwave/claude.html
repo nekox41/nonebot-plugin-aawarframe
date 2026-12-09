@@ -1,0 +1,27 @@
+{% extends 'shared/claude_layout.html' %}
+{% set label = '午夜电波' %}
+{% block styles %}
+{% include 'shared/features/challenges-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% for section in card.sections %}
+  <section class="claude-group nightwave-group nightwave-group--{{ loop.index }}">
+    <h2 class="claude-title challenge-heading">{{ section.title }} <span>{{ section.rows | length }} 项</span></h2>
+    {% for name, description, standing, remaining, tag in section.rows %}
+    <article class="nightwave-task">
+      <div>
+        <h3>{{ name }} {% if tag %}<span class="claude-chip">{{ tag }}</span>{% endif %}</h3>
+        {% if description %}<p>{{ description }}</p>{% endif %}
+      </div>
+      <div class="nightwave-score">
+        <strong>{{ standing }}</strong> 声望
+        {% if remaining %}<p>剩余 {{ remaining }}</p>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+    {% for note in section.notes %}<p class="note">{{ note }}</p>{% endfor %}
+  </section>
+  {% else %}
+  <p class="claude-empty">暂无午夜电波挑战。</p>
+  {% endfor %}
+{% endblock %}

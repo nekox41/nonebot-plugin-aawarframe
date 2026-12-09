@@ -1,0 +1,43 @@
+.bounty-period div,
+.hub-bounty-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.bounty-meta { margin-bottom: 12px; color: var(--muted); }
+.bounty-overview td:nth-child(2) { font-weight: 700; }
+.bounty-rewards th:first-child { width: 34%; }
+.bounty-rewards td:nth-child(n+3) { color: var(--green); }
+.bounty-locations { margin-top: 22px; }
+
+.bounty-location {
+  display: grid;
+  grid-template-columns: minmax(110px, 20%) 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.hub-bounty {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.hub-bounty-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.hub-bounty-header h2 { overflow-wrap: anywhere; }
+.hub-bounty-header .claude-chip { flex: none; color: var(--accent); }
+.hub-objectives { margin: 8px 0 0; padding-left: 24px; }
+.hub-bounty .bounty-rewards,
+.hub-bounty .claude-empty { margin-top: 12px; }

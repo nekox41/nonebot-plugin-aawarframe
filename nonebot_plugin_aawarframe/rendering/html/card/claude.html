@@ -1,0 +1,17 @@
+{% extends 'shared/claude_layout.html' %}
+{% from 'shared/claude_sections.html' import section_table %}
+{% set subscription = card.source == 'AAWarframe · 订阅提醒' %}
+{% set label = '订阅提醒' if subscription else '游戏查询' %}
+{% block styles %}
+{% include 'shared/features/sections-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% for section in card.sections %}
+  <section class="claude-group{% if subscription and loop.first %} subscription-event{% endif %}">
+    {% if section.title %}<h2 class="claude-title">{{ section.title }}</h2>{% endif %}
+    {{ section_table(section) }}
+  </section>
+  {% else %}
+    {% if not card.notes %}<p class="claude-empty">暂无查询结果。</p>{% endif %}
+  {% endfor %}
+{% endblock %}

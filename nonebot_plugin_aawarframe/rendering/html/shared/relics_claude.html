@@ -1,0 +1,108 @@
+{% macro relic_board(board) -%}
+<section class="relic-hero">
+  <div class="relic-hero__top">
+    <span class="relic-kicker">RELIC REWARDS</span>
+    <span class="relic-vault{% if board.vaulted %} relic-vault--vaulted{% endif %}">
+      {{ '已入库' if board.vaulted else '未入库' }}
+    </span>
+  </div>
+  <h2>{{ board.name }}</h2>
+  <p>精炼奖励概率 · 市场价格以白金计</p>
+</section>
+
+{% if board.rewards %}
+  {% set chance_state = namespace(count=0) %}
+  {% for reward in board.rewards %}
+    {% if reward.chances | length > chance_state.count %}
+      {% set chance_state.count = reward.chances | length %}
+    {% endif %}
+  {% endfor %}
+  {% set levels = ['完整', '优良', '无瑕', '辉耀'] %}
+  <div class="relic-table-wrap">
+    <table class="relic-table">
+      <thead>
+        <tr>
+          <th class="relic-table__reward-heading">奖励物品</th>
+          {% for index in range(chance_state.count) %}
+          <th>{{ levels[index] if index < levels | length else '档位 ' ~ (index + 1) }}</th>
+          {% endfor %}
+          <th>价格 / 白金</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for reward in board.rewards %}
+        <tr data-ref="{{ reward.ref }}" data-slug="{{ reward.slug }}">
+          <td class="relic-table__reward">
+            <strong>{{ reward.name }}{% if reward.quantity > 1 %}<span> ×{{ reward.quantity }}</span>{% endif %}</strong>
+            {% if reward.slug %}<small>{{ reward.slug }}</small>{% endif %}
+          </td>
+          {% for index in range(chance_state.count) %}
+          <td class="relic-table__chance">
+            {% if index < reward.chances | length and reward.chances[index] is not none %}
+              {{ ('%.2f' | format(reward.chances[index])).rstrip('0').rstrip('.') }}%
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          {% endfor %}
+          <td class="relic-table__price">
+            {% if reward.price is not none %}
+              <strong>{{ ('%.2f' | format(reward.price)).rstrip('0').rstrip('.') }}</strong><span>白金</span>
+            {% else %}
+              <span class="relic-unavailable">{{ reward.price_status or '不可交易' }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="relic-empty">
+    <span>—</span>
+    <strong>暂无奖励数据</strong>
+  </div>
+{% endif %}
+{%- endmacro %}
+
+{% macro parts_board(board) -%}
+{% if board.parts %}
+  <div class="parts-overview">
+    <span class="relic-kicker">PARTS · RELIC SOURCES</span>
+    <strong>{{ board.parts | length }} <small>种部件</small></strong>
+  </div>
+  <div class="part-groups">
+    {% for part in board.parts %}
+    <section class="part-group">
+      <header class="part-group__header">
+        <div>
+          <span class="part-group__index">PART {{ '%02d' | format(loop.index) }}</span>
+          <h2>{{ part.name }}</h2>
+        </div>
+        <span class="part-quantity">×{{ part.quantity }}</span>
+      </header>
+      {% if part.relics %}
+      <div class="part-relic-grid">
+        {% for relic in part.relics %}
+        <article class="part-relic">
+          <span class="part-relic__rarity part-relic__rarity--{{ relic.rarity }}">
+            {{ {'common': '普通', 'uncommon': '罕见', 'rare': '稀有'}.get(relic.rarity, '未知') }}
+          </span>
+          <strong>{{ relic.name }}</strong>
+          {% if relic.vaulted %}<small class="part-relic__vault">入库</small>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="part-group__empty">无遗物掉落</p>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="relic-empty">
+    <span>—</span>
+    <strong>暂无部件数据</strong>
+  </div>
+{% endif %}
+{%- endmacro %}

@@ -1,0 +1,30 @@
+<!doctype html>
+{% from 'shared/layout.html' import card_header, card_footer %}
+{% from 'shared/operations_claude.html' import operation_hero, operation_tasks %}
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:">
+  <title>{{ card.title }}</title>
+  <style>
+{% include 'shared/base.css' %}
+{% include 'shared/features/operations-claude.css' %}
+  </style>
+</head>
+<body class="claude-page operation-page">
+<main class="card">
+  {{ card_header(card, '突击') }}
+  <div class="card__content">
+    {% if card.stale %}<p class="operation-notice">数据暂未更新，当前显示上次记录。</p>{% endif %}
+    {% set board = card.operation_board %}
+    {{ operation_hero(board, 'DAILY SORTIE') }}
+    {{ operation_tasks(board, '当前暂无突击任务') }}
+    {% if card.notes %}
+    <aside class="notes">{% for note in card.notes %}<p class="note">{{ note }}</p>{% endfor %}</aside>
+    {% endif %}
+  </div>
+  {{ card_footer(card, page, total) }}
+</main>
+</body>
+</html>

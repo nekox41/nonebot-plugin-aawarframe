@@ -1,0 +1,122 @@
+{% macro operation_hero(board, kicker) -%}
+<section class="operation-hero">
+  <div class="operation-hero__top">
+    <span class="operation-kicker">{{ kicker }}</span>
+    {% if board.remaining or board.expiry %}
+    <div class="operation-countdown">
+      {% if board.remaining %}<strong>{{ board.remaining }}</strong>{% else %}<strong>—</strong>{% endif %}
+      {% if board.expiry %}<span>{{ (board.expiry | beijing).strftime('%m-%d %H:%M') }} 刷新</span>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="operation-hero__identity">
+    <h2>{{ board.boss or '—' }}</h2>
+    {% if board.faction %}<span class="operation-hero__faction">{{ board.faction }}</span>{% endif %}
+  </div>
+  {% if board.reward %}
+    {% set tone = board.tone if board.tone in ['red', 'blue', 'gold'] else 'default' %}
+    <div class="operation-reward operation-reward--{{ tone }}">
+      <span>本期奖励</span>
+      <strong>{{ board.reward }}</strong>
+    </div>
+  {% endif %}
+</section>
+{%- endmacro %}
+
+{% macro operation_tasks(board, empty_text) -%}
+{% if board.tasks %}
+<section class="operation-tasks" aria-label="任务列表">
+  {% for task in board.tasks | sort(attribute='number') %}
+  <article class="operation-task">
+    <span class="operation-task__number">{{ task.number }}</span>
+    <div class="operation-task__field">
+      <span>任务类型</span>
+      <strong>{{ task.mission }}</strong>
+    </div>
+    <div class="operation-task__field operation-task__field--location">
+      <span>地点</span>
+      <strong>{{ task.node }}{% if task.planet %} · {{ task.planet }}{% endif %}</strong>
+    </div>
+    {% if task.modifier %}
+    <div class="operation-task__field operation-task__field--modifier">
+      <span>修饰条件</span>
+      <strong>{{ task.modifier }}</strong>
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="operation-empty"><span>—</span><strong>{{ empty_text }}</strong></div>
+{% endif %}
+{%- endmacro %}
+
+{% macro invasion_item(item) -%}
+<article class="invasion-card">
+  <header class="invasion-card__header">
+    <div>
+      <h2>{{ item.node }}{% if item.planet %}<span> · {{ item.planet }}</span>{% endif %}</h2>
+      <p>{{ item.mission_type or '暂缺' }}</p>
+    </div>
+    {% if item.infestation %}<span class="invasion-kind">感染入侵</span>{% endif %}
+  </header>
+
+  <div class="invasion-progress" role="img" aria-label="进攻方 {{ '%.1f' | format(item.attacker_percent) }}%，防守方 {{ '%.1f' | format(item.defender_percent) }}%">
+    <span class="invasion-progress__segment invasion-progress__segment--attacker" style="width: {{ item.attacker_percent }}%"></span>
+    <span class="invasion-progress__segment invasion-progress__segment--defender" style="width: {{ item.defender_percent }}%"></span>
+  </div>
+
+  <div class="invasion-sides">
+    <section class="invasion-side invasion-side--attacker">
+      <div class="invasion-side__heading">
+        <strong>{{ item.attacker }}</strong>
+        <span>{{ '%.1f' | format(item.attacker_percent) }}%</span>
+      </div>
+      <div class="invasion-rewards">
+        {% for reward in item.attacker_rewards %}
+        <span class="invasion-reward">{{ reward }}</span>
+        {% else %}
+        <span class="invasion-reward invasion-reward--empty">暂无奖励</span>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="invasion-side invasion-side--defender">
+      <div class="invasion-side__heading">
+        <strong>{{ item.defender }}</strong>
+        <span>{{ '%.1f' | format(item.defender_percent) }}%</span>
+      </div>
+      <div class="invasion-rewards">
+        {% if item.infestation %}
+        <span class="invasion-reward invasion-reward--empty">无防守方奖励</span>
+        {% else %}
+          {% for reward in item.defender_rewards %}
+          <span class="invasion-reward">{{ reward }}</span>
+          {% else %}
+          <span class="invasion-reward invasion-reward--empty">暂无奖励</span>
+          {% endfor %}
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro invasion_board(board) -%}
+{% if board.invasions %}
+  <div class="invasion-overview">
+    <span class="invasion-overview__kicker">ACTIVE CONFLICTS</span>
+    <strong>{{ board.invasions | length }} <small>项进行中</small></strong>
+  </div>
+  {% set split = ((board.invasions | length + 1) // 2) if board.invasions | length > 6 else board.invasions | length %}
+  <div class="invasion-columns{% if board.invasions | length > 6 %} invasion-columns--two{% endif %}">
+    {% for group in [board.invasions[:split], board.invasions[split:]] if group %}
+    <div class="invasion-panel">
+      {% for item in group %}{{ invasion_item(item) }}{% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="operation-empty"><span>—</span><strong>当前暂无入侵任务</strong></div>
+{% endif %}
+{%- endmacro %}

@@ -1,0 +1,119 @@
+<!doctype html>
+{% from 'shared/layout.html' import card_header, card_footer %}
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:">
+  <title>{{ card.title }}</title>
+  <style>
+{% include 'shared/base.css' %}
+{% include 'shared/features/market-claude.css' %}
+  </style>
+</head>
+<body class="claude-page market-page">
+<main class="card">
+  {{ card_header(card, '玩家市场') }}
+  <div class="card__content">
+    {% if card.stale %}
+    <p class="market-notice">数据暂未更新，当前显示上次记录。</p>
+    {% endif %}
+
+    {% set board = card.market_board %}
+    <section class="market-item">
+      {% if board.image %}
+      <img class="market-item__image" src="{{ board.image }}" alt="{{ board.name }}">
+      {% endif %}
+      <div class="market-item__details">
+        <span class="market-kicker">WARFRAME MARKET · PC / 跨平台</span>
+        <h2>{{ board.name }}</h2>
+        {% if board.rank is not none %}
+        <p class="market-item__rank">等级 {{ board.rank }} / {{ board.max_rank if board.max_rank is not none else '—' }}</p>
+        {% endif %}
+        {% if board.subtype %}
+        <p class="market-item__subtype">{{ board.subtype }}</p>
+        {% endif %}
+        {% if board.description %}
+        <p class="market-item__description">{{ board.description }}</p>
+        {% endif %}
+      </div>
+    </section>
+
+    {% for side, title, orders in [('sell', '卖家', board.sell), ('buy', '买家', board.buy)] %}
+    <section class="market-side market-side--{{ side }}">
+      <header class="market-side__header">
+        <div>
+          <span class="market-side__eyebrow">{% if side == 'sell' %}SELL ORDERS{% else %}BUY ORDERS{% endif %}</span>
+          <h2>{{ title }}</h2>
+        </div>
+        <span class="market-side__count">{{ orders | length }} 笔挂单</span>
+      </header>
+
+      {% if orders %}
+      <table class="market-orders">
+        <colgroup>
+          <col class="market-orders__player">
+          <col class="market-orders__status">
+          <col class="market-orders__stock">
+          <col class="market-orders__trade">
+          <col class="market-orders__price">
+          <col class="market-orders__total">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>玩家</th>
+            <th>状态</th>
+            <th>库存</th>
+            <th>每次</th>
+            <th>单价</th>
+            <th>单次总价</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+          <tr>
+            <td class="market-orders__user">
+              <strong>{{ order.user.name if order.user else '—' }}</strong>
+              {% if order.rank is not none or order.subtype %}
+              <span class="market-orders__meta">
+                {% if order.rank is not none %}等级 {{ order.rank }}{% endif %}
+                {% if order.rank is not none and order.subtype %} · {% endif %}
+                {% if order.subtype %}{{ order.subtype }}{% endif %}
+              </span>
+              {% endif %}
+            </td>
+            <td>
+              {% if order.user %}
+                {% if order.user.status == 'ingame' %}
+                <span class="market-status market-status--ingame">游戏中</span>
+                {% else %}
+                <span class="market-status market-status--online">在线</span>
+                {% endif %}
+              {% else %}
+              <span class="market-status market-status--unknown">—</span>
+              {% endif %}
+            </td>
+            <td class="market-orders__number">{{ order.quantity }}</td>
+            <td class="market-orders__number">{{ order.per_trade }}</td>
+            <td class="market-orders__unit-price">{{ ('%.2f' | format(order.platinum / order.per_trade)).rstrip('0').rstrip('.') }} <small>pl</small></td>
+            <td class="market-orders__total-price">{{ order.platinum }} <small>pl</small></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="market-empty">暂无符合条件的在线挂单。</p>
+      {% endif %}
+    </section>
+    {% endfor %}
+
+    {% if card.notes %}
+    <aside class="notes">
+      {% for note in card.notes %}<p class="note">{{ note }}</p>{% endfor %}
+    </aside>
+    {% endif %}
+  </div>
+  {{ card_footer(card, page, total) }}
+</main>
+</body>
+</html>

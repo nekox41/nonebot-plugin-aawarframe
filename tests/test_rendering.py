@@ -3,17 +3,89 @@
 # 作者：Aameow
 
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from nonebot_plugin_aawarframe.commands import router
-from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, Section
-from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard
-from nonebot_plugin_aawarframe.models.relics import RelicBoard
+from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
+from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
+from nonebot_plugin_aawarframe.models.market import MarketBoard, MarketUser, Order
+from nonebot_plugin_aawarframe.models.operations import (
+    InvasionDisplay,
+    OperationBoard,
+    OperationTask,
+)
+from nonebot_plugin_aawarframe.models.relics import (
+    PartRelics,
+    PartsBoard,
+    RelicBoard,
+    RelicReference,
+    RelicReward,
+)
+from nonebot_plugin_aawarframe.models.riven_market import RivenListing, RivenMarketBoard
+from nonebot_plugin_aawarframe.models.trend import TrendBoard, TrendPeriod, TrendPoint
+from nonebot_plugin_aawarframe.rendering.preview_data import PREVIEW_CARDS, get_preview_card
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 from nonebot_plugin_aawarframe.rendering.viewmodels import paginate
+
+
+@pytest.mark.parametrize("feature", sorted({*PREVIEW_CARDS, "steel_fissures", "railjack_fissures"}))
+def test_claude_template_renders_each_preview_feature(feature):
+    renderer = CardRenderer()
+    card = get_preview_card(feature)
+    assert renderer._template_name(card) == f"{feature}/default.html"
+
+    template = renderer.environment.get_template(f"{feature}/claude.html")
+    html = template.render(**renderer.template_context(card))
+    assert html.lstrip().startswith("<!doctype html>")
+    assert '<html lang="zh-CN">' in html
+    assert "Content-Security-Policy" in html
+    assert "By. Aameow" in html
+
+
+def test_claude_template_set_covers_all_default_feature_directories():
+    loader = CardRenderer().environment.loader
+    templates = set(loader.list_templates())
+    default_features = {name.split("/")[0] for name in templates if name.endswith("/default.html")}
+    claude_features = {name.split("/")[0] for name in templates if name.endswith("/claude.html")}
+    assert claude_features == default_features
+
+
+def test_claude_subscription_only_emphasizes_the_trigger_section():
+    renderer = CardRenderer()
+    card = Card(
+        title="订阅提醒",
+        source="AAWarframe · 订阅提醒",
+        sections=[
+            Section(title="本次触发的事件", rows=[["已到访"]]),
+            Section(title="其他订阅", rows=[["等待中"]]),
+        ],
+    )
+    html = renderer.environment.get_template("card/claude.html").render(
+        **renderer.template_context(card)
+    )
+    assert html.count('class="claude-group subscription-event"') == 1
+    assert html.index(">本次触发的事件</h2>") < html.index(">其他订阅</h2>")
+
+
+@pytest.mark.parametrize("feature", ["bounties", "challenge_bounties"])
+def test_claude_bounty_rewards_align_incomplete_stage_probabilities(feature):
+    renderer = CardRenderer()
+    card = get_preview_card(feature)
+    job = card.bounty_items[0]
+    job.reward_labels = ["完成奖励"]
+    reward = job.rewards[0]
+    reward.chances = [0.125, None]
+    job.rewards.append(reward.model_copy(update={"chances": [0.0]}))
+    html = renderer.environment.get_template(f"{feature}/claude.html").render(
+        **renderer.template_context(card)
+    )
+    assert "完成奖励" in html and "阶段 2" in html
+    assert ">12.50%</td>" in html and ">0.00%</td>" in html
+    assert html.count('<td class="number">—</td>') == 2
 
 
 def test_html_escapes_all_external_text():
@@ -391,8 +463,8 @@ def test_each_feature_resolves_its_own_complete_template():
     assert cycles_name == "cycles/default.html"
     generic_source = renderer.environment.loader.get_source(renderer.environment, generic_name)[1]
     cycles_source = renderer.environment.loader.get_source(renderer.environment, cycles_name)[1]
-    assert generic_source.endswith("/card/default.html")
-    assert cycles_source.endswith("/cycles/default.html")
+    assert Path(generic_source).parts[-2:] == ("card", "default.html")
+    assert Path(cycles_source).parts[-2:] == ("cycles", "default.html")
     assert generic_source != cycles_source
 
 
@@ -618,3 +690,1060 @@ def test_asset_fingerprint_tracks_css_and_html_changes(monkeypatch, tmp_path):
     template.write_text("<html>two</html>", encoding="utf-8")
     third = renderer._asset_fingerprint()
     assert second != third
+
+
+
+def test_claude_cycles_template_renders_state_sections_and_footer():
+    renderer = CardRenderer()
+    card = Card(
+        title="环境周期",
+        source="Warframe WorldState",
+        fetched_at=datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
+        stale=True,
+        cycle_items=[
+            CycleDisplay(
+                name="夜灵平原",
+                state="白天",
+                next_state="黑夜",
+                remaining="12 分钟",
+                remaining_short="12:00",
+                expiry=datetime(2026, 12, 9, 12, 30, tzinfo=timezone.utc),
+                tone="day",
+            ),
+            CycleDisplay(
+                name="奥布山谷",
+                state="冷冻",
+                next_state="温暖",
+                remaining="99 分钟",
+                remaining_short="99:99",
+                expiry=datetime(2026, 12, 9, 13, 0, tzinfo=timezone.utc),
+                tone="cold",
+                available=False,
+            ),
+        ],
+        sections=[
+            Section(
+                title="补充信息",
+                columns=["区域", "说明"],
+                rows=[["魔胎之境", "当前状态正常"]],
+                notes=["此处为附加说明"],
+            )
+        ],
+        notes=["数据来自公开世界状态。"],
+    )
+
+    template = renderer.environment.get_template("cycles/claude.html")
+    html = template.render(**renderer.template_context(card, page=1, total=2))
+
+    assert "数据来源 · Warframe WorldState" in html
+    assert "12:00" in html
+    assert "→ 黑夜" in html
+    assert "20:30:00" in html
+    assert "暂时无法获取状态" in html
+    assert "99:99" not in html
+    assert "99 分钟" not in html
+    assert "冷冻" not in html
+    assert "补充信息" in html and "当前状态正常" in html
+    assert "此处为附加说明" in html
+    assert "数据来自公开世界状态。" in html
+    assert "1 / 2 页" in html
+    assert "暂未更新，当前显示上次记录。" in html
+
+
+def test_claude_cycles_template_uses_hero_layout_for_one_item():
+    renderer = CardRenderer()
+    card = Card(
+        title="环境周期",
+        source="fixture",
+        cycle_items=[
+            CycleDisplay(
+                name="夜灵平原",
+                state="白天",
+                next_state="黑夜",
+                remaining="12 分钟",
+                remaining_short="12:00",
+                expiry=datetime(2026, 12, 9, 12, 30, tzinfo=timezone.utc),
+                tone="day",
+            )
+        ],
+    )
+
+    html = renderer.environment.get_template("cycles/claude.html").render(
+        **renderer.template_context(card)
+    )
+    assert 'class="cycles cycles--single"' in html
+
+
+
+def _claude_fissure(
+    tier: str,
+    tier_key: str,
+    node: str,
+    *,
+    mission: str = "歼灭",
+    faction: str = "Grineer",
+    remaining: str = "12 分钟",
+    remaining_short: str = "12:00",
+    urgent: bool = False,
+) -> FissureDisplay:
+    return FissureDisplay(
+        tier=tier,
+        tier_key=tier_key,
+        node=node,
+        planet="地球",
+        mission=mission,
+        faction=faction,
+        remaining=remaining,
+        remaining_short=remaining_short,
+        expiry=datetime(2026, 12, 9, 12, 34, 56, tzinfo=timezone.utc),
+        urgent=urgent,
+    )
+
+
+@pytest.mark.parametrize(
+    ("template_name", "mode", "header"),
+    [
+        ("fissures/claude.html", "normal", "虚空裂缝"),
+        ("steel_fissures/claude.html", "steel", "钢铁裂缝"),
+        ("railjack_fissures/claude.html", "railjack", "九重天裂缝"),
+    ],
+)
+def test_claude_fissure_templates_render_shared_board(template_name, mode, header):
+    renderer = CardRenderer()
+    card = Card(
+        title="虚空裂缝",
+        source="fixture",
+        fissure_mode=mode,
+        item_total=7,
+        fissure_items=[
+            _claude_fissure("古纪", "VoidT1", "T1 Node"),
+            _claude_fissure("中纪", "VoidT2", "T2 Node"),
+            _claude_fissure("后纪", "VoidT3", "T3 Node"),
+            _claude_fissure("前纪", "VoidT4", "T4 Node"),
+            _claude_fissure("全能", "VoidT6", "T6 Node"),
+            _claude_fissure("安魂", "VoidT5", "T5 Node"),
+            _claude_fissure("未知等级", "unknown", "Unknown Node"),
+        ],
+    )
+
+    html = renderer.environment.get_template(template_name).render(
+        **renderer.template_context(card)
+    )
+
+    assert f'header-label">{header}</span>' in html
+    assert "共 7 个进行中任务" in html
+    assert 'data-tier="unknown"' in html
+    assert "其他" in html
+    assert "Unknown Node" in html
+    assert "12:00" in html
+    assert "20:34:56 结束" in html
+
+    positions = {
+        key: html.index(f'data-tier="{key}"')
+        for key in ("VoidT1", "VoidT2", "VoidT3", "VoidT4", "VoidT5", "VoidT6")
+    }
+    left_column = html.index('data-column="left"')
+    right_column = html.index('data-column="right"')
+    if mode == "railjack":
+        wide_column = html.index('data-column="wide"')
+        assert left_column < positions["VoidT1"] < positions["VoidT2"] < right_column
+        assert right_column < positions["VoidT3"] < positions["VoidT4"] < wide_column
+        assert wide_column < positions["VoidT5"] < positions["VoidT6"]
+    else:
+        assert left_column < positions["VoidT1"] < positions["VoidT2"] < positions["VoidT3"]
+        assert positions["VoidT3"] < right_column
+        assert right_column < positions["VoidT4"] < positions["VoidT6"] < positions["VoidT5"]
+    assert positions["VoidT5"] < html.index('data-tier="unknown"')
+
+
+def test_claude_fissure_rows_prioritize_short_time_and_mark_urgent():
+    renderer = CardRenderer()
+    card = Card(
+        title="虚空裂缝",
+        source="fixture",
+        fissure_mode="normal",
+        item_total=2,
+        fissure_items=[
+            _claude_fissure(
+                "古纪",
+                "VoidT1",
+                "Urgent Node",
+                remaining="2 分钟",
+                remaining_short="",
+                urgent=True,
+            ),
+            _claude_fissure(
+                "古纪",
+                "VoidT1",
+                "Regular Node",
+                remaining="1 小时 20 分钟",
+                remaining_short="01:20",
+            ),
+        ],
+    )
+
+    html = renderer.environment.get_template("fissures/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    urgent_row = html.split('class="fissure-row fissure-row--urgent"', 1)[1].split(
+        "</article>", 1
+    )[0]
+    assert "2 分钟" in urgent_row
+    assert "20:34:56 结束" in urgent_row
+    assert "即将结束" in urgent_row
+    assert "01:20" in html
+    assert "1 小时 20 分钟" not in html
+    assert "Urgent Node" in urgent_row
+
+
+def test_claude_fissure_template_shows_empty_state_without_columns():
+    renderer = CardRenderer()
+    card = Card(
+        title="虚空裂缝",
+        source="fixture",
+        fissure_mode="normal",
+        item_total=0,
+        fissure_items=[],
+    )
+
+    html = renderer.environment.get_template("fissures/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "当前暂无任务" in html
+    assert 'data-column="left"' not in html
+    assert 'data-column="right"' not in html
+
+
+def test_claude_fissure_templates_use_shared_structure_and_styles():
+    renderer = CardRenderer()
+    for feature in ("fissures", "steel_fissures", "railjack_fissures"):
+        source, _, _ = renderer.environment.loader.get_source(
+            renderer.environment, f"{feature}/claude.html"
+        )
+        assert "{% from 'shared/fissures_claude.html' import fissure_board %}" in source
+        assert "{% include 'shared/features/fissures-claude.css' %}" in source
+        renderer.environment.get_template(f"{feature}/claude.html")
+    renderer.environment.get_template("shared/fissures_claude.html")
+    renderer.environment.get_template("shared/features/fissures-claude.css")
+
+
+def _claude_arbitration_entry(
+    node_id: str,
+    node: str,
+    start: datetime,
+    *,
+    label: str = "",
+    grade: str = "A",
+    vitus_per_minute: float = 1.26,
+    remaining: str = "",
+) -> ArbitrationEntry:
+    return ArbitrationEntry(
+        node_id=node_id,
+        node=node,
+        planet="地球",
+        mission="生存",
+        faction="Grineer",
+        time=start,
+        remaining=remaining,
+        label=label,
+        grade=grade,
+        vitus_per_minute=vitus_per_minute,
+    )
+
+
+def test_claude_arbitration_current_mode_is_a_single_hero_card():
+    renderer = CardRenderer()
+    card = Card(
+        title="仲裁",
+        source="fixture",
+        arbitration_board=ArbitrationBoard(
+            current=True,
+            entries=[
+                _claude_arbitration_entry(
+                    "SolNode1",
+                    "当前节点",
+                    datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
+                    label="当前",
+                    grade="S",
+                    vitus_per_minute=2.56,
+                    remaining="32分10秒",
+                ),
+                _claude_arbitration_entry(
+                    "SolNode2",
+                    "下一场节点",
+                    datetime(2026, 12, 9, 13, 0, tzinfo=timezone.utc),
+                    label="下一场",
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("arbitration/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert 'class="arbitration-current"' in html
+    assert "当前节点" in html
+    assert "当前" in html
+    assert "32分10秒" in html
+    assert "grade-badge--s" in html
+    assert ">S</span>" in html
+    assert "2.6" in html
+    assert "下一场节点" not in html
+    assert "12-09 20:00" in html or "2026-12-09 20:00" in html
+
+
+def test_claude_arbitration_schedule_sorts_entries_and_formats_metrics():
+    renderer = CardRenderer()
+    card = Card(
+        title="今日仲裁",
+        source="fixture",
+        arbitration_board=ArbitrationBoard(
+            current=False,
+            entries=[
+                _claude_arbitration_entry(
+                    "SolNode2",
+                    "第二个节点",
+                    datetime(2026, 12, 9, 13, 0, tzinfo=timezone.utc),
+                    grade="B",
+                    vitus_per_minute=0.04,
+                ),
+                _claude_arbitration_entry(
+                    "SolNode1",
+                    "第一个节点",
+                    datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
+                    grade="S",
+                    vitus_per_minute=2.56,
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("arbitration/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert html.index("第一个节点") < html.index("第二个节点")
+    assert "grade-badge--s" in html and "grade-badge--b" in html
+    assert ">S</span>" in html and ">B</span>" in html
+    assert "2.6" in html and "0.0" in html
+    assert "Vitus / 分钟" in html
+    assert "12-09" in html and "20:00" in html and "21:00" in html
+
+
+def test_claude_arbitration_template_handles_empty_board_and_shared_styles():
+    renderer = CardRenderer()
+    card = Card(
+        title="仲裁",
+        source="fixture",
+        arbitration_board=ArbitrationBoard(current=False, entries=[]),
+    )
+
+    html = renderer.environment.get_template("arbitration/claude.html").render(
+        **renderer.template_context(card)
+    )
+    source, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, "arbitration/claude.html"
+    )
+
+    assert "时间表中暂无符合条件的任务" in html
+    assert "{% include 'shared/base.css' %}" in source
+    assert "{% include 'shared/features/arbitration-claude.css' %}" in source
+    renderer.environment.get_template("shared/features/arbitration-claude.css")
+
+
+def _claude_market_order(
+    order_id: str,
+    order_type: str,
+    platinum: int,
+    quantity: int,
+    per_trade: int,
+    *,
+    user: MarketUser | None = None,
+    rank: int | None = None,
+    subtype: str | None = None,
+) -> Order:
+    return Order(
+        id=order_id,
+        type=order_type,
+        platinum=platinum,
+        quantity=quantity,
+        perTrade=per_trade,
+        rank=rank,
+        subtype=subtype,
+        visible=True,
+        updatedAt=datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc),
+        user=user,
+    )
+
+
+def test_claude_market_template_renders_item_and_sell_buy_orders():
+    renderer = CardRenderer()
+    card = Card(
+        title="川流不息 Prime",
+        source="fixture",
+        market_board=MarketBoard(
+            name="川流不息 Prime",
+            description="战甲技能效率 MOD",
+            image="data:image/png;base64,ZmFrZQ==",
+            rank=8,
+            max_rank=10,
+            subtype="Prime",
+            sell=[
+                _claude_market_order(
+                    "sell-1",
+                    "sell",
+                    5,
+                    12,
+                    2,
+                    user=MarketUser(
+                        ingameName="SellerInGame",
+                        status="ingame",
+                        platform="pc",
+                    ),
+                    rank=8,
+                    subtype="Prime",
+                ),
+                _claude_market_order(
+                    "sell-2",
+                    "sell",
+                    12,
+                    9,
+                    3,
+                    user=None,
+                ),
+            ],
+            buy=[
+                _claude_market_order(
+                    "buy-1",
+                    "buy",
+                    16,
+                    20,
+                    4,
+                    user=MarketUser(
+                        ingameName="BuyerOnline",
+                        status="online",
+                        platform="pc",
+                    ),
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("market/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert (
+        '<img class="market-item__image" src="data:image/png;base64,ZmFrZQ=="' in html
+    )
+    assert "川流不息 Prime" in html
+    assert "等级 8 / 10" in html
+    assert "战甲技能效率 MOD" in html
+    assert html.index("SELL ORDERS") < html.index("BUY ORDERS")
+    assert html.index("SellerInGame") < html.index("BuyerOnline")
+    assert "游戏中" in html
+    assert "在线" in html
+    assert "SellerInGame" in html
+    assert "—" in html
+    assert "等级 8" in html
+    assert "Prime" in html
+    assert '<td class="market-orders__unit-price">2.5 <small>pl</small></td>' in html
+    assert '<td class="market-orders__total-price">5 <small>pl</small></td>' in html
+    assert '<td class="market-orders__unit-price">4 <small>pl</small></td>' in html
+    assert '<td class="market-orders__total-price">16 <small>pl</small></td>' in html
+    assert ">12</td>" in html
+    assert ">2</td>" in html
+    assert "market-orders__unit-price" in html
+
+
+def test_claude_riven_market_template_renders_prices_statuses_and_stats():
+    renderer = CardRenderer()
+    listing = RivenListing(
+        seller="<Tenno>",
+        status="游戏中",
+        price=1234,
+        price_type="一口价",
+        rank=8,
+        mastery=15,
+        rolls=27,
+        positives=["多重射击 +120%"],
+        negatives=["弹匣容量 -24%"],
+    )
+    card = Card(
+        title="布莱顿 Prime · 紫卡挂单",
+        source="fixture",
+        stale=True,
+        notes=["测试备注"],
+        riven_market_board=RivenMarketBoard(
+            weapon="布莱顿 Prime",
+            positive_filter="多重射击",
+            negative_filter="任意负面",
+            listings=[
+                listing,
+                listing.model_copy(update={"status": "离线", "negatives": []}),
+            ],
+        ),
+    )
+    template = renderer.environment.get_template("riven_market/claude.html")
+    html = template.render(**renderer.template_context(card, page=2, total=3))
+
+    assert 'class="riven-listings"' in html
+    assert "&lt;Tenno&gt;" in html
+    assert "1,234</strong> 白金" in html
+    assert "一口价" in html
+    assert 'riven-status--ingame">游戏中' in html
+    assert 'class="riven-status">离线' in html
+    assert "等级 8" in html and "段位 15" in html and "27 洗" in html
+    assert 'riven-stat--positive">多重射击 +120%' in html
+    assert 'riven-stat--negative">弹匣容量 -24%' in html
+    assert 'riven-stat--neutral">无负面' in html
+    assert "任意负面" in html and "暂未更新" in html and "测试备注" in html
+    assert "北京时间 · 2 / 3 页" in html
+
+    card.riven_market_board.listings = [listing]
+    assert 'class="riven-listings riven-listings--single"' in template.render(
+        **renderer.template_context(card)
+    )
+    card.riven_market_board.listings.clear()
+    empty_html = template.render(**renderer.template_context(card))
+    assert 'class="riven-empty">暂无符合条件的挂单。' in empty_html
+    assert '<article class="riven-listing">' not in empty_html
+
+
+def test_claude_market_template_omits_empty_image_and_handles_missing_max_rank():
+    renderer = CardRenderer()
+    card = Card(
+        title="测试物品",
+        source="fixture",
+        market_board=MarketBoard(
+            name="测试物品",
+            image="",
+            rank=7,
+            max_rank=None,
+            subtype=None,
+        ),
+    )
+
+    html = renderer.environment.get_template("market/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert '<img class="market-item__image"' not in html
+    assert "等级 7 / —" in html
+    assert '<p class="market-item__subtype">' not in html
+
+
+def test_claude_market_template_shows_empty_state_for_both_order_sides():
+    renderer = CardRenderer()
+    card = Card(
+        title="无挂单物品",
+        source="fixture",
+        market_board=MarketBoard(
+            name="无挂单物品",
+            sell=[],
+            buy=[],
+        ),
+    )
+
+    html = renderer.environment.get_template("market/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert html.count("暂无符合条件的在线挂单。") == 2
+    assert "<table class=\"market-orders\">" not in html
+
+
+def test_claude_market_template_uses_shared_base_and_feature_styles():
+    renderer = CardRenderer()
+    source, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, "market/claude.html"
+    )
+
+    assert "{% include 'shared/base.css' %}" in source
+    assert "{% include 'shared/features/market-claude.css' %}" in source
+    renderer.environment.get_template("market/claude.html")
+    renderer.environment.get_template("shared/features/market-claude.css")
+
+
+def _claude_trend_point(day: int, *, volume: int, price: float | None) -> TrendPoint:
+    return TrendPoint(
+        time=datetime(2026, 12, day, 12, 0, tzinfo=timezone.utc),
+        volume=volume,
+        price=price,
+    )
+
+
+def test_claude_trend_template_renders_precomputed_chart_coordinates():
+    renderer = CardRenderer()
+    period = TrendPeriod(
+        title="近 7 天",
+        volume=13,
+        average=11.25,
+        points=[
+            _claude_trend_point(1, volume=5, price=10.0),
+            _claude_trend_point(2, volume=8, price=12.0),
+            _claude_trend_point(3, volume=0, price=None),
+        ],
+    )
+    card = Card(
+        title="川流不息 Prime 成交趋势",
+        source="fixture",
+        trend_board=TrendBoard(
+            name="川流不息 Prime",
+            rank=8,
+            max_rank=10,
+            subtype="Prime",
+            periods=[period],
+        ),
+    )
+    context = renderer.template_context(card)
+    chart = context["trend_charts"][0][1]
+    html = renderer.environment.get_template("trend/claude.html").render(**context)
+
+    assert "川流不息 Prime" in html
+    assert "等级 8 / 10" in html
+    assert "Prime" in html
+    assert "近 7 天" in html
+    assert ">13</strong>" in html
+    assert "11.25" in html and "白金" in html
+    assert 'viewBox="0 0 1000 400"' in html
+    assert chart["path"] in html
+    assert f'cx="{chart["dots"][0]["x"]}"' in html
+    assert f'y1="{chart["prices"][0]["y"]}"' in html
+    assert f'x="{chart["ticks"][0]["x"]}"' in html
+    assert html.count('<rect class="trend-volume-bar"') == 2
+    assert 'text-anchor="start"' in html
+    assert 'text-anchor="middle"' in html
+    assert 'text-anchor="end"' in html
+
+
+def test_claude_trend_template_shows_empty_state_for_empty_points_and_none_average():
+    renderer = CardRenderer()
+    card = Card(
+        title="成交趋势",
+        source="fixture",
+        trend_board=TrendBoard(
+            name="测试物品",
+            periods=[
+                TrendPeriod(
+                    title="近 7 天",
+                    volume=0,
+                    average=None,
+                    points=[],
+                )
+            ],
+        ),
+    )
+    context = renderer.template_context(card)
+    chart = context["trend_charts"][0][1]
+    html = renderer.environment.get_template("trend/claude.html").render(**context)
+
+    assert chart == {
+        "path": "",
+        "dots": [],
+        "bars": [],
+        "ticks": [],
+        "prices": [],
+        "volume_max": "0",
+    }
+    assert "暂无成交记录" in html
+    assert "viewBox=" not in html
+    assert '<div class="trend-chart-panel">' not in html
+    assert "—" in html
+    assert "等级" not in html
+    assert '<div class="trend-context">' not in html
+
+
+def test_claude_trend_template_keeps_volume_chart_when_prices_are_missing():
+    renderer = CardRenderer()
+    card = Card(
+        title="成交趋势",
+        source="fixture",
+        trend_board=TrendBoard(
+            name="测试物品",
+            periods=[
+                TrendPeriod(
+                    title="近 24 小时",
+                    volume=6,
+                    average=None,
+                    points=[
+                        _claude_trend_point(1, volume=6, price=None),
+                    ],
+                )
+            ],
+        ),
+    )
+    context = renderer.template_context(card)
+    chart = context["trend_charts"][0][1]
+    html = renderer.environment.get_template("trend/claude.html").render(**context)
+
+    assert chart["path"] == ""
+    assert 'viewBox="0 0 1000 400"' in html
+    assert '<rect class="trend-volume-bar"' in html
+    assert '<path class="trend-price-line"' not in html
+    assert "暂无成交记录" not in html
+
+
+def test_claude_trend_template_uses_shared_base_and_feature_styles():
+    renderer = CardRenderer()
+    source, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, "trend/claude.html"
+    )
+
+    assert "{% include 'shared/base.css' %}" in source
+    assert "{% include 'shared/features/trend-claude.css' %}" in source
+    renderer.environment.get_template("trend/claude.html")
+    renderer.environment.get_template("shared/features/trend-claude.css")
+
+
+def _claude_operation_task(
+    number: int,
+    mission: str,
+    *,
+    node: str = "水星接合点",
+    planet: str = "水星",
+    modifier: str = "",
+) -> OperationTask:
+    return OperationTask(
+        number=number,
+        mission=mission,
+        node=node,
+        planet=planet,
+        modifier=modifier,
+    )
+
+
+def test_claude_sortie_template_renders_reward_countdown_and_ordered_tasks():
+    renderer = CardRenderer()
+    card = Card(
+        title="每日突击",
+        source="fixture",
+        stale=True,
+        operation_board=OperationBoard(
+            kind="sortie",
+            boss="Tyl Regor",
+            faction="Grineer",
+            reward="赤毒 · 600",
+            tone="gold",
+            expiry=datetime(2026, 12, 9, 20, 0, tzinfo=timezone.utc),
+            remaining="2 小时 15 分钟",
+            tasks=[
+                _claude_operation_task(3, "防御", modifier="敌人护盾增强"),
+                _claude_operation_task(1, "歼灭"),
+                _claude_operation_task(2, "间谍", node="雅兰达中继站"),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("sortie/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "Tyl Regor" in html
+    assert "Grineer" in html
+    assert "赤毒 · 600" in html
+    assert "operation-reward--gold" in html
+    assert "2 小时 15 分钟" in html
+    assert "刷新" in html
+    assert html.index("歼灭") < html.index("间谍") < html.index("防御")
+    assert "敌人护盾增强" in html
+    assert "雅兰达中继站" in html
+    assert "operation-task__field--modifier" not in html.split("歼灭", 1)[1].split("间谍", 1)[0]
+    assert "数据暂未更新" in html
+    assert "By. Aameow" in html
+
+
+def test_claude_archon_template_renders_blue_shard_and_optional_modifiers():
+    renderer = CardRenderer()
+    card = Card(
+        title="执刑官猎杀",
+        source="fixture",
+        operation_board=OperationBoard(
+            kind="archon",
+            boss="Nira",
+            faction="Sentient",
+            reward="蓝色执刑官碎片",
+            tone="blue",
+            remaining="5 天",
+            tasks=[
+                _claude_operation_task(1, "破坏", modifier="敌人护甲增强"),
+                _claude_operation_task(2, "生存"),
+                _claude_operation_task(3, "挖掘", planet="地球"),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("archon/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "执刑官猎杀" in html
+    assert "WEEKLY ARCHON HUNT" in html
+    assert "Nira" in html and "Sentient" in html
+    assert "蓝色执刑官碎片" in html
+    assert "operation-reward--blue" in html
+    assert "5 天" in html
+    assert "敌人护甲增强" in html
+    assert html.count('class="operation-task__field operation-task__field--modifier"') == 1
+    assert "挖掘" in html and "地球" in html
+
+
+def test_claude_invasions_template_uses_split_custom_progress_and_rewards():
+    renderer = CardRenderer()
+    invasions = [
+        InvasionDisplay(
+            node=f"节点 {index}",
+            planet="土星",
+            mission_type="" if index == 0 else "生存",
+            attacker="Infested" if index == 0 else "Corpus",
+            defender="Grineer",
+            attacker_percent=72.5 if index == 0 else 50.5,
+            defender_percent=27.5 if index == 0 else 49.5,
+            attacker_rewards=["感染者资源"] if index == 0 else ["Forma 蓝图"],
+            defender_rewards=[] if index == 0 else ["Orokin 电池"],
+            infestation=index == 0,
+        )
+        for index in range(7)
+    ]
+    card = Card(
+        title="入侵",
+        source="fixture",
+        stale=True,
+        page_number=2,
+        total_pages=3,
+        operation_board=OperationBoard(kind="invasions", invasions=invasions),
+    )
+
+    html = renderer.environment.get_template("invasions/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "ACTIVE CONFLICTS" in html
+    assert "7" in html and "项进行中" in html
+    assert 'class="invasion-columns invasion-columns--two"' in html
+    assert html.count('<article class="invasion-card">') == 7
+    assert html.count('<div class="invasion-progress"') == 7
+    assert "<progress" not in html
+    assert "width: 72.5%" in html and "width: 27.5%" in html
+    assert "进攻方 72.5%，防守方 27.5%" in html
+    assert "节点 0" in html and "土星" in html
+    assert "暂缺" in html
+    assert "感染入侵" in html
+    assert "感染者资源" in html
+    assert "无防守方奖励" in html
+    assert "Forma 蓝图" in html and "Orokin 电池" in html
+    assert "2 / 3 页" in html
+    assert "数据暂未更新" in html
+
+
+@pytest.mark.parametrize(
+    ("template", "kind", "empty_text"),
+    [
+        ("sortie/claude.html", "sortie", "当前暂无突击任务"),
+        ("archon/claude.html", "archon", "当前暂无执刑官猎杀任务"),
+        ("invasions/claude.html", "invasions", "当前暂无入侵任务"),
+    ],
+)
+def test_claude_operation_templates_render_empty_states_and_shared_styles(
+    template: str, kind: str, empty_text: str
+):
+    renderer = CardRenderer()
+    card = Card(
+        title="任务",
+        source="fixture",
+        operation_board=OperationBoard(kind=kind),
+    )
+    source, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, template
+    )
+    html = renderer.environment.get_template(template).render(
+        **renderer.template_context(card)
+    )
+
+    assert empty_text in html
+    assert "{% include 'shared/base.css' %}" in source
+    assert "{% include 'shared/features/operations-claude.css' %}" in source
+    renderer.environment.get_template("shared/operations_claude.html")
+    renderer.environment.get_template("shared/features/operations-claude.css")
+
+
+def test_claude_invasions_template_keeps_single_column_for_short_lists():
+    renderer = CardRenderer()
+    card = Card(
+        title="入侵",
+        source="fixture",
+        operation_board=OperationBoard(
+            kind="invasions",
+            invasions=[
+                InvasionDisplay(
+                    node="节点 A",
+                    planet="地球",
+                    mission_type="歼灭",
+                    attacker="Corpus",
+                    defender="Grineer",
+                    attacker_percent=40,
+                    defender_percent=60,
+                ),
+                InvasionDisplay(
+                    node="节点 B",
+                    planet="火星",
+                    mission_type="防御",
+                    attacker="Corpus",
+                    defender="Grineer",
+                    attacker_percent=60,
+                    defender_percent=40,
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("invasions/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert 'class="invasion-columns"' in html
+    assert 'class="invasion-columns invasion-columns--two"' not in html
+    assert html.count('<article class="invasion-card">') == 2
+
+
+def test_claude_relics_template_renders_dynamic_chance_columns_and_prices():
+    renderer = CardRenderer()
+    card = Card(
+        title="Lith A1",
+        source="fixture",
+        stale=True,
+        relic_board=RelicBoard(
+            name="Lith A1",
+            vaulted=True,
+            rewards=[
+                RelicReward(
+                    ref="item-1",
+                    name="Forma 蓝图",
+                    slug="forma-blueprint",
+                    quantity=2,
+                    chances=[25.33, 23.0, None, 2.0, 0.5],
+                    price=12.50,
+                ),
+                RelicReward(
+                    ref="item-2",
+                    name="稀有部件",
+                    slug="rare-part",
+                    chances=[2.0, 4.5, 6.0, 10.0],
+                    price=None,
+                    price_status="不可交易",
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("relics/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "Lith A1" in html
+    assert "已入库" in html
+    assert "完整" in html and "优良" in html and "无瑕" in html and "辉耀" in html
+    assert "档位 5" in html
+    assert "25.33%" in html
+    assert "23%" in html
+    assert "—" in html
+    assert "12.5" in html and "白金" in html
+    assert "不可交易" in html
+    assert "×2" in html
+    assert 'data-ref="item-1"' in html
+    assert 'data-slug="forma-blueprint"' in html
+    assert "数据暂未更新" in html
+    assert "By. Aameow" in html
+
+
+def test_claude_relics_template_renders_unvaulted_and_empty_rewards():
+    renderer = CardRenderer()
+    card = Card(
+        title="Meso B7",
+        source="fixture",
+        relic_board=RelicBoard(name="Meso B7", vaulted=False, rewards=[]),
+    )
+
+    html = renderer.environment.get_template("relics/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "Meso B7" in html
+    assert "未入库" in html
+    assert "暂无奖励数据" in html
+    assert "RELIC REWARDS" in html
+
+
+def test_claude_parts_template_renders_three_column_rarity_and_vault_tags():
+    renderer = CardRenderer()
+    card = Card(
+        title="部件查询",
+        source="fixture",
+        stale=True,
+        parts_board=PartsBoard(
+            parts=[
+                PartRelics(
+                    name="Prime 握柄",
+                    quantity=2,
+                    relics=[
+                        RelicReference(name="Lith A1", rarity="common", vaulted=False),
+                        RelicReference(name="Meso B7", rarity="uncommon", vaulted=True),
+                        RelicReference(name="Neo C2", rarity="rare", vaulted=False),
+                    ],
+                ),
+                PartRelics(name="Prime 机体", quantity=1, relics=[]),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("parts/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "种部件" in html
+    assert "<strong>2 <small>" in html
+    assert "Prime 握柄" in html and "×2" in html
+    assert "Lith A1" in html and "Meso B7" in html and "Neo C2" in html
+    assert "普通" in html and "罕见" in html and "稀有" in html
+    assert "part-relic__rarity--common" in html
+    assert "part-relic__rarity--uncommon" in html
+    assert "part-relic__rarity--rare" in html
+    assert "入库" in html
+    assert "Prime 机体" in html and "无遗物掉落" in html
+    assert "数据暂未更新" in html
+
+
+def test_claude_parts_template_renders_empty_board():
+    renderer = CardRenderer()
+    card = Card(
+        title="部件查询",
+        source="fixture",
+        parts_board=PartsBoard(parts=[]),
+    )
+
+    html = renderer.environment.get_template("parts/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "暂无部件数据" in html
+
+
+def test_claude_relic_and_parts_templates_load_shared_styles_and_macros():
+    renderer = CardRenderer()
+    for template, macro in [
+        ("relics/claude.html", "relic_board"),
+        ("parts/claude.html", "parts_board"),
+    ]:
+        source, _, _ = renderer.environment.loader.get_source(
+            renderer.environment, template
+        )
+        assert "{% include 'shared/base.css' %}" in source
+        assert "{% include 'shared/features/relics-claude.css' %}" in source
+        assert hasattr(
+            renderer.environment.get_template("shared/relics_claude.html").module,
+            macro,
+        )
+    renderer.environment.get_template("shared/features/relics-claude.css")

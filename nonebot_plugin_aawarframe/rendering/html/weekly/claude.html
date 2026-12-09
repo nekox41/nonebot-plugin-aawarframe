@@ -1,0 +1,20 @@
+{% extends 'shared/claude_layout.html' %}
+{% from 'shared/claude_sections.html' import section_table %}
+{% set label = '每周轮换' %}
+{% block body_class %} weekly-page{% endblock %}
+{% block styles %}
+{% include 'shared/features/sections-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% if card.rotation_expiry %}
+  <div class="claude-summary weekly-refresh"><strong>{{ (card.rotation_expiry | beijing).strftime('%m-%d %H:%M') }} 刷新</strong></div>
+  {% endif %}
+  {% for section in card.sections %}
+  <section class="claude-group{% if section.columns | length == 6 %} weekly-incarnons{% endif %}">
+    {% if section.title %}<h2 class="claude-title">{{ section.title }}</h2>{% endif %}
+    {{ section_table(section) }}
+  </section>
+  {% else %}
+  <p class="claude-empty">暂无轮换记录。</p>
+  {% endfor %}
+{% endblock %}

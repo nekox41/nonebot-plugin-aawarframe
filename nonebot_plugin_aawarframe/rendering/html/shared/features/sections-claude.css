@@ -1,0 +1,17 @@
+.subscription-event {
+  padding: 14px;
+  border: 1px solid #e5c6b4;
+  border-radius: 10px;
+  background: #fbede3;
+}
+
+.subscription-event .claude-table th,
+.subscription-event .claude-table tbody tr:nth-child(n):not(.current) { background: transparent; }
+.subscription-event .claude-table td:first-child { font-weight: 700; }
+.weekly-refresh { justify-content: flex-end; }
+.weekly-page .claude-table td:first-child { white-space: nowrap; }
+
+/* Keep each weapon column wide enough for the full localized name. */
+body.weekly-page:has(.weekly-incarnons) { width: 1220px; }
+.weekly-incarnons .claude-table th,
+.weekly-incarnons .claude-table td { white-space: nowrap; }

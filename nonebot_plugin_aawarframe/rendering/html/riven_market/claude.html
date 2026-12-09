@@ -1,0 +1,65 @@
+<!doctype html>
+{% from 'shared/layout.html' import card_header, card_footer %}
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:">
+  <title>{{ card.title }}</title>
+  <style>
+{% include 'shared/base.css' %}
+{% include 'shared/features/riven-market-claude.css' %}
+  </style>
+</head>
+<body class="claude-page riven-market-page">
+<main class="card">
+  {{ card_header(card, '紫卡市场') }}
+  <div class="card__content">
+    {% if card.stale %}<p class="notice notice--warning">暂未更新，当前显示上次记录。</p>{% endif %}
+
+    {% set board = card.riven_market_board %}
+    {% if board %}
+      <div class="riven-filters">
+        <span>{{ board.positive_filter }}</span>
+        <span>{{ board.negative_filter }}</span>
+      </div>
+    {% endif %}
+    {% if board and board.listings %}
+    <div class="riven-listings{% if board.listings | length == 1 %} riven-listings--single{% endif %}">
+      {% for listing in board.listings %}
+      <article class="riven-listing">
+        <header class="riven-listing__header">
+          <h2>{{ listing.seller }}</h2>
+          <span class="riven-status{% if listing.status == '游戏中' %} riven-status--ingame{% elif listing.status == '在线' %} riven-status--online{% endif %}">{{ listing.status }}</span>
+        </header>
+        <div class="riven-listing__offer">
+          <p class="riven-listing__price"><strong>{{ '{:,}'.format(listing.price) }}</strong> 白金</p>
+          <span class="riven-listing__type">{{ listing.price_type }}</span>
+        </div>
+        <p class="riven-listing__meta">
+          <span>等级 {{ listing.rank }}</span>
+          <span>段位 {{ listing.mastery }}</span>
+          <span>{{ listing.rolls }} 洗</span>
+        </p>
+        <ul class="riven-stats">
+          {% for stat in listing.positives %}<li class="riven-stat--positive">{{ stat }}</li>{% endfor %}
+          {% for stat in listing.negatives %}
+          <li class="riven-stat--negative">{{ stat }}</li>
+          {% else %}
+          <li class="riven-stat--neutral">无负面</li>
+          {% endfor %}
+        </ul>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="riven-empty">暂无符合条件的挂单。</p>
+    {% endif %}
+    {% if card.notes %}
+    <aside class="notes">{% for note in card.notes %}<p class="note">{{ note }}</p>{% endfor %}</aside>
+    {% endif %}
+  </div>
+  {{ card_footer(card, page, total) }}
+</main>
+</body>
+</html>

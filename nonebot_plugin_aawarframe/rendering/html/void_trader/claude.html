@@ -1,0 +1,38 @@
+{% extends 'shared/claude_layout.html' %}
+{% set label = '虚空商人' %}
+{% block styles %}
+{% include 'shared/features/trader-claude.css' %}
+{% endblock %}
+{% block content %}
+  {% set board = card.trader_board %}
+  {% if board and (board.location or board.time) %}
+  <div class="claude-summary">
+    {% if board.location %}<strong>{{ board.location }}</strong>{% endif %}
+    {% if board.time %}<span>{{ board.time_label }} {{ (board.time | beijing).strftime('%m-%d %H:%M') }}</span>{% endif %}
+  </div>
+  {% endif %}
+  {% if board and board.message %}<p class="claude-empty trader-message">{{ board.message }}</p>{% endif %}
+  {% if board %}
+    {% for group in board.groups if group.items %}
+    <section class="claude-group">
+      <h2 class="claude-title">{{ group.name }}</h2>
+      <table class="claude-table trader-table">
+        <thead><tr><th scope="col">商品</th><th scope="col" class="number">杜卡德</th><th scope="col" class="number">现金</th></tr></thead>
+        <tbody>
+          {% for item in group.items %}
+          <tr>
+            <td><strong>{{ item.name }}</strong>{% if item.location %}<span class="trader-location">{{ item.location }}</span>{% endif %}</td>
+            <td class="number">{{ '{:,}'.format(item.ducats) }}</td>
+            <td class="number">{{ '{:,}'.format(item.credits) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    {% else %}
+      {% if not board.message %}<p class="claude-empty">暂无商品。</p>{% endif %}
+    {% endfor %}
+  {% else %}
+  <p class="claude-empty">暂无货单。</p>
+  {% endif %}
+{% endblock %}

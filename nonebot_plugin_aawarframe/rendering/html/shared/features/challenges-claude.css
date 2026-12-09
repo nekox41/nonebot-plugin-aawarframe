@@ -1,0 +1,48 @@
+.challenge-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.challenge-heading span { color: var(--muted); font-size: 16px; }
+.nightwave-group { --group-tone: #315778; }
+.nightwave-group--2 { --group-tone: var(--green); }
+.nightwave-group--3 { --group-tone: var(--accent); }
+.nightwave-group .claude-title { border-color: var(--group-tone); }
+
+.nightwave-task,
+.research-modifier {
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.nightwave-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.nightwave-task h3,
+.research-modifier h3 { overflow-wrap: anywhere; }
+
+.nightwave-task p,
+.research-modifier p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.nightwave-score { text-align: right; white-space: nowrap; }
+.nightwave-score strong { color: var(--group-tone); font-size: 25px; }
+
+.research-legend { margin-bottom: 16px; }
+.research-elite { background: #fae9d8; color: #88471c; }
+.research-section--personal {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #edf2ef;
+}
+.research-section--personal .claude-title { border-color: var(--green); }
