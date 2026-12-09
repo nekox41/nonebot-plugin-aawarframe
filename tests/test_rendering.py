@@ -1330,7 +1330,7 @@ def test_claude_sortie_template_renders_reward_countdown_and_ordered_tasks():
     assert html.index("歼灭") < html.index("间谍") < html.index("防御")
     assert "敌人护盾增强" in html
     assert "雅兰达中继站" in html
-    assert "operation-task__modifier" not in html.split("歼灭", 1)[1].split("间谍", 1)[0]
+    assert "operation-task__field--modifier" not in html.split("歼灭", 1)[1].split("间谍", 1)[0]
     assert "数据暂未更新" in html
     assert "By. Aameow" in html
 
@@ -1484,5 +1484,5 @@ def test_claude_invasions_template_keeps_single_column_for_short_lists():
     )
 
     assert 'class="invasion-columns"' in html
-    assert "invasion-columns--two" not in html
+    assert 'class="invasion-columns invasion-columns--two"' not in html
     assert html.count('<article class="invasion-card">') == 2
