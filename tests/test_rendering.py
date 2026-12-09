@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from nonebot_plugin_aawarframe.commands import router
-from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
 from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
+from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
 from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard
 from nonebot_plugin_aawarframe.models.relics import RelicBoard
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
