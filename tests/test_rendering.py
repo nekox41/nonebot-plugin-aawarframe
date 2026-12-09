@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from nonebot_plugin_aawarframe.commands import router
-from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, Section
+from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
 from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard
 from nonebot_plugin_aawarframe.models.relics import RelicBoard
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
@@ -700,3 +700,157 @@ def test_claude_cycles_template_uses_hero_layout_for_one_item():
         **renderer.template_context(card)
     )
     assert 'class="cycles cycles--single"' in html
+
+
+
+def _claude_fissure(
+    tier: str,
+    tier_key: str,
+    node: str,
+    *,
+    mission: str = "歼灭",
+    faction: str = "Grineer",
+    remaining: str = "12 分钟",
+    remaining_short: str = "12:00",
+    urgent: bool = False,
+) -> FissureDisplay:
+    return FissureDisplay(
+        tier=tier,
+        tier_key=tier_key,
+        node=node,
+        planet="地球",
+        mission=mission,
+        faction=faction,
+        remaining=remaining,
+        remaining_short=remaining_short,
+        expiry=datetime(2026, 12, 9, 12, 34, 56, tzinfo=timezone.utc),
+        urgent=urgent,
+    )
+
+
+@pytest.mark.parametrize(
+    ("template_name", "mode", "header"),
+    [
+        ("fissures/claude.html", "normal", "虚空裂缝"),
+        ("steel_fissures/claude.html", "steel", "钢铁裂缝"),
+        ("railjack_fissures/claude.html", "railjack", "九重天裂缝"),
+    ],
+)
+def test_claude_fissure_templates_render_shared_board(template_name, mode, header):
+    renderer = CardRenderer()
+    card = Card(
+        title="虚空裂缝",
+        source="fixture",
+        fissure_mode=mode,
+        item_total=7,
+        fissure_items=[
+            _claude_fissure("古纪", "VoidT1", "T1 Node"),
+            _claude_fissure("中纪", "VoidT2", "T2 Node"),
+            _claude_fissure("后纪", "VoidT3", "T3 Node"),
+            _claude_fissure("前纪", "VoidT4", "T4 Node"),
+            _claude_fissure("全能", "VoidT6", "T6 Node"),
+            _claude_fissure("安魂", "VoidT5", "T5 Node"),
+            _claude_fissure("未知等级", "unknown", "Unknown Node"),
+        ],
+    )
+
+    html = renderer.environment.get_template(template_name).render(
+        **renderer.template_context(card)
+    )
+
+    assert f'header-label">{header}</span>' in html
+    assert "共 7 个进行中任务" in html
+    assert 'data-tier="unknown"' in html
+    assert "其他" in html
+    assert "Unknown Node" in html
+    assert "12:00" in html
+    assert "20:34:56 结束" in html
+
+    if mode == "railjack":
+        left = html.split('data-column="left">', 1)[1].split("</section>", 1)[0]
+        right = html.split('data-column="right">', 1)[1].split("</section>", 1)[0]
+        wide = html.split('data-column="wide">', 1)[1].split("</section>", 1)[0]
+        assert left.index('data-tier="VoidT1"') < left.index('data-tier="VoidT2"')
+        assert right.index('data-tier="VoidT3"') < right.index('data-tier="VoidT4"')
+        assert wide.index('data-tier="VoidT5"') < wide.index('data-tier="VoidT6"')
+        assert html.index('data-column="wide"') > html.index('data-column="right"')
+    else:
+        left = html.split('data-column="left">', 1)[1].split("</section>", 1)[0]
+        right = html.split('data-column="right">', 1)[1].split("</section>", 1)[0]
+        assert left.index('data-tier="VoidT1"') < left.index('data-tier="VoidT2"')
+        assert left.index('data-tier="VoidT2"') < left.index('data-tier="VoidT3"')
+        assert right.index('data-tier="VoidT4"') < right.index('data-tier="VoidT6"')
+        assert right.index('data-tier="VoidT6"') < right.index('data-tier="VoidT5"')
+
+
+def test_claude_fissure_rows_prioritize_short_time_and_mark_urgent():
+    renderer = CardRenderer()
+    card = Card(
+        title="虚空裂缝",
+        source="fixture",
+        fissure_mode="normal",
+        item_total=2,
+        fissure_items=[
+            _claude_fissure(
+                "古纪",
+                "VoidT1",
+                "Urgent Node",
+                remaining="2 分钟",
+                remaining_short="",
+                urgent=True,
+            ),
+            _claude_fissure(
+                "古纪",
+                "VoidT1",
+                "Regular Node",
+                remaining="1 小时 20 分钟",
+                remaining_short="01:20",
+            ),
+        ],
+    )
+
+    html = renderer.environment.get_template("fissures/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    urgent_row = html.split('class="fissure-row fissure-row--urgent"', 1)[1].split(
+        "</article>", 1
+    )[0]
+    assert "2 分钟" in urgent_row
+    assert "20:34:56 结束" in urgent_row
+    assert "即将结束" in urgent_row
+    assert "01:20" in html
+    assert "1 小时 20 分钟" not in html
+    assert "Urgent Node" in urgent_row
+
+
+def test_claude_fissure_template_shows_empty_state_without_columns():
+    renderer = CardRenderer()
+    card = Card(
+        title="虚空裂缝",
+        source="fixture",
+        fissure_mode="normal",
+        item_total=0,
+        fissure_items=[],
+    )
+
+    html = renderer.environment.get_template("fissures/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "当前暂无任务" in html
+    assert 'data-column="left"' not in html
+    assert 'data-column="right"' not in html
+
+
+def test_claude_fissure_templates_use_shared_structure_and_styles():
+    renderer = CardRenderer()
+    for feature in ("fissures", "steel_fissures", "railjack_fissures"):
+        source, _, _ = renderer.environment.loader.get_source(
+            renderer.environment, f"{feature}/claude.html"
+        )
+        assert "{% from 'shared/fissures_claude.html' import fissure_board %}" in source
+        assert "{% include 'shared/features/fissures-claude.css' %}" in source
+        renderer.environment.get_template(f"{feature}/claude.html")
+    renderer.environment.get_template("shared/fissures_claude.html")
+    renderer.environment.get_template("shared/features/fissures-claude.css")
