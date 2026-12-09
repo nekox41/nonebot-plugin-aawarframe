@@ -1492,3 +1492,143 @@ def test_claude_invasions_template_keeps_single_column_for_short_lists():
     assert 'class="invasion-columns"' in html
     assert 'class="invasion-columns invasion-columns--two"' not in html
     assert html.count('<article class="invasion-card">') == 2
+
+
+def test_claude_relics_template_renders_dynamic_chance_columns_and_prices():
+    renderer = CardRenderer()
+    card = Card(
+        title="Lith A1",
+        source="fixture",
+        stale=True,
+        relic_board=RelicBoard(
+            name="Lith A1",
+            vaulted=True,
+            rewards=[
+                RelicReward(
+                    ref="item-1",
+                    name="Forma 蓝图",
+                    slug="forma-blueprint",
+                    quantity=2,
+                    chances=[25.33, 23.0, None, 2.0, 0.5],
+                    price=12.50,
+                ),
+                RelicReward(
+                    ref="item-2",
+                    name="稀有部件",
+                    slug="rare-part",
+                    chances=[2.0, 4.5, 6.0, 10.0],
+                    price=None,
+                    price_status="不可交易",
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("relics/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "Lith A1" in html
+    assert "已入库" in html
+    assert "完整" in html and "优良" in html and "无瑕" in html and "辉耀" in html
+    assert "档位 5" in html
+    assert "25.33%" in html
+    assert "23%" in html
+    assert "—" in html
+    assert "12.5" in html and "白金" in html
+    assert "不可交易" in html
+    assert "×2" in html
+    assert 'data-ref="item-1"' in html
+    assert 'data-slug="forma-blueprint"' in html
+    assert "数据暂未更新" in html
+    assert "By. Aameow" in html
+
+
+def test_claude_relics_template_renders_unvaulted_and_empty_rewards():
+    renderer = CardRenderer()
+    card = Card(
+        title="Meso B7",
+        source="fixture",
+        relic_board=RelicBoard(name="Meso B7", vaulted=False, rewards=[]),
+    )
+
+    html = renderer.environment.get_template("relics/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "Meso B7" in html
+    assert "未入库" in html
+    assert "暂无奖励数据" in html
+    assert "RELIC REWARDS" in html
+
+
+def test_claude_parts_template_renders_three_column_rarity_and_vault_tags():
+    renderer = CardRenderer()
+    card = Card(
+        title="部件查询",
+        source="fixture",
+        stale=True,
+        parts_board=PartsBoard(
+            parts=[
+                PartRelics(
+                    name="Prime 握柄",
+                    quantity=2,
+                    relics=[
+                        RelicReference(name="Lith A1", rarity="common", vaulted=False),
+                        RelicReference(name="Meso B7", rarity="uncommon", vaulted=True),
+                        RelicReference(name="Neo C2", rarity="rare", vaulted=False),
+                    ],
+                ),
+                PartRelics(name="Prime 机体", quantity=1, relics=[]),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("parts/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "种部件" in html
+    assert "<strong>2 <small>" in html
+    assert "Prime 握柄" in html and "×2" in html
+    assert "Lith A1" in html and "Meso B7" in html and "Neo C2" in html
+    assert "普通" in html and "罕见" in html and "稀有" in html
+    assert "part-relic__rarity--common" in html
+    assert "part-relic__rarity--uncommon" in html
+    assert "part-relic__rarity--rare" in html
+    assert "入库" in html
+    assert "Prime 机体" in html and "无遗物掉落" in html
+    assert "数据暂未更新" in html
+
+
+def test_claude_parts_template_renders_empty_board():
+    renderer = CardRenderer()
+    card = Card(
+        title="部件查询",
+        source="fixture",
+        parts_board=PartsBoard(parts=[]),
+    )
+
+    html = renderer.environment.get_template("parts/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "暂无部件数据" in html
+
+
+def test_claude_relic_and_parts_templates_load_shared_styles_and_macros():
+    renderer = CardRenderer()
+    for template, macro in [
+        ("relics/claude.html", "relic_board"),
+        ("parts/claude.html", "parts_board"),
+    ]:
+        source, _, _ = renderer.environment.loader.get_source(
+            renderer.environment, template
+        )
+        assert "{% include 'shared/base.css' %}" in source
+        assert "{% include 'shared/features/relics-claude.css' %}" in source
+        assert hasattr(
+            renderer.environment.get_template("shared/relics_claude.html").module,
+            macro,
+        )
+    renderer.environment.get_template("shared/features/relics-claude.css")
