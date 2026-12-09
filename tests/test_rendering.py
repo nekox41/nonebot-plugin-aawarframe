@@ -17,7 +17,13 @@ from nonebot_plugin_aawarframe.models.operations import (
     OperationBoard,
     OperationTask,
 )
-from nonebot_plugin_aawarframe.models.relics import RelicBoard
+from nonebot_plugin_aawarframe.models.relics import (
+    PartRelics,
+    PartsBoard,
+    RelicBoard,
+    RelicReference,
+    RelicReward,
+)
 from nonebot_plugin_aawarframe.models.trend import TrendBoard, TrendPeriod, TrendPoint
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 from nonebot_plugin_aawarframe.rendering.viewmodels import paginate
