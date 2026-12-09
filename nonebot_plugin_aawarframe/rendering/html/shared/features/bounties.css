@@ -1,0 +1,34 @@
+/* 赏金概览按任务分区；奖励名称和概率保持单行。 */
+.bounty-refresh { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 16px; font-size: 18px; line-height: 1.2; color: var(--muted); white-space: nowrap; }
+.bounty-meta { margin-top: 7px; color: #536174; font-size: max(14px, calc(var(--data-font, 24px) * .7)); line-height: 1.2; white-space: nowrap; }
+.bounty-missing { margin-top: 10px; font-size: 18px; color: var(--muted); }
+.bounty-detail h2 { font-size: var(--data-font, 28px); line-height: 1.2; white-space: nowrap; }
+.bounty-rewards { margin-top: 14px; table-layout: auto; font-size: calc(var(--data-font, 28px) * .76); line-height: 1.2; }
+.bounty-rewards th, .bounty-rewards td { padding: 8px 10px; white-space: nowrap; overflow-wrap: normal; }
+.bounty-rewards th { font-size: calc(var(--data-font, 28px) * .7); }
+.bounty-rewards td:nth-child(n+2), .bounty-rewards th:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+.bounty-caption { margin-top: 12px; font-size: 16px; color: var(--muted); }
+
+.bounty-overview { margin-top: 12px; table-layout: auto; font-size: var(--data-font, 28px); line-height: 1.2; }
+.bounty-overview th, .bounty-overview td { padding: 12px 10px; white-space: nowrap; overflow-wrap: normal; }
+.bounty-overview th { font-size: calc(var(--data-font, 28px) * .75); }
+.bounty-overview td:nth-child(n+3), .bounty-overview th:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+
+.task-pool-title { margin: 18px 0 8px; font-size: calc(var(--data-font, 28px) * .8); white-space: nowrap; }
+.stage-pool-row { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.stage-pool-label { font-size: calc(var(--data-font, 28px) * .72); white-space: nowrap; }
+.task-grid { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.task-chip { display: inline-block; padding: 4px 7px; background: var(--soft); border: 1px solid var(--line); border-radius: 5px; font-size: max(13px, calc(var(--data-font, 28px) * .65)); line-height: 1.15; white-space: nowrap; }
+
+.bounty-locations { margin-top: 16px; border-top: 1px solid var(--line); }
+.bounty-location { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 14px; padding: 12px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bounty-location strong { font-size: calc(var(--data-font, 28px) * .8); }
+.bounty-location > div { display: grid; grid-template-columns: repeat(3, max-content); gap: 18px; font-size: calc(var(--data-font, 28px) * .8); }
+
+.hub-bounty { padding: 13px 10px; border-bottom: 1px solid var(--line); }
+.hub-bounty:nth-of-type(even) { background: var(--soft); }
+.hub-bounty-top { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
+.hub-bounty-top h2 { font-size: var(--data-font, 28px); line-height: 1.2; white-space: nowrap; }
+.hub-bounty-top > span { font-size: calc(var(--data-font, 28px) * .82); line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hub-bounty-meta { display: flex; gap: 16px; margin-top: 7px; font-size: calc(var(--data-font, 28px) * .76); color: #536174; white-space: nowrap; }
+.hub-bounty-objective { margin-top: 8px; font-size: calc(var(--data-font, 28px) * .86); line-height: 1.25; white-space: nowrap; }
