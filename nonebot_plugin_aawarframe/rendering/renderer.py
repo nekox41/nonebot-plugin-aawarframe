@@ -22,6 +22,7 @@ from .viewmodels import paginate
 ROOT = Path(__file__).parent
 RENDER_CACHE_VERSION = 9
 RENDER_WIDTH = 1200
+RIVEN_MARKET_RENDER_WIDTH = 1000
 MAX_IMAGE_BYTES = 20_000_000
 JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 70)
 VOLATILE_FIELDS = {
@@ -330,10 +331,15 @@ class CardRenderer:
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
 
+                        width = (
+                            RIVEN_MARKET_RENDER_WIDTH
+                            if self._feature_name(current_page) == "riven_market"
+                            else RENDER_WIDTH
+                        )
                         for quality in JPEG_QUALITY_LEVELS:
                             image = await render_html(
                                 document,
-                                width=RENDER_WIDTH,
+                                width=width,
                                 height=None,
                                 device_pixel_ratio=1,
                                 image_format="jpeg",
