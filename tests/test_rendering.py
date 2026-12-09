@@ -1102,6 +1102,19 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
     assert "market-orders__unit-price" in html
 
 
+async def test_riven_market_jpeg_uses_its_card_width(monkeypatch):
+    import nonebot_plugin_htmlrender
+
+    screenshot = AsyncMock(return_value=b"jpeg")
+    monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", screenshot)
+    renderer = CardRenderer()
+    try:
+        assert await renderer.render(get_preview_card("riven_market")) == [b"jpeg"]
+        assert screenshot.await_args.kwargs["width"] == 1000
+    finally:
+        await renderer.close()
+
+
 def test_claude_riven_market_template_renders_prices_statuses_and_stats():
     renderer = CardRenderer()
     listing = RivenListing(

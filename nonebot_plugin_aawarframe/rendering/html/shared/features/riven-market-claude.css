@@ -11,7 +11,8 @@
 }
 
 body.riven-market-page {
-  width: 1000px;
+  width: min(100%, 1000px);
+  margin-inline: auto;
   padding: 28px;
   background: var(--background);
   color: var(--ink);
