@@ -12,7 +12,7 @@ from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
 from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
 from nonebot_plugin_aawarframe.models.market import MarketBoard, MarketUser, Order
-from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard
+from nonebot_plugin_aawarframe.models.operations import InvasionDisplay, OperationBoard, OperationTask
 from nonebot_plugin_aawarframe.models.relics import RelicBoard
 from nonebot_plugin_aawarframe.models.trend import TrendBoard, TrendPeriod, TrendPoint
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
@@ -1272,3 +1272,213 @@ def test_claude_trend_template_uses_shared_base_and_feature_styles():
     assert "{% include 'shared/features/trend-claude.css' %}" in source
     renderer.environment.get_template("trend/claude.html")
     renderer.environment.get_template("shared/features/trend-claude.css")
+
+
+def _claude_operation_task(
+    number: int,
+    mission: str,
+    *,
+    node: str = "水星接合点",
+    planet: str = "水星",
+    modifier: str = "",
+) -> OperationTask:
+    return OperationTask(
+        number=number,
+        mission=mission,
+        node=node,
+        planet=planet,
+        modifier=modifier,
+    )
+
+
+def test_claude_sortie_template_renders_reward_countdown_and_ordered_tasks():
+    renderer = CardRenderer()
+    card = Card(
+        title="每日突击",
+        source="fixture",
+        stale=True,
+        operation_board=OperationBoard(
+            kind="sortie",
+            boss="Tyl Regor",
+            faction="Grineer",
+            reward="赤毒 · 600",
+            tone="gold",
+            expiry=datetime(2026, 12, 9, 20, 0, tzinfo=timezone.utc),
+            remaining="2 小时 15 分钟",
+            tasks=[
+                _claude_operation_task(3, "防御", modifier="敌人护盾增强"),
+                _claude_operation_task(1, "歼灭"),
+                _claude_operation_task(2, "间谍", node="雅兰达中继站"),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("sortie/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "Tyl Regor" in html
+    assert "Grineer" in html
+    assert "赤毒 · 600" in html
+    assert "operation-reward--gold" in html
+    assert "2 小时 15 分钟" in html
+    assert "刷新" in html
+    assert html.index("歼灭") < html.index("间谍") < html.index("防御")
+    assert "敌人护盾增强" in html
+    assert "雅兰达中继站" in html
+    assert "operation-task__modifier" not in html.split("歼灭", 1)[1].split("间谍", 1)[0]
+    assert "数据暂未更新" in html
+    assert "By. Aameow" in html
+
+
+def test_claude_archon_template_renders_blue_shard_and_optional_modifiers():
+    renderer = CardRenderer()
+    card = Card(
+        title="执刑官猎杀",
+        source="fixture",
+        operation_board=OperationBoard(
+            kind="archon",
+            boss="Nira",
+            faction="Sentient",
+            reward="蓝色执刑官碎片",
+            tone="blue",
+            remaining="5 天",
+            tasks=[
+                _claude_operation_task(1, "破坏", modifier="敌人护甲增强"),
+                _claude_operation_task(2, "生存"),
+                _claude_operation_task(3, "挖掘", planet="地球"),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("archon/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "执刑官猎杀" in html
+    assert "WEEKLY ARCHON HUNT" in html
+    assert "Nira" in html and "Sentient" in html
+    assert "蓝色执刑官碎片" in html
+    assert "operation-reward--blue" in html
+    assert "5 天" in html
+    assert "敌人护甲增强" in html
+    assert html.count("operation-task__modifier") == 1
+    assert "挖掘" in html and "地球" in html
+
+
+def test_claude_invasions_template_uses_split_custom_progress_and_rewards():
+    renderer = CardRenderer()
+    invasions = [
+        InvasionDisplay(
+            node=f"节点 {index}",
+            planet="土星",
+            mission_type="" if index == 0 else "生存",
+            attacker="Infested" if index == 0 else "Corpus",
+            defender="Grineer",
+            attacker_percent=72.5 if index == 0 else 50.5,
+            defender_percent=27.5 if index == 0 else 49.5,
+            attacker_rewards=["感染者资源"] if index == 0 else ["Forma 蓝图"],
+            defender_rewards=[] if index == 0 else ["Orokin 电池"],
+            infestation=index == 0,
+        )
+        for index in range(7)
+    ]
+    card = Card(
+        title="入侵",
+        source="fixture",
+        stale=True,
+        page_number=2,
+        total_pages=3,
+        operation_board=OperationBoard(kind="invasions", invasions=invasions),
+    )
+
+    html = renderer.environment.get_template("invasions/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert "ACTIVE CONFLICTS" in html
+    assert "7" in html and "项进行中" in html
+    assert 'class="invasion-columns invasion-columns--two"' in html
+    assert html.count('<article class="invasion-card">') == 7
+    assert html.count('<div class="invasion-progress"') == 7
+    assert "<progress" not in html
+    assert "width: 72.5%" in html and "width: 27.5%" in html
+    assert "进攻方 72.5%，防守方 27.5%" in html
+    assert "节点 0" in html and "土星" in html
+    assert "暂缺" in html
+    assert "感染入侵" in html
+    assert "感染者资源" in html
+    assert "无防守方奖励" in html
+    assert "Forma 蓝图" in html and "Orokin 电池" in html
+    assert "2 / 3 页" in html
+    assert "数据暂未更新" in html
+
+
+@pytest.mark.parametrize(
+    ("template", "kind", "empty_text"),
+    [
+        ("sortie/claude.html", "sortie", "当前暂无突击任务"),
+        ("archon/claude.html", "archon", "当前暂无执刑官猎杀任务"),
+        ("invasions/claude.html", "invasions", "当前暂无入侵任务"),
+    ],
+)
+def test_claude_operation_templates_render_empty_states_and_shared_styles(
+    template: str, kind: str, empty_text: str
+):
+    renderer = CardRenderer()
+    card = Card(
+        title="任务",
+        source="fixture",
+        operation_board=OperationBoard(kind=kind),
+    )
+    source, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, template
+    )
+    html = renderer.environment.get_template(template).render(
+        **renderer.template_context(card)
+    )
+
+    assert empty_text in html
+    assert "{% include 'shared/base.css' %}" in source
+    assert "{% include 'shared/features/operations-claude.css' %}" in source
+    renderer.environment.get_template("shared/operations_claude.html")
+    renderer.environment.get_template("shared/features/operations-claude.css")
+
+
+def test_claude_invasions_template_keeps_single_column_for_short_lists():
+    renderer = CardRenderer()
+    card = Card(
+        title="入侵",
+        source="fixture",
+        operation_board=OperationBoard(
+            kind="invasions",
+            invasions=[
+                InvasionDisplay(
+                    node="节点 A",
+                    planet="地球",
+                    mission_type="歼灭",
+                    attacker="Corpus",
+                    defender="Grineer",
+                    attacker_percent=40,
+                    defender_percent=60,
+                ),
+                InvasionDisplay(
+                    node="节点 B",
+                    planet="火星",
+                    mission_type="防御",
+                    attacker="Corpus",
+                    defender="Grineer",
+                    attacker_percent=60,
+                    defender_percent=40,
+                ),
+            ],
+        ),
+    )
+
+    html = renderer.environment.get_template("invasions/claude.html").render(
+        **renderer.template_context(card)
+    )
+
+    assert 'class="invasion-columns"' in html
+    assert "invasion-columns--two" not in html
+    assert html.count('<article class="invasion-card">') == 2
