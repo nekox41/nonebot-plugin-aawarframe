@@ -1,0 +1,307 @@
+/* Claude-inspired market trend chart. */
+:root {
+  color-scheme: light;
+  --background: #f2eee8;
+  --paper: #fcfaf6;
+  --ink: #292722;
+  --muted: #777168;
+  --line: #e7dfd3;
+  --accent: #c36b45;
+  --soft: #f5f0e8;
+}
+
+body.claude-page {
+  width: 1200px;
+  padding: 28px;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(213, 174, 139, .14), transparent 38%),
+    var(--background);
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.claude-page .card {
+  padding: 34px;
+  border: 1px solid #e8dfd2;
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: 0 12px 36px rgba(68, 51, 34, .07);
+}
+
+.claude-page .card__header {
+  align-items: center;
+  margin-bottom: 12px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.claude-page .eyebrow {
+  color: #a16c50;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+}
+
+.claude-page h1 {
+  margin-top: 7px;
+  color: #302b25;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.6px;
+}
+
+.claude-page .header-label {
+  padding: 8px 13px;
+  border: 1px solid #eadbcb;
+  border-radius: 999px;
+  background: #f8f0e7;
+  color: #946044;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.trend-notice {
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border: 1px solid #ecd2bd;
+  border-left: 4px solid var(--accent);
+  border-radius: 9px;
+  background: #fbf1e8;
+  color: #8f5034;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.trend-item {
+  display: flex;
+  align-items: center;
+  min-height: 104px;
+  padding: 5px 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.trend-item__details {
+  min-width: 0;
+  flex: 1;
+}
+
+.trend-kicker,
+.trend-period__eyebrow {
+  color: #a16c50;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 1.8px;
+}
+
+.trend-item__details h2 {
+  margin: 7px 0 0;
+  color: #302b25;
+  font-size: 31px;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.trend-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.trend-context span {
+  padding: 4px 10px;
+  border: 1px solid #eadbcb;
+  border-radius: 999px;
+  background: #f8f2e9;
+  color: #8e6549;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trend-period {
+  margin-top: 24px;
+  padding: 22px 23px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(155deg, #fffdfa 0%, #faf6ef 100%);
+}
+
+.trend-period__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.trend-period__header h2 {
+  margin-top: 4px;
+  color: #38322b;
+  font-size: 25px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.trend-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.trend-summary__metric {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 15px;
+  border: 1px solid #eee5d9;
+  border-radius: 11px;
+  background: rgba(255, 253, 249, .85);
+}
+
+.trend-summary__metric > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.trend-summary__metric strong {
+  color: #4c6655;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-summary__metric--average strong {
+  color: var(--accent);
+}
+
+.trend-summary__metric small {
+  color: #9b806c;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trend-chart-panel {
+  margin-top: 15px;
+  padding: 10px 10px 3px;
+  overflow: hidden;
+  border: 1px solid #eee6da;
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 253, 249, .96), rgba(248, 244, 237, .92));
+}
+
+.trend-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.trend-axis,
+.trend-axis-title {
+  fill: #82796e;
+  font-size: 21px;
+  font-family: inherit;
+}
+
+.trend-axis-title {
+  fill: #51483e;
+  font-weight: 700;
+}
+
+.trend-grid {
+  stroke: #e8dfd3;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+
+.trend-grid--volume {
+  stroke-dasharray: none;
+}
+
+.trend-price-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trend-price-dot {
+  fill: var(--accent);
+  stroke: #fffaf4;
+  stroke-width: 2;
+}
+
+.trend-volume-bar {
+  fill: var(--accent);
+  opacity: .22;
+}
+
+.trend-empty {
+  margin-top: 15px;
+  padding: 24px 16px;
+  border: 1px dashed #ded4c6;
+  border-radius: 12px;
+  background: #f8f4ee;
+  color: var(--muted);
+  font-size: 16px;
+  text-align: center;
+}
+
+.trend-empty--board {
+  margin-top: 24px;
+  padding: 32px 16px;
+  font-size: 18px;
+}
+
+.claude-page .notes {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-page .note {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.claude-page .card__footer {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.claude-page .footer-meta {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.claude-page .signature {
+  color: #a65f40;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+@media (max-width: 850px) {
+  .trend-period {
+    padding: 17px 14px 13px;
+  }
+
+  .trend-summary__metric strong {
+    font-size: 22px;
+  }
+
+  .trend-chart-panel {
+    padding: 5px 3px 0;
+  }
+}
