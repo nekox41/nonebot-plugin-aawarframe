@@ -45,7 +45,7 @@ async def test_render_concurrency_cache_and_singleflight(monkeypatch):
 
     async def render(html, **kwargs):
         nonlocal running, maximum, calls
-        assert kwargs["width"] == 800
+        assert kwargs["width"] == 1200
         calls += 1
         running += 1
         maximum = max(maximum, running)
@@ -185,10 +185,6 @@ async def test_render_cache_uses_stable_data_and_ten_second_time_buckets(monkeyp
 
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
 
-    async def fit(self, document):
-        return document, 800, 100
-
-    monkeypatch.setattr(CardRenderer, "_fit_document", fit)
     monkeypatch.setattr(CardRenderer, "_encode_webp", AsyncMock(return_value=b"webp"))
     expiry = now[0] + timedelta(minutes=5)
 
@@ -360,24 +356,19 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
         ),
     ],
 )
-async def test_compact_commands_round_fractional_viewport_dimensions(monkeypatch, card):
+async def test_compact_cards_use_fixed_viewport_and_natural_height(monkeypatch, card):
     import nonebot_plugin_htmlrender
 
     render = AsyncMock(return_value=b"png")
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
     monkeypatch.setattr(CardRenderer, "_encode_webp", AsyncMock(return_value=b"webp"))
 
-    async def fit(self, document):
-        # 模拟 DOM 文本测量返回的亚像素宽高，确保截图入口始终拿到整数。
-        return document, 1245.75, 678.25
-
-    monkeypatch.setattr(CardRenderer, "_fit_document", fit)
     renderer = CardRenderer()
     try:
         assert await renderer.render(card) == [b"webp"]
         kwargs = render.await_args.kwargs
-        assert kwargs["width"] == 1246 and type(kwargs["width"]) is int
-        assert kwargs["height"] == 679 and type(kwargs["height"]) is int
+        assert kwargs["width"] == 1200
+        assert kwargs["height"] is None
     finally:
         await renderer.close()
 
