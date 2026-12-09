@@ -14,7 +14,15 @@
 </head>
 <body class="{% if card.source == 'AAWarframe · 订阅提醒' %}subscription-page{% endif %}">
 <main class="card{% if card.fissure_mode %} card--fissures{% endif %}">
-  {{ card_header(card, '{% if card.nightwave_mode %}午夜电波{% elif card.archimedea_mode %}科研轮换{% elif card.cycle_items %}环境周期{% elif card.fissure_mode == 'railjack' %}九重天裂缝{% elif card.fissure_mode == 'steel' %}钢铁裂缝{% elif card.fissure_mode %}虚空裂缝{% elif card.source == 'AAWarframe · 订阅提醒' %}订阅提醒{% else %}游戏查询{% endif %}') }}
+  {% set feature_label = '游戏查询' %}
+{% if card.nightwave_mode %}{% set feature_label = '午夜电波' %}
+{% elif card.archimedea_mode %}{% set feature_label = '科研轮换' %}
+{% elif card.cycle_items %}{% set feature_label = '环境周期' %}
+{% elif card.fissure_mode == 'railjack' %}{% set feature_label = '九重天裂缝' %}
+{% elif card.fissure_mode == 'steel' %}{% set feature_label = '钢铁裂缝' %}
+{% elif card.fissure_mode %}{% set feature_label = '虚空裂缝' %}
+{% elif card.source == 'AAWarframe · 订阅提醒' %}{% set feature_label = '订阅提醒' %}{% endif %}
+{{ card_header(card, feature_label) }}
   <div class="card__content">
   {% if card.stale %}<p class="notice notice--warning">暂未更新，当前显示上次记录。</p>{% endif %}
   
