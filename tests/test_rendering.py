@@ -1372,7 +1372,7 @@ def test_claude_archon_template_renders_blue_shard_and_optional_modifiers():
     assert "operation-reward--blue" in html
     assert "5 天" in html
     assert "敌人护甲增强" in html
-    assert html.count("operation-task__field--modifier") == 1
+    assert html.count('class="operation-task__field operation-task__field--modifier"') == 1
     assert "挖掘" in html and "地球" in html
 
 
