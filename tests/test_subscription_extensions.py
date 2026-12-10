@@ -296,8 +296,13 @@ async def test_riven_watcher_baseline_then_new_auction(tmp_path, monkeypatch):
     await service._tick(now)
     assert service.store.claim_due(now, {"bot"}, protocol="onebot") == []
     rows.append(listing("new"))
-    later = now + timedelta(minutes=3)
+    before_due = now + timedelta(minutes=9, seconds=59)
+    await service._tick(before_due)
+    assert provider.search.await_count == 1
+    assert service.store.claim_due(before_due, {"bot"}, protocol="onebot") == []
+    later = now + timedelta(minutes=10)
     await service._tick(later)
+    assert provider.search.await_count == 2
     deliveries = service.store.claim_due(later, {"bot"}, protocol="onebot")
     assert len(deliveries) == 1
     assert deliveries[0].rule["positives"] == ["damage"]

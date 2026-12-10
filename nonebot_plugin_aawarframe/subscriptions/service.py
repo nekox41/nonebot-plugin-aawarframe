@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 UTC = timezone.utc
 BEIJING = timezone(timedelta(hours=8))
 MARKET_INTERVAL = timedelta(minutes=1)
-RIVEN_INTERVAL = timedelta(minutes=3)
+RIVEN_INTERVAL = timedelta(minutes=10)
 
 
 class SubscriptionService:
@@ -132,6 +132,8 @@ class SubscriptionService:
                 message += "\n所有 S 级仲裁将在开始前固定 15 分钟提醒。"
             elif spec.kind == "market_user":
                 message += "\n出现同规格且价格更低的新卖单时提醒。"
+            elif spec.kind == "riven":
+                message += "\n每 10 分钟查询一次紫卡市场，首次检查建立基线。之后发现符合条件的新挂单时提醒。"
             else:
                 message += "\n首次检查建立基线；之后发现新的符合条件事件才提醒。"
             return message
