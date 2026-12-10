@@ -119,7 +119,7 @@ async def test_render_concurrency_cache_and_singleflight(monkeypatch):
 
     async def render(html, **kwargs):
         nonlocal running, maximum, calls
-        assert kwargs["width"] == 1200
+        assert kwargs["width"] == 1000
         calls += 1
         running += 1
         maximum = max(maximum, running)
@@ -354,14 +354,16 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
 
 
 @pytest.mark.parametrize(
-    "card",
+    ("card", "width"),
     [
         pytest.param(
             Card(title="裂缝", source="fixture", fissure_mode="normal", page_number=1, total_pages=1),
+            1200,
             id="裂缝",
         ),
         pytest.param(
             Card(title="地球", source="fixture", bounty_mode=True, page_number=1, total_pages=1),
+            1000,
             id="地球赏金",
         ),
         pytest.param(
@@ -372,6 +374,7 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
                 page_number=1,
                 total_pages=1,
             ),
+            1000,
             id="词条",
         ),
         pytest.param(
@@ -382,6 +385,7 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
                 page_number=1,
                 total_pages=1,
             ),
+            1200,
             id="遗物",
         ),
         pytest.param(
@@ -405,6 +409,7 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
                 page_number=1,
                 total_pages=1,
             ),
+            1200,
             id="入侵",
         ),
         pytest.param(
@@ -422,11 +427,12 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
                 page_number=1,
                 total_pages=1,
             ),
+            1200,
             id="周期卡片",
         ),
     ],
 )
-async def test_compact_cards_use_fixed_viewport_and_natural_height(monkeypatch, card):
+async def test_cards_use_their_template_width_and_natural_height(monkeypatch, card, width):
     import nonebot_plugin_htmlrender
 
     render = AsyncMock(return_value=b"jpeg")
@@ -436,7 +442,7 @@ async def test_compact_cards_use_fixed_viewport_and_natural_height(monkeypatch, 
     try:
         assert await renderer.render(card) == [b"jpeg"]
         kwargs = render.await_args.kwargs
-        assert kwargs["width"] == 1200
+        assert kwargs["width"] == width
         assert kwargs["height"] is None
     finally:
         await renderer.close()
@@ -522,7 +528,7 @@ async def test_jpeg_render_passes_native_format_and_quality(monkeypatch):
         kwargs = render.await_args.kwargs
         assert kwargs["image_format"] == "jpeg"
         assert kwargs["quality"] == 92
-        assert kwargs["width"] == 1200
+        assert kwargs["width"] == 1000
         assert kwargs["height"] is None
     finally:
         await renderer.close()
@@ -1102,15 +1108,30 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
     assert "market-orders__unit-price" in html
 
 
-async def test_riven_market_jpeg_uses_its_card_width(monkeypatch):
+@pytest.mark.parametrize(
+    ("feature", "width"),
+    [
+        ("arbitration", 1000), ("archimedea", 1000), ("archon", 1200), ("attributes", 1000),
+        ("bounties", 1000), ("card", 1000), ("challenge_bounties", 1000), ("commands", 1000),
+        ("cycles", 1200), ("fissures", 1200), ("invasions", 1200), ("market", 1000),
+        ("nightwave", 1000), ("parts", 1200), ("railjack_fissures", 1200), ("relics", 1200),
+        ("riven_analysis", 1000), ("riven_market", 1000), ("riven_values", 1000),
+        ("sortie", 1200), ("steel_fissures", 1200), ("trend", 1200), ("void_trader", 1000),
+        ("weekly", 1000), ("weekly_incarnons", 1220),
+    ],
+)
+async def test_jpeg_viewport_matches_card_template(monkeypatch, feature, width):
     import nonebot_plugin_htmlrender
 
     screenshot = AsyncMock(return_value=b"jpeg")
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", screenshot)
     renderer = CardRenderer()
+    card = get_preview_card("weekly" if feature == "weekly_incarnons" else feature)
+    if feature == "weekly_incarnons":
+        card.sections[0].columns = ["轮换周", "武器一", "武器二", "武器三", "武器四", "武器五"]
     try:
-        assert await renderer.render(get_preview_card("riven_market")) == [b"jpeg"]
-        assert screenshot.await_args.kwargs["width"] == 1000
+        assert await renderer.render(card) == [b"jpeg"]
+        assert screenshot.await_args.kwargs["width"] == width
     finally:
         await renderer.close()
 

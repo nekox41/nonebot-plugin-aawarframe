@@ -20,9 +20,15 @@ from .charts import trend_chart
 from .viewmodels import paginate
 
 ROOT = Path(__file__).parent
-RENDER_CACHE_VERSION = 9
+RENDER_CACHE_VERSION = 10
 RENDER_WIDTH = 1200
-RIVEN_MARKET_RENDER_WIDTH = 1000
+COMPACT_RENDER_WIDTH = 1000
+INCARNON_RENDER_WIDTH = 1220
+COMPACT_FEATURES = frozenset({
+    "arbitration", "archimedea", "attributes", "bounties", "card",
+    "challenge_bounties", "commands", "market", "nightwave", "riven_analysis",
+    "riven_market", "riven_values", "void_trader", "weekly",
+})
 MAX_IMAGE_BYTES = 20_000_000
 JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 70)
 VOLATILE_FIELDS = {
@@ -331,11 +337,12 @@ class CardRenderer:
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
 
-                        width = (
-                            RIVEN_MARKET_RENDER_WIDTH
-                            if self._feature_name(current_page) == "riven_market"
-                            else RENDER_WIDTH
-                        )
+                        feature = self._feature_name(current_page)
+                        width = COMPACT_RENDER_WIDTH if feature in COMPACT_FEATURES else RENDER_WIDTH
+                        if feature == "weekly" and any(
+                            len(section.columns) == 6 for section in current_page.sections
+                        ):
+                            width = INCARNON_RENDER_WIDTH
                         for quality in JPEG_QUALITY_LEVELS:
                             image = await render_html(
                                 document,
