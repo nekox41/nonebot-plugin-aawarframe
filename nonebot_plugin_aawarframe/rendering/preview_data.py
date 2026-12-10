@@ -9,6 +9,8 @@ from ..models.common import (
     FissureDisplay,
     RivenAnalysisEntry,
     Section,
+    SubscriptionKind,
+    SubscriptionNotice,
 )
 from ..models.market import MarketBoard, MarketUser, Order
 from ..models.operations import InvasionDisplay, OperationBoard, OperationTask
@@ -214,6 +216,20 @@ PREVIEW_CARDS: dict[str, Card] = {
         bounty_items=[_bounty(challenge=True)],
     ),
 }
+
+
+for kind, title, detail in (
+    (SubscriptionKind.CETUS_NIGHT, "夜灵平野即将进入黑夜", "预计北京时间 11-21 02:00 进入黑夜"),
+    (SubscriptionKind.FISSURE, "发现钢铁裂缝", "中纪 · 塞德娜 / Hydron · 防御 · 北京时间 02:00 结束"),
+    (SubscriptionKind.ARBITRATION, "S 级仲裁将在15分钟后开始", "S 级 · 挖掘 · 地球 / Everest · 北京时间 11-21 02:00 开始"),
+    (SubscriptionKind.BOUNTY, "扎里曼高效赏金已出现", "歼灭 · 消灭指定目标 · 11-21 02:00 结束"),
+    (SubscriptionKind.AYA, "地球平原阿耶速刷任务已出现", "帐篷 A：解放营地；帐篷 B：破坏补给 · 本轮 02:00 结束"),
+    (SubscriptionKind.MARKET_USER, "Market 卖单已失去最低价位置", "Saryn Prime · 我的卖价 120 白金 · 当前其他玩家最低 110 白金"),
+    (SubscriptionKind.RIVEN, "发现低于价格上限的紫卡", "伯斯顿 Prime · 150 白金 · TennoSeller"),
+):
+    PREVIEW_CARDS[f"subscription_{kind.value}"] = _card(
+        title, subscription_notice=SubscriptionNotice(kind=kind, detail=detail, event_at=LATER)
+    )
 
 
 def get_preview_card(feature: str) -> Card:

@@ -6,11 +6,13 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from nonebot_plugin_aawarframe.models.common import Snapshot
+from nonebot_plugin_aawarframe.models.common import Snapshot, SubscriptionKind
+from nonebot_plugin_aawarframe.rendering.preview_data import get_preview_card
+from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 from nonebot_plugin_aawarframe.subscriptions.rules import parse_rule
 from nonebot_plugin_aawarframe.subscriptions.service import SubscriptionService
 from nonebot_plugin_aawarframe.subscriptions.sources import arbitration_events, fissure_events
-from nonebot_plugin_aawarframe.subscriptions.store import SubscriptionStore
+from nonebot_plugin_aawarframe.subscriptions.store import Delivery, SubscriptionStore
 from nonebot_plugin_aawarframe.subscriptions.targets import (
     aya_events,
     efficient_bounty_events,
@@ -317,3 +319,45 @@ def test_subscription_card_renders_with_notification_header():
     assert 'class="claude-group subscription-event"' in rendered
     assert "<h1>发现新虚空裂缝</h1>" in rendered
     assert "古纪生存" in rendered
+
+
+@pytest.mark.parametrize("kind", list(SubscriptionKind))
+async def test_subscription_delivery_shows_only_the_triggered_event(tmp_path, kind):
+    service = SubscriptionService(tmp_path, SimpleNamespace())
+    preview = get_preview_card(f"subscription_{kind.value}")
+    notice = preview.subscription_notice
+    now = notice.event_at - timedelta(minutes=15)
+    try:
+        unrelated, _ = service.store.subscribe(
+            "bot", "100", "200", "market_user",
+            {"user": "hidden", "name": "OtherMarketSeller"},
+        )
+        service.store.set_status(unrelated.id, "OtherSubscriptionStatus")
+        delivery = Delivery(
+            id=1, subscription_id=999, bot_id="bot", group_id="100", user_id="200",
+            event_at=notice.event_at, attempts=1, kind=kind.value,
+            title=preview.title, detail=notice.detail,
+        )
+        renderer = CardRenderer()
+        card = service._notification_card(delivery, now)
+        try:
+            assert renderer._template_name(card) == f"subscription_{kind.value}/claude.html"
+            html = renderer.html(card)
+        finally:
+            await renderer.close()
+        assert f"<h1>{preview.title}</h1>" in html
+        assert html.count('<section class="subscription-detail">') == 1
+        if kind == SubscriptionKind.CETUS_NIGHT:
+            assert "02:00" in html
+        else:
+            separator = "；" if kind == SubscriptionKind.AYA else " · "
+            assert notice.detail.split(separator, 1)[0] in html
+
+        message = await service.prepare_delivery(delivery, now)
+        assert [segment.type for segment in message] == ["at", "text"]
+        text = message[1].data["text"]
+        assert preview.title in text and notice.detail in text
+        for fragment in ("其他订阅", "OtherMarketSeller", "OtherSubscriptionStatus"):
+            assert fragment not in html and fragment not in text
+    finally:
+        await service.close()

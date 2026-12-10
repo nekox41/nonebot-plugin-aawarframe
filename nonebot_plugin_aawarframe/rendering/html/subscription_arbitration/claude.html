@@ -1,0 +1,6 @@
+{% extends 'shared/subscription_layout.html' %}
+{% from 'shared/subscription_details.html' import details %}
+{% block event %}
+  <h2>仲裁排期</h2>
+  {{ details(card.subscription_notice.detail) }}
+{% endblock %}

@@ -1,4 +1,4 @@
-"""QQ 群订阅：单一调度器、去重事件、图片提醒与其他订阅状态。"""
+"""QQ 群订阅：单一调度器、去重事件与图片提醒。"""
 
 import asyncio
 import logging
@@ -9,7 +9,7 @@ from urllib.parse import quote
 from ..commands.parsing import parse_riven_market
 from ..localization.riven_attributes import allowed, attributes
 from ..localization.rivens import resolve_riven_weapon
-from ..models.common import Card, Section
+from ..models.common import Card, Section, SubscriptionKind, SubscriptionNotice
 from ..models.errors import UserInputError
 from ..models.riven_market import RivenMarketQuery
 from ..protocols.message import Message, MessageSegment
@@ -22,7 +22,7 @@ from .rules import (
     parse_rule,
 )
 from .sources import arbitration_events, fissure_events
-from .store import Subscription, SubscriptionStore
+from .store import Delivery, Subscription, SubscriptionStore
 from .targets import aya_events, efficient_bounty_events, market_rank_events, riven_events
 
 logger = logging.getLogger(__name__)
@@ -361,43 +361,32 @@ class SubscriptionService:
                 for sub in group:
                     self.store.set_status(sub.id, "紫卡市场暂不可用")
 
-    def _notification_card(self, delivery, now: datetime) -> Card:
-        subscriptions = self.store.list_for(
-            delivery.bot_id, delivery.group_id, delivery.user_id
-        )
-        statuses = self.store.statuses_for(
-            delivery.bot_id, delivery.group_id, delivery.user_id
-        )
-        others = [
-            [f"#{sub.number} {sub.label}", statuses.get(sub.id, "等待检查")]
-            for sub in subscriptions if sub.id != delivery.subscription_id
-        ]
+    def _notification_card(self, delivery: Delivery, now: datetime) -> Card:
+        title = delivery.title or "订阅提醒"
+        detail = delivery.detail
+        if delivery.kind == SubscriptionKind.CETUS_NIGHT:
+            title = delivery.title or "夜灵平野即将进入黑夜"
+            detail = detail or (
+                f"北京时间 {delivery.event_at.astimezone(BEIJING):%m-%d %H:%M} 进入黑夜"
+                f" · 提前 {CETUS_LEAD_MINUTES} 分钟提醒"
+            )
         card = Card(
-            title=delivery.title or "夜灵平野即将进入黑夜",
+            title=title,
             source="AAWarframe · 订阅提醒",
             fetched_at=now,
-            sections=[
-                Section(
-                    title="本次触发",
-                    columns=["事件", "当前信息"],
-                    rows=[[delivery.title or "夜灵平野黑夜",
-                           delivery.detail or (
-                               "预计北京时间 "
-                               f"{delivery.event_at.astimezone(BEIJING):%m-%d %H:%M} "
-                               "进入黑夜 · 提前15分钟"
-                           )]],
-                    highlighted_rows=[0],
-                ),
-                Section(
-                    title=f"你的其他订阅（{len(others)}）",
-                    columns=["订阅项目", "当前状态"],
-                    rows=others[:9],
-                    notes=[] if others else ["当前没有其他订阅。"],
-                ),
-            ],
+            page_number=1,
+            total_pages=1,
         )
-        # 一张图片完整展示所有订阅，避免默认卡片自动分页。
-        card.page_number = card.total_pages = 1
+        try:
+            kind = SubscriptionKind(delivery.kind)
+        except ValueError:
+            # Pending rows from retired rules can still carry a valid event.
+            if detail:
+                card.sections = [Section(title="本次触发", rows=[[detail]])]
+        else:
+            card.subscription_notice = SubscriptionNotice(
+                kind=kind, detail=detail, event_at=delivery.event_at
+            )
         return card
 
     async def prepare_delivery(self, delivery, now: datetime) -> Message:

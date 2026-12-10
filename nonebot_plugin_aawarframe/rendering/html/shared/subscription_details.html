@@ -1,0 +1,11 @@
+{% macro details(detail, separator=' · ') -%}
+{% if detail %}
+<ul class="subscription-details">
+  {% for value in detail.split(separator) %}
+  <li>{{ value }}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="claude-empty">暂无事件详情。</p>
+{% endif %}
+{%- endmacro %}

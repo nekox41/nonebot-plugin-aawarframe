@@ -124,6 +124,8 @@ class CardRenderer:
         }
 
     def _feature_name(self, card: Card) -> str:
+        if card.subscription_notice:
+            return f"subscription_{card.subscription_notice.kind.value}"
         if card.analysis_mode:
             return "riven_analysis"
         if card.parts_board:
@@ -278,7 +280,8 @@ class CardRenderer:
     def _pages(card: Card) -> list[Card]:
         # 显式分页和专用卡片各渲染一张图片，保留任务顺序与完整信息。
         single_page = (
-            card.analysis_mode
+            card.subscription_notice
+            or card.analysis_mode
             or card.relic_board
             or card.trend_board
             or card.attribute_rows
@@ -338,7 +341,8 @@ class CardRenderer:
                         from nonebot_plugin_htmlrender import render_html
 
                         feature = self._feature_name(current_page)
-                        width = COMPACT_RENDER_WIDTH if feature in COMPACT_FEATURES else RENDER_WIDTH
+                        compact = feature in COMPACT_FEATURES or current_page.subscription_notice
+                        width = COMPACT_RENDER_WIDTH if compact else RENDER_WIDTH
                         if feature == "weekly" and any(
                             len(section.columns) == 6 for section in current_page.sections
                         ):

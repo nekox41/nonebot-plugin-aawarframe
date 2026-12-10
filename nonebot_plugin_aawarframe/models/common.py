@@ -81,7 +81,24 @@ class FissureDisplay(BaseModel):
     urgent: bool = False
 
 
+class SubscriptionKind(StrEnum):
+    CETUS_NIGHT = "cetus_night"
+    FISSURE = "fissure"
+    ARBITRATION = "arbitration"
+    BOUNTY = "bounty"
+    AYA = "aya"
+    MARKET_USER = "market_user"
+    RIVEN = "riven"
+
+
+class SubscriptionNotice(BaseModel):
+    kind: SubscriptionKind
+    detail: str = ""
+    event_at: datetime
+
+
 class Card(BaseModel):
+    subscription_notice: SubscriptionNotice | None = None
     analysis_mode: bool = False
     analysis_entries: list[RivenAnalysisEntry] = Field(default_factory=list)
     parts_board: PartsBoard | None = None
@@ -133,6 +150,8 @@ class Card(BaseModel):
         if self.command_names:
             return "\n".join(self.command_names)
         lines = [self.title]
+        if self.subscription_notice and self.subscription_notice.detail:
+            lines.append(self.subscription_notice.detail)
         if self.parts_board:
             for part in self.parts_board.parts:
                 lines.append(f"{part.name} ×{part.quantity}")

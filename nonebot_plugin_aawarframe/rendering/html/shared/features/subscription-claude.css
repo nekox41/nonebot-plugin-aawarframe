@@ -1,0 +1,41 @@
+.subscription-notice { --event-color: #984923; --event-bg: #f8ebe0; }
+.subscription-notice--cetus_night { --event-color: #594975; --event-bg: #efebf5; }
+.subscription-notice--fissure { --event-color: #315778; --event-bg: #eaf1f5; }
+.subscription-notice--arbitration { --event-color: #79531b; --event-bg: #f7efda; }
+.subscription-notice--bounty { --event-color: #8b4934; --event-bg: #f6eae2; }
+.subscription-notice--aya { --event-color: #27634c; --event-bg: #e9f2ed; }
+.subscription-notice--market_user { --event-color: #335b62; --event-bg: #e7f1f0; }
+.subscription-notice--riven { --event-color: #6d4682; --event-bg: #f1eaf5; }
+
+.subscription-detail {
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--event-color);
+  border-radius: 12px;
+  background: var(--event-bg);
+}
+
+.subscription-detail h2 { color: var(--event-color); }
+.subscription-detail time {
+  display: block;
+  margin: 8px 0 4px;
+  color: var(--event-color);
+  font-size: 36px;
+  font-weight: 750;
+}
+
+.subscription-details {
+  display: grid;
+  gap: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.subscription-details li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.subscription-details li:first-child { font-weight: 700; }

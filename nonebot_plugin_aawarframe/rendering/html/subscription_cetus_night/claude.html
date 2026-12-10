@@ -1,0 +1,6 @@
+{% extends 'shared/subscription_layout.html' %}
+{% block event %}
+  <h2>黑夜开始</h2>
+  <time datetime="{{ card.subscription_notice.event_at.isoformat() }}">{{ (card.subscription_notice.event_at | beijing).strftime('%m-%d %H:%M') }}</time>
+  <p>北京时间 · 提前 15 分钟提醒</p>
+{% endblock %}
