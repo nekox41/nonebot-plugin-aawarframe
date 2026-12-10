@@ -1,0 +1,29 @@
+{% macro details(detail, separator=' · ') -%}
+{% if detail %}
+<ul class="subscription-details">
+  {% for value in detail.split(separator) %}
+  <li>{{ value }}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="claude-empty">暂无事件详情。</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro task_details(mission, rating_label, rating, location, schedule) -%}
+<dl class="subscription-task">
+  <div>
+    <dt>任务类型</dt>
+    <dd>{{ mission }}</dd>
+  </div>
+  <div>
+    <dt>{{ rating_label }}</dt>
+    <dd><span class="subscription-tag">{{ rating }}</span></dd>
+  </div>
+  <div>
+    <dt>地点</dt>
+    <dd>{{ location }}</dd>
+  </div>
+</dl>
+<p class="subscription-schedule">{{ schedule }}</p>
+{%- endmacro %}

@@ -6,10 +6,14 @@ import asyncio
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from math import isfinite
+from pathlib import Path
 from time import monotonic
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
+
+from .market_queue import MarketRequestQueue
 
 
 class RateLimitError(RuntimeError):
@@ -17,7 +21,7 @@ class RateLimitError(RuntimeError):
 
 
 class RateLimiter:
-    def __init__(self, interval: float = 0.5):
+    def __init__(self, interval: float = 0.35):
         self.interval = interval
         self.next_request = 0.0
         self.lock = asyncio.Lock()
@@ -30,6 +34,9 @@ class RateLimiter:
                     raise RateLimitError("上游正在限流冷却，请稍后重试")
                 await asyncio.sleep(delay)
             self.next_request = monotonic() + self.interval
+
+    def mark_dispatch(self) -> None:
+        self.defer(self.interval)
 
     def defer(self, seconds: float) -> None:
         self.next_request = max(self.next_request, monotonic() + seconds)
@@ -55,6 +62,7 @@ class HttpClient:
         *,
         client: httpx.AsyncClient | None = None,
         proxy: str | None = None,
+        market_queue_path: Path | None = None,
     ):
         self.client = client or httpx.AsyncClient(
             timeout=timeout,
@@ -65,15 +73,21 @@ class HttpClient:
             limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
         )
         self.market_limiter = RateLimiter()
+        self.market_queue = MarketRequestQueue(
+            market_queue_path,
+            self.market_limiter.wait,
+            self.market_limiter.mark_dispatch,
+            self.client.get,
+        )
 
     async def get_response(
         self, url: str, *, market: bool = False, headers: dict[str, str] | None = None
     ) -> httpx.Response:
+        market = market or urlsplit(url).hostname in {"api.warframe.market", "warframe.market"}
+        send = self.market_queue.request if market else self.client.get
         for attempt in range(3):
-            if market:
-                await self.market_limiter.wait()
             try:
-                response = await self.client.get(url, headers=headers)
+                response = await send(url, headers=headers)
                 if response.status_code == 429:
                     delay = retry_after(response.headers.get("Retry-After"), 2**attempt)
                     if market:
@@ -100,4 +114,5 @@ class HttpClient:
         return response.json()
 
     async def close(self) -> None:
+        await self.market_queue.close()
         await self.client.aclose()

@@ -62,7 +62,11 @@ class Runtime:
         )
         # app_config 是网络超时的权威来源；缓存 TTL 已固定，不再从旧 Control 配置读取。
         self.control.settings.options.http_timeout = self.config.aawarframe_http_timeout
-        self.http = HttpClient(30, proxy=str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None)
+        self.http = HttpClient(
+            30,
+            proxy=str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None,
+            market_queue_path=config.aawarframe_cache_dir / "market-http-queue.sqlite3",
+        )
         # 普通 HTTP 请求共用网络代理；Wiki 使用独立直连客户端。
         self.world_http = self.http
         self.world_provider = WorldStateProvider(self.http, config.aawarframe_cache_dir)
@@ -89,9 +93,12 @@ class Runtime:
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
         self.renderer = CardRenderer(config.aawarframe_render_concurrency)
         self.subscriptions = SubscriptionService(
-            config.aawarframe_cache_dir, self.world_provider,
-            arbitration=self.arbitration, market=self.market,
-            riven_market=self.riven_market, renderer=self.renderer,
+            config.aawarframe_cache_dir,
+            self.world_provider,
+            arbitration=self.arbitration,
+            market=self.market,
+            riven_market=self.riven_market,
+            renderer=self.renderer,
         )
         self.control.apply = self.apply_options
         self.apply_options(self.control.settings.options)
@@ -100,8 +107,6 @@ class Runtime:
         self.http.client.timeout = httpx.Timeout(options.http_timeout)
         self.wiki_http.client.timeout = httpx.Timeout(options.http_timeout)
         self.world_provider.cache.ttl = 300
-        self.market_provider.cache.ttl = 60
-        self.market_provider.statistics_cache.ttl = 60
         self.riven_market_provider.cache.ttl = 60
 
     def apply_runtime_config(self):
@@ -109,8 +114,6 @@ class Runtime:
         self.http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
         self.wiki_http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
         self.world_provider.cache.ttl = 300
-        self.market_provider.cache.ttl = 60
-        self.market_provider.statistics_cache.ttl = 60
         self.riven_market_provider.cache.ttl = 60
 
     async def start(self) -> None:
@@ -162,7 +165,6 @@ class Runtime:
             logger.exception("关闭 SQLite 注册表失败")
         finally:
             configure_grq(None)
-
 
 
 _runtime: Runtime | None = None

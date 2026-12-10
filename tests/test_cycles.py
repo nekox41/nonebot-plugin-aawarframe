@@ -86,7 +86,7 @@ def test_cycle_template_escapes_names_and_has_signature():
     card.cycle_items[0] = CycleDisplay(name="<script>bad()</script>", state="白天", available=False)
     html = CardRenderer().html(card)
     assert "<script>" not in html and "&lt;script&gt;" in html
-    assert "By. Aameow" in html and "北京时间" in html
+    assert "By. Aameow" in html and "北京时间" not in html
     assert "官方希图斯赏金结束时间推算" not in html
 
 

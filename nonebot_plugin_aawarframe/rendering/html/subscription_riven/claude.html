@@ -1,0 +1,34 @@
+{% extends 'shared/subscription_layout.html' %}
+{% from 'shared/subscription_details.html' import details %}
+{% block event %}
+  {% set notice = card.subscription_notice %}
+  {% set fields = notice.detail.rsplit(' · ', 2) %}
+  {% if fields | length == 3 %}
+    <h2>{{ fields[0] }}</h2>
+    <dl class="subscription-values">
+      <div><dt>挂单价格</dt><dd><span class="subscription-tag">{{ fields[1] }}</span></dd></div>
+      <div><dt>卖家</dt><dd>{{ fields[2] }}</dd></div>
+    </dl>
+  {% else %}
+    <h2>符合条件的紫卡挂单</h2>
+    {{ details(notice.detail) }}
+  {% endif %}
+  {% if notice.riven_positive_filters or notice.riven_negative_filter %}
+  <dl class="subscription-filters">
+    {% if notice.riven_positive_filters %}
+    <div>
+      <dt>订阅正面词条</dt>
+      <dd class="claude-chips">
+        {% for name in notice.riven_positive_filters %}<span class="claude-chip filter-positive">{{ name }}</span>{% endfor %}
+      </dd>
+    </div>
+    {% endif %}
+    {% if notice.riven_negative_filter %}
+    <div>
+      <dt>订阅负面词条</dt>
+      <dd><span class="claude-chip filter-negative">{{ notice.riven_negative_filter }}</span></dd>
+    </div>
+    {% endif %}
+  </dl>
+  {% endif %}
+{% endblock %}

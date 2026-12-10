@@ -29,10 +29,11 @@ class MarketProvider:
         self.http = http
         self.catalog_path = cache_dir / "market-items.json"
         self.cache = AsyncTTLCache[Snapshot](60, 60)
+        self.orders_cache = AsyncTTLCache[Snapshot](300, 300)
         self.images = images or ItemImages(http)
         self.owns_images = images is None
         self.catalog_cache = AsyncTTLCache[Snapshot](3600, 86400)
-        self.statistics_cache = AsyncTTLCache[Snapshot](60, 60, max_entries=64)
+        self.statistics_cache = AsyncTTLCache[Snapshot](172800, 172800, max_entries=64)
 
     async def request(
         self, path: str, *, platform: str = "pc", crossplay: bool = True, params: dict | None = None
@@ -120,16 +121,25 @@ class MarketProvider:
                 source=MARKET_URL + "/orders/item/" + slug + "/top",
             )
 
-        return await self.cache.get(key, load)
+        return await self.orders_cache.get(key, load)
 
     async def statistics(self, slug: str) -> Snapshot:
         async def load():
             url = "https://api.warframe.market/v1/items/" + slug + "/statistics"
-            data = await self.http.get_json(url, market=True, headers={"Platform": "pc", "Language": "en"})
-            closed = data.get("payload", {}).get("statistics_closed") if isinstance(data, dict) else None
-            if not isinstance(closed, dict) or any(not isinstance(closed.get(key), list) for key in ("48hours", "90days")):
+            data = await self.http.get_json(
+                url, market=True, headers={"Platform": "pc", "Language": "en"}
+            )
+            closed = (
+                data.get("payload", {}).get("statistics_closed") if isinstance(data, dict) else None
+            )
+            if not isinstance(closed, dict) or any(
+                not isinstance(closed.get(key), list) for key in ("48hours", "90days")
+            ):
                 raise ValueError("Market 成交统计格式异常")
-            return Snapshot(data={key: SALES.validate_python(closed[key]) for key in ("48hours", "90days")}, source=url)
+            return Snapshot(
+                data={key: SALES.validate_python(closed[key]) for key in ("48hours", "90days")},
+                source=url,
+            )
 
         return await self.statistics_cache.get(slug, load)
 
@@ -139,12 +149,20 @@ class MarketProvider:
         path = (localized.icon or localized.thumb) if localized else ""
         url = urljoin("https://warframe.market/static/assets/", path)
         parsed = urlsplit(url)
-        urls = [url] if path and parsed.scheme == "https" and parsed.netloc == "warframe.market" and parsed.path.startswith("/static/assets/") else []
+        urls = (
+            [url]
+            if path
+            and parsed.scheme == "https"
+            and parsed.netloc == "warframe.market"
+            and parsed.path.startswith("/static/assets/")
+            else []
+        )
         return await self.images.get(resource, urls)
 
     async def close(self) -> None:
         if self.owns_images:
             await self.images.close()
         await self.cache.close()
+        await self.orders_cache.close()
         await self.catalog_cache.close()
         await self.statistics_cache.close()

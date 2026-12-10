@@ -1,0 +1,24 @@
+{% extends 'shared/subscription_layout.html' %}
+{% from 'shared/subscription_details.html' import details %}
+{% block event %}
+  <h2>可速刷的帐篷任务</h2>
+  {% set detail = card.subscription_notice.detail %}
+  {% set fields = detail.rsplit(' · ', 1) %}
+  {% if fields | length == 2 %}
+    <ul class="subscription-tents">
+      {% for task in fields[0].split('；') %}
+        {% set tent = task.split('：', 1) %}
+        <li>
+          {% if tent | length == 2 %}
+            <span class="subscription-tag">{{ tent[0] }}</span><strong>{{ tent[1] }}</strong>
+          {% else %}
+            <strong>{{ task }}</strong>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="subscription-schedule">{{ fields[1] }}</p>
+  {% else %}
+    {{ details(detail, '；') }}
+  {% endif %}
+{% endblock %}

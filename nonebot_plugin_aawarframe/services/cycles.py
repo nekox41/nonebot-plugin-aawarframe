@@ -101,7 +101,7 @@ def build_cycle(snapshot: Snapshot, now: datetime, feature: str) -> Card:
         card.sections = [
             Section(
                 title="接下来五次黑夜",
-                columns=["次序", "开始时间（北京时间）"],
+                columns=["次序", "开始时间"],
                 rows=[
                     [
                         f"{i + 1:02}",
@@ -130,7 +130,5 @@ def build_plains(snapshot: Snapshot, now: datetime) -> Card:
     if not any(cycle.available for cycle in card.cycle_items):
         card.status = DataStatus.PARSE_ERROR
     else:
-        card.render_cache_until = min(
-            cycle.expiry for cycle in card.cycle_items if cycle.available
-        )
+        card.render_cache_until = min(cycle.expiry for cycle in card.cycle_items if cycle.available)
     return card

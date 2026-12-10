@@ -1,0 +1,10 @@
+{% extends 'shared/claude_layout.html' %}
+{% block body_class %} subscription-notice subscription-notice--{{ card.subscription_notice.kind.value }}{% endblock %}
+{% block styles %}
+{% include 'shared/features/subscription-claude.css' %}
+{% endblock %}
+{% block content %}
+  <section class="subscription-detail">
+    {% block event %}{% endblock %}
+  </section>
+{% endblock %}

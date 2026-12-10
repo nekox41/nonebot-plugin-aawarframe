@@ -1,0 +1,4 @@
+{% extends 'shared/subscription_layout.html' %}
+{% block event %}
+  <time class="subscription-countdown" datetime="{{ card.subscription_notice.event_at.isoformat() }}">{{ card.subscription_notice.detail }}</time>
+{% endblock %}

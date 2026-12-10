@@ -24,11 +24,24 @@ RENDER_CACHE_VERSION = 10
 RENDER_WIDTH = 1200
 COMPACT_RENDER_WIDTH = 1000
 INCARNON_RENDER_WIDTH = 1220
-COMPACT_FEATURES = frozenset({
-    "arbitration", "archimedea", "attributes", "bounties", "card",
-    "challenge_bounties", "commands", "market", "nightwave", "riven_analysis",
-    "riven_market", "riven_values", "void_trader", "weekly",
-})
+COMPACT_FEATURES = frozenset(
+    {
+        "arbitration",
+        "archimedea",
+        "attributes",
+        "bounties",
+        "card",
+        "challenge_bounties",
+        "commands",
+        "market",
+        "nightwave",
+        "riven_analysis",
+        "riven_market",
+        "riven_values",
+        "void_trader",
+        "weekly",
+    }
+)
 MAX_IMAGE_BYTES = 20_000_000
 JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 70)
 VOLATILE_FIELDS = {
@@ -44,9 +57,7 @@ VOLATILE_FIELDS = {
 def _stable_value(value):
     if isinstance(value, dict):
         return {
-            key: _stable_value(item)
-            for key, item in value.items()
-            if key not in VOLATILE_FIELDS
+            key: _stable_value(item) for key, item in value.items() if key not in VOLATILE_FIELDS
         }
     if isinstance(value, list):
         return [_stable_value(item) for item in value]
@@ -124,6 +135,8 @@ class CardRenderer:
         }
 
     def _feature_name(self, card: Card) -> str:
+        if card.subscription_notice:
+            return f"subscription_{card.subscription_notice.kind.value}"
         if card.analysis_mode:
             return "riven_analysis"
         if card.parts_board:
@@ -180,9 +193,9 @@ class CardRenderer:
             "card": card,
             "page": page or card.page_number or 1,
             "total": total or card.total_pages or 1,
-            "trend_charts": [
-                (period, trend_chart(period)) for period in card.trend_board.periods
-            ] if card.trend_board else [],
+            "trend_charts": [(period, trend_chart(period)) for period in card.trend_board.periods]
+            if card.trend_board
+            else [],
         }
 
     def template_source(self, card: Card) -> str:
@@ -209,8 +222,7 @@ class CardRenderer:
             if item.available
         )
         deadlines.extend(
-            (f"fissure:{index}", item.expiry)
-            for index, item in enumerate(card.fissure_items)
+            (f"fissure:{index}", item.expiry) for index, item in enumerate(card.fissure_items)
         )
         if card.rotation_expiry:
             deadlines.append(("rotation", card.rotation_expiry))
@@ -278,7 +290,8 @@ class CardRenderer:
     def _pages(card: Card) -> list[Card]:
         # 显式分页和专用卡片各渲染一张图片，保留任务顺序与完整信息。
         single_page = (
-            card.analysis_mode
+            card.subscription_notice
+            or card.analysis_mode
             or card.relic_board
             or card.trend_board
             or card.attribute_rows
@@ -308,9 +321,7 @@ class CardRenderer:
             page_number = page.page_number or index
             total_pages = page.total_pages or len(pages)
             now = self.now_provider()
-            key = await asyncio.to_thread(
-                self._cache_key, page, page_number, total_pages, now
-            )
+            key = await asyncio.to_thread(self._cache_key, page, page_number, total_pages, now)
 
             async def load(
                 current_page=page,
@@ -338,7 +349,8 @@ class CardRenderer:
                         from nonebot_plugin_htmlrender import render_html
 
                         feature = self._feature_name(current_page)
-                        width = COMPACT_RENDER_WIDTH if feature in COMPACT_FEATURES else RENDER_WIDTH
+                        compact = feature in COMPACT_FEATURES or current_page.subscription_notice
+                        width = COMPACT_RENDER_WIDTH if compact else RENDER_WIDTH
                         if feature == "weekly" and any(
                             len(section.columns) == 6 for section in current_page.sections
                         ):

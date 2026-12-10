@@ -3,6 +3,8 @@
 # 作者：Aameow
 
 import asyncio
+import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -208,6 +210,47 @@ def test_retry_after_http_date():
     assert retry_after("Wed, 21 Oct 2015 07:28:00 GMT", 3) == 0
 
 
+async def test_market_http_dequeues_sqlite_requests_in_order(tmp_path):
+    path = tmp_path / "market-queue.sqlite3"
+    started = []
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    async def handle(request):
+        started.append((request.url.path, loop.time()))
+        if request.url.path == "/first":
+            first_started.set()
+            await release_first.wait()
+        return httpx.Response(200, json=request.url.path)
+
+    http = HttpClient(
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+        market_queue_path=path,
+    )
+    http.market_limiter.interval = 0.08
+    tasks = [
+        asyncio.create_task(http.get_json(f"https://api.warframe.market/{name}"))
+        for name in ("first", "second", "third")
+    ]
+    try:
+        await asyncio.wait_for(first_started.wait(), timeout=2)
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute("SELECT url FROM requests ORDER BY id").fetchall() == [
+                ("https://api.warframe.market/second",),
+                ("https://api.warframe.market/third",),
+            ]
+        assert await asyncio.wait_for(tasks[-1], timeout=2) == "/third"
+        assert not tasks[0].done()
+        release_first.set()
+        assert await asyncio.gather(*tasks) == ["/first", "/second", "/third"]
+        assert [name for name, _ in started] == ["/first", "/second", "/third"]
+        assert all(b - a >= 0.075 for (_, a), (_, b) in zip(started, started[1:]))
+    finally:
+        await http.close()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 async def test_rate_limit_spacing():
     limiter = RateLimiter(0.02)
     loop = asyncio.get_running_loop()
@@ -365,18 +408,21 @@ def test_market_template_is_one_page_and_escapes_users():
     assert "By. Aameow" in document
 
 
-async def test_market_cache_ttls_are_fixed_at_sixty_seconds(tmp_path):
+async def test_market_cache_ttls_match_data_freshness(tmp_path):
     from nonebot_plugin_aawarframe.providers.market import MarketProvider
     from nonebot_plugin_aawarframe.providers.riven_market import RivenMarketProvider
 
-    http = HttpClient(client=httpx.AsyncClient(transport=httpx.MockTransport(
-        lambda request: httpx.Response(200, json={})
-    )))
+    http = HttpClient(
+        client=httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, json={}))
+        )
+    )
     market = MarketProvider(http, tmp_path)
     riven = RivenMarketProvider(http)
     try:
         assert market.cache.ttl == 60
-        assert market.statistics_cache.ttl == 60
+        assert market.orders_cache.ttl == 300
+        assert market.statistics_cache.ttl == 48 * 3600
         assert riven.cache.ttl == 60
     finally:
         await market.close()

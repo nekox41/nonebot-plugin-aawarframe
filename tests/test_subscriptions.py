@@ -42,9 +42,7 @@ def test_rule_and_next_night():
     assert first.due_at == now + timedelta(minutes=5)
     assert first.event_at == now + timedelta(minutes=20)
     # 订阅发生在本轮提醒触发之后，须跳到下轮，而不是立即补发。
-    late = next_cetus_occurrence(
-        cycle, now + timedelta(minutes=6), now + timedelta(minutes=6)
-    )
+    late = next_cetus_occurrence(cycle, now + timedelta(minutes=6), now + timedelta(minutes=6))
     assert late.due_at == first.due_at + timedelta(minutes=150)
     night = CycleState(
         location="夜灵平野",
@@ -53,9 +51,7 @@ def test_rule_and_next_night():
         expiry=now + timedelta(minutes=50),
         basis="test",
     )
-    assert next_cetus_occurrence(night, now, now).event_at == (
-        now + timedelta(minutes=150)
-    )
+    assert next_cetus_occurrence(night, now, now).event_at == (now + timedelta(minutes=150))
 
 
 def test_subscriptions_persist_and_are_scoped(tmp_path):
@@ -103,6 +99,7 @@ async def test_scheduler_sends_once_and_restarts(tmp_path, monkeypatch):
     notification = await service.prepare_delivery(pending[0], now)
     assert [segment.type for segment in notification] == ["at", "text"]
     assert notification[0].data["qq"] == "20002"
+    assert "还有 15 分 0 秒进入黑夜" in notification[1].data["text"]
     service.store.mark_sent(pending[0].id, now)
     assert sub.id > 0
     await service.close()
@@ -126,31 +123,24 @@ async def test_commands_and_cancel(tmp_path):
     with pytest.raises(Exception, match="用法：订阅 夜灵"):
         await service.handle("subscribe", "夜灵 提前5分钟", ("bot", "100", "200"))
     assert "暂时无法" in created
-    assert "黑夜前 15 分钟" in await service.handle(
-        "list_subscriptions", "", ("bot", "100", "200")
-    )
+    assert "黑夜前 15 分钟" in await service.handle("list_subscriptions", "", ("bot", "100", "200"))
     sub = service.store.list_for("bot", "100", "200")[0]
-    assert "未找到" not in await service.handle(
-        "unsubscribe", str(sub.id), ("bot", "100", "200")
-    )
-    assert "暂无订阅" in await service.handle(
-        "list_subscriptions", "", ("bot", "100", "200")
-    )
+    assert "未找到" not in await service.handle("unsubscribe", str(sub.id), ("bot", "100", "200"))
+    assert "暂无订阅" in await service.handle("list_subscriptions", "", ("bot", "100", "200"))
     await service.close()
 
 
 @pytest.mark.asyncio
 async def test_stale_snapshot_suppresses_notifications(tmp_path, monkeypatch):
     provider = SimpleNamespace(
-        fetch=AsyncMock(
-            return_value=Snapshot(data={"test": True}, source="test", stale=True)
-        )
+        fetch=AsyncMock(return_value=Snapshot(data={"test": True}, source="test", stale=True))
     )
     service = SubscriptionService(tmp_path, provider)
     service.store.subscribe("bot", "100", "200")
     await service._tick()
     assert service.store.claim_due(datetime.now(UTC), {"bot"}, protocol="onebot") == []
     await service.close()
+
 
 def test_migrate_previously_configurable_night_rules(tmp_path):
     """早期 Draft 的可配置时间应合并为同一个 15 分钟订阅。"""
@@ -167,7 +157,10 @@ def test_migrate_previously_configurable_night_rules(tmp_path):
     migrated = SubscriptionStore(path)
     rows = migrated.list_for("bot", "group", "user")
     assert len(rows) == 1 and rows[0].id == first.id
-    assert migrated.db.execute(
-        "SELECT rule_json FROM subscriptions WHERE id=?", (first.id,)
-    ).fetchone()[0] == '{"lead_minutes":15}'
+    assert (
+        migrated.db.execute(
+            "SELECT rule_json FROM subscriptions WHERE id=?", (first.id,)
+        ).fetchone()[0]
+        == '{"lead_minutes":15}'
+    )
     migrated.close()
