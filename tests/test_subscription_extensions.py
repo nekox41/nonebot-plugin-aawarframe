@@ -301,9 +301,40 @@ async def test_riven_watcher_baseline_then_new_auction(tmp_path, monkeypatch):
     await service._tick(later)
     deliveries = service.store.claim_due(later, {"bot"}, protocol="onebot")
     assert len(deliveries) == 1
+    assert deliveries[0].rule["positives"] == ["damage"]
     message = await service.prepare_delivery(deliveries[0], later)
     assert any(segment.type == "image" for segment in message)
     await service.close()
+
+
+@pytest.mark.parametrize(
+    ("negative", "label"),
+    [("has", "任意负面词条"), ("zoom", "变焦"), ("unknown_stat", "unknown_stat")],
+)
+async def test_riven_notice_includes_subscribed_filters(tmp_path, monkeypatch, negative, label):
+    monkeypatch.setattr(
+        "nonebot_plugin_aawarframe.subscriptions.service.attributes",
+        lambda: {"damage": {"name": "伤害"}, "zoom": {"name": "变焦"}},
+    )
+    service = SubscriptionService(tmp_path, SimpleNamespace())
+    renderer = CardRenderer()
+    now = datetime.now(UTC)
+    delivery = Delivery(
+        id=1, subscription_id=1, bot_id="bot", group_id="100", user_id="200",
+        event_at=now, attempts=1, kind="riven", title="发现低价紫卡",
+        detail="伯斯顿 · 150 白金 · TennoSeller",
+        rule={"positives": ["damage"], "negative": negative},
+    )
+    try:
+        html = renderer.html(service._notification_card(delivery, now))
+        assert 'filter-positive">伤害</span>' in html
+        assert f'filter-negative">{label}</span>' in html
+        message = await service.prepare_delivery(delivery, now)
+        assert "订阅正面词条：伤害" in message[1].data["text"]
+        assert f"订阅负面词条：{label}" in message[1].data["text"]
+    finally:
+        await renderer.close()
+        await service.close()
 
 
 def test_subscription_card_renders_with_notification_header():
@@ -349,9 +380,10 @@ async def test_subscription_delivery_shows_only_the_triggered_event(tmp_path, ki
         assert html.count('<section class="subscription-detail">') == 1
         if kind == SubscriptionKind.CETUS_NIGHT:
             assert "02:00" in html
+        elif kind == SubscriptionKind.AYA:
+            assert "帐篷 A" in html and "解放营地" in html
         else:
-            separator = "；" if kind == SubscriptionKind.AYA else " · "
-            assert notice.detail.split(separator, 1)[0] in html
+            assert notice.detail.split(" · ", 1)[0] in html
         if kind in {SubscriptionKind.FISSURE, SubscriptionKind.ARBITRATION}:
             assert '<dl class="subscription-task">' in html
             assert "<dt>任务类型</dt>" in html and "<dt>地点</dt>" in html

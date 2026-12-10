@@ -95,6 +95,8 @@ class SubscriptionNotice(BaseModel):
     kind: SubscriptionKind
     detail: str = ""
     event_at: datetime
+    riven_positive_filters: list[str] = Field(default_factory=list)
+    riven_negative_filter: str | None = None
 
 
 class Card(BaseModel):
@@ -150,8 +152,14 @@ class Card(BaseModel):
         if self.command_names:
             return "\n".join(self.command_names)
         lines = [self.title]
-        if self.subscription_notice and self.subscription_notice.detail:
-            lines.append(self.subscription_notice.detail)
+        if self.subscription_notice:
+            notice = self.subscription_notice
+            if notice.detail:
+                lines.append(notice.detail)
+            if notice.riven_positive_filters:
+                lines.append("订阅正面词条：" + "、".join(notice.riven_positive_filters))
+            if notice.riven_negative_filter:
+                lines.append("订阅负面词条：" + notice.riven_negative_filter)
         if self.parts_board:
             for part in self.parts_board.parts:
                 lines.append(f"{part.name} ×{part.quantity}")

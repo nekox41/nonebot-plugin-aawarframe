@@ -1,6 +1,18 @@
 {% extends 'shared/subscription_layout.html' %}
 {% from 'shared/subscription_details.html' import details %}
 {% block event %}
-  <h2>匹配的赏金任务</h2>
-  {{ details(card.subscription_notice.detail) }}
+  {% set detail = card.subscription_notice.detail %}
+  {% set fields = detail.split(' · ', 2) %}
+  {% set rest = fields[2].rsplit(' · ', 1) if fields | length == 3 else [] %}
+  {% if rest | length == 2 %}
+    <div class="subscription-event-heading">
+      <h2>{{ fields[0] }}</h2>
+      <span class="subscription-tag">{{ fields[1] }}</span>
+    </div>
+    <p class="subscription-description">{{ rest[0] }}</p>
+    <p class="subscription-schedule">{{ rest[1] }}</p>
+  {% else %}
+    <h2>匹配的赏金任务</h2>
+    {{ details(detail) }}
+  {% endif %}
 {% endblock %}

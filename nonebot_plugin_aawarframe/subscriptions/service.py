@@ -387,6 +387,22 @@ class SubscriptionService:
             card.subscription_notice = SubscriptionNotice(
                 kind=kind, detail=detail, event_at=delivery.event_at
             )
+            if kind == SubscriptionKind.RIVEN:
+                positives = delivery.rule.get("positives") or []
+                negative = delivery.rule.get("negative")
+                if positives or negative:
+                    try:
+                        catalog = attributes()
+                    except (OSError, ValueError):
+                        catalog = {}
+                    card.subscription_notice.riven_positive_filters = [
+                        catalog.get(slug, {}).get("name", slug) for slug in positives
+                    ]
+                    if negative:
+                        card.subscription_notice.riven_negative_filter = (
+                            "任意负面词条" if negative == "has"
+                            else catalog.get(negative, {}).get("name", negative)
+                        )
         return card
 
     async def prepare_delivery(self, delivery, now: datetime) -> Message:

@@ -3,7 +3,7 @@
 import json
 import sqlite3
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -41,6 +41,7 @@ class Delivery:
     kind: str = "cetus_night"
     title: str = ""
     detail: str = ""
+    rule: dict = field(default_factory=dict)
 
 
 def _utc(value: float) -> datetime:
@@ -506,7 +507,7 @@ class SubscriptionStore:
                 (now.timestamp(),),
             )
             rows = self.db.execute(
-                f"SELECT d.*,s.bot_id,s.group_id,s.user_id,s.kind "
+                f"SELECT d.*,s.bot_id,s.group_id,s.user_id,s.kind,s.rule_json "
                 f"FROM subscription_deliveries d "
                 f"JOIN subscriptions s ON s.id=d.subscription_id "
                 f"WHERE d.status='pending' AND s.bot_id IN ({placeholders}) "
@@ -526,6 +527,7 @@ class SubscriptionStore:
                 bot_id=row["bot_id"], group_id=row["group_id"], user_id=row["user_id"],
                 event_at=_utc(row["event_at"]), attempts=row["attempts"]+1,
                 kind=row["kind"], title=row["event_title"], detail=row["event_detail"],
+                rule=json.loads(row["rule_json"]) if row["kind"] == "riven" else {},
             ) for row in rows
         ]
 
