@@ -62,7 +62,11 @@ class Runtime:
         )
         # app_config 是网络超时的权威来源；缓存 TTL 已固定，不再从旧 Control 配置读取。
         self.control.settings.options.http_timeout = self.config.aawarframe_http_timeout
-        self.http = HttpClient(30, proxy=str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None)
+        self.http = HttpClient(
+            30,
+            proxy=str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None,
+            market_queue_path=config.aawarframe_cache_dir / "market-http-queue.sqlite3",
+        )
         # 普通 HTTP 请求共用网络代理；Wiki 使用独立直连客户端。
         self.world_http = self.http
         self.world_provider = WorldStateProvider(self.http, config.aawarframe_cache_dir)
