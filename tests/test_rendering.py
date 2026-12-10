@@ -173,6 +173,7 @@ async def test_lifecycle_closes_http_and_resets_runtime(monkeypatch, tmp_path):
     await runtime.close()
     assert runtime.http.client.is_closed
     assert {p.name for p in tmp_path.iterdir()} == {
+        "market-http-queue.sqlite3",
         "registry.sqlite3",
         "resources",
         "subscriptions.sqlite3",
@@ -203,8 +204,9 @@ async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monke
     clients = []
 
     class FakeHttp:
-        def __init__(self, timeout, *, proxy=None):
+        def __init__(self, timeout, *, proxy=None, market_queue_path=None):
             self.proxy = proxy
+            self.market_queue_path = market_queue_path
             self.client = SimpleNamespace(timeout=None)
             self.closed = False
             clients.append(self)
@@ -227,6 +229,8 @@ async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monke
     assert runtime.images.http.proxy == "http://proxy.example:3128/"
     assert runtime.world_provider.http is runtime.market_provider.http
     assert runtime.wiki_http.proxy is None
+    assert runtime.http.market_queue_path == tmp_path / "market-http-queue.sqlite3"
+    assert runtime.wiki_http.market_queue_path is None
     await runtime.close()
     assert all(client.closed for client in clients)
 
