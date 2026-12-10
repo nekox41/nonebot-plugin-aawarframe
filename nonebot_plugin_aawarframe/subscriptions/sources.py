@@ -73,7 +73,7 @@ def fissure_events(data: dict, now: datetime, rule: dict) -> tuple[list[Event], 
             continue
         detail = (
             f"{tier} · {planet} / {node.get('name', mission.node)} · {mission_type}"
-            f" · 北京时间 {mission.expiry.astimezone(BEIJING):%H:%M} 结束"
+            f" · {mission.expiry.astimezone(BEIJING):%H:%M} 结束"
         )
         title = {"normal": "发现普通虚空裂缝", "steel": "发现钢铁裂缝",
                  "railjack": "发现九重天虚空风暴"}[mode]
@@ -99,7 +99,7 @@ def bounty_events(data: dict, now: datetime, rule: dict) -> tuple[list[Event], s
         category = rule.get("type") or ("、".join(kinds) if kinds else "新一轮任务")
         detail = (
             f"{rule['region']}赏金已轮换 · {category}"
-            f" · 北京时间 {mission.expiry.astimezone(BEIJING):%m-%d %H:%M} 截止"
+            f" · {mission.expiry.astimezone(BEIJING):%m-%d %H:%M} 截止"
         )
         result.append(Event(
             key=_key("bounty", tag, mission.activation.isoformat(),
@@ -140,7 +140,7 @@ def arbitration_events(
         detail = (
             f"S 级 · {node.get('missionName', '仲裁')} · "
             f"{node.get('systemName', '')} / {node.get('name', node_id)} · "
-            f"北京时间 {at.astimezone(BEIJING):%m-%d %H:%M} 开始"
+            f"{at.astimezone(BEIJING):%m-%d %H:%M} 开始"
         )
         matches.append(Event(
             key=_key("arbitration-s", start, node_id),

@@ -63,7 +63,7 @@ def test_empty_and_external_text_are_rendered_safely():
     card.fissure_items[0].node = "<script>bad()</script>"
     html = renderer.html(card)
     assert "<script>" not in html and "&lt;script&gt;" in html
-    assert "By. Aameow" in html and "北京时间" in html
+    assert "By. Aameow" in html and "北京时间" not in html
 
 
 @pytest.mark.parametrize("hard", [False, True])

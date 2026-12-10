@@ -357,17 +357,20 @@ async def test_subscription_delivery_shows_only_the_triggered_event(tmp_path, ki
     service = SubscriptionService(tmp_path, SimpleNamespace())
     preview = get_preview_card(f"subscription_{kind.value}")
     notice = preview.subscription_notice
-    now = notice.event_at - timedelta(minutes=15)
+    now = notice.event_at - timedelta(minutes=14, seconds=37)
     try:
         unrelated, _ = service.store.subscribe(
             "bot", "100", "200", "market_user",
             {"user": "hidden", "name": "OtherMarketSeller"},
         )
         service.store.set_status(unrelated.id, "OtherSubscriptionStatus")
+        detail = notice.detail
+        if kind == SubscriptionKind.ARBITRATION:
+            detail = detail.replace("11-21 02:00", "北京时间 11-21 02:00")
         delivery = Delivery(
             id=1, subscription_id=999, bot_id="bot", group_id="100", user_id="200",
             event_at=notice.event_at, attempts=1, kind=kind.value,
-            title=preview.title, detail=notice.detail,
+            title=preview.title, detail=detail,
         )
         renderer = CardRenderer()
         card = service._notification_card(delivery, now)
@@ -379,7 +382,7 @@ async def test_subscription_delivery_shows_only_the_triggered_event(tmp_path, ki
         assert f"<h1>{preview.title}</h1>" in html
         assert html.count('<section class="subscription-detail">') == 1
         if kind == SubscriptionKind.CETUS_NIGHT:
-            assert "02:00" in html
+            assert "还有 14 分 37 秒进入黑夜" in html
         elif kind == SubscriptionKind.AYA:
             assert "帐篷 A" in html and "解放营地" in html
         else:
@@ -394,7 +397,7 @@ async def test_subscription_delivery_shows_only_the_triggered_event(tmp_path, ki
         assert [segment.type for segment in message] == ["at", "text"]
         text = message[1].data["text"]
         assert preview.title in text and notice.detail in text
-        for fragment in ("其他订阅", "OtherMarketSeller", "OtherSubscriptionStatus"):
+        for fragment in ("北京时间", "其他订阅", "OtherMarketSeller", "OtherSubscriptionStatus"):
             assert fragment not in html and fragment not in text
     finally:
         await service.close()

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
+from math import ceil
 from pathlib import Path
 from urllib.parse import quote
 
@@ -17,7 +18,6 @@ from ..providers.worldstate import WorldStateProvider
 from ..rendering.viewmodels import fallback_text
 from ..worldstate.parsers.cycles import cetus_cycle
 from .rules import (
-    CETUS_LEAD_MINUTES,
     next_cetus_occurrence,
     parse_rule,
 )
@@ -117,7 +117,7 @@ class SubscriptionService:
                             cycle, now, subscription.created_at
                         )
                         message += (
-                            "\n预计下次提醒：北京时间 "
+                            "\n预计下次提醒："
                             f"{occurrence.due_at.astimezone(BEIJING):%m-%d %H:%M}。"
                         )
                 except Exception:
@@ -215,9 +215,6 @@ class SubscriptionService:
                     occurrence = next_cetus_occurrence(cycle, now, sub.created_at)
                     self.store.enqueue(
                         sub.id, occurrence.key, occurrence.due_at, occurrence.event_at,
-                        "夜灵平野即将进入黑夜",
-                        f"预计北京时间 {occurrence.event_at.astimezone(BEIJING):%m-%d %H:%M} "
-                        f"进入黑夜 · 提前 {CETUS_LEAD_MINUTES} 分钟提醒",
                     )
                     self.store.set_status(
                         sub.id, f"目前{cycle.state} · 下次黑夜 "
@@ -363,13 +360,13 @@ class SubscriptionService:
 
     def _notification_card(self, delivery: Delivery, now: datetime) -> Card:
         title = delivery.title or "订阅提醒"
-        detail = delivery.detail
+        # Events already in the outbox may still carry the old timezone wording.
+        detail = delivery.detail.replace("北京时间 ", "").replace("北京时间", "")
         if delivery.kind == SubscriptionKind.CETUS_NIGHT:
-            title = delivery.title or "夜灵平野即将进入黑夜"
-            detail = detail or (
-                f"北京时间 {delivery.event_at.astimezone(BEIJING):%m-%d %H:%M} 进入黑夜"
-                f" · 提前 {CETUS_LEAD_MINUTES} 分钟提醒"
-            )
+            title = "夜灵平野"
+            remaining = max(0, ceil((delivery.event_at - now).total_seconds()))
+            minutes, seconds = divmod(remaining, 60)
+            detail = f"还有 {minutes} 分 {seconds} 秒进入黑夜"
         card = Card(
             title=title,
             source="AAWarframe · 订阅提醒",

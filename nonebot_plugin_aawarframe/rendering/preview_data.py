@@ -219,9 +219,9 @@ PREVIEW_CARDS: dict[str, Card] = {
 
 
 for kind, title, detail in (
-    (SubscriptionKind.CETUS_NIGHT, "夜灵平野即将进入黑夜", "预计北京时间 11-21 02:00 进入黑夜"),
-    (SubscriptionKind.FISSURE, "发现钢铁裂缝", "中纪 · 塞德娜 / Hydron · 防御 · 北京时间 02:00 结束"),
-    (SubscriptionKind.ARBITRATION, "S 级仲裁将在15分钟后开始", "S 级 · 挖掘 · 地球 / Everest · 北京时间 11-21 02:00 开始"),
+    (SubscriptionKind.CETUS_NIGHT, "夜灵平野", "还有 14 分 37 秒进入黑夜"),
+    (SubscriptionKind.FISSURE, "发现钢铁裂缝", "中纪 · 塞德娜 / Hydron · 防御 · 02:00 结束"),
+    (SubscriptionKind.ARBITRATION, "S 级仲裁将在15分钟后开始", "S 级 · 挖掘 · 地球 / Everest · 11-21 02:00 开始"),
     (SubscriptionKind.BOUNTY, "扎里曼高效赏金已出现", "扎里曼赏金 5 · 歼灭 · 图瓦尔共振区 · 消灭指定目标 · 11-21 02:00 结束"),
     (SubscriptionKind.AYA, "地球平原阿耶速刷任务已出现", "帐篷 A：解放营地；帐篷 B：破坏补给 · 本轮 02:00 结束"),
     (SubscriptionKind.MARKET_USER, "Market 卖单已失去最低价位置", "Saryn Prime · 我的卖价 120 白金 · 当前其他玩家最低 110 白金"),

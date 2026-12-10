@@ -44,6 +44,7 @@ def test_claude_template_renders_each_preview_feature(feature):
     assert '<html lang="zh-CN">' in html
     assert "Content-Security-Policy" in html
     assert "By. Aameow" in html
+    assert "北京时间" not in html
     assert '<header class="card__header claude-header"><h1>' in html
     assert "WARFRAME · 国际服" not in html
     assert 'class="header-label"' not in html
@@ -141,6 +142,7 @@ async def test_render_failure_falls_back_to_data_text():
     card = Card(
         title="氏族奖励",
         source="fixture",
+        fetched_at=datetime(2026, 12, 9, 20, 0, tzinfo=timezone.utc),
         stale=True,
         sections=[Section(title="奖励", rows=[["Endo", "100"]])],
     )
@@ -149,7 +151,8 @@ async def test_render_failure_falls_back_to_data_text():
     )
     result = await router.response(card, runtime)
     text = result.extract_plain_text()
-    assert "Endo | 100" in text and "过期缓存" in text and "UTC" in text
+    assert "Endo | 100" in text and "过期缓存" in text
+    assert text.endswith("获取时间：2026-12-10 04:00:00")
 
 
 async def test_command_rejects_unknown_parameters_and_isolates_upstream(monkeypatch):
@@ -187,7 +190,7 @@ def test_fallback_is_concise_and_preserves_provenance():
     text = fallback_text(card)
     assert len(text) <= 1800
     assert "仅显示部分结果" in text
-    assert "过期缓存" in text and "来源：fixture" in text and "UTC" in text
+    assert "过期缓存" in text and "来源：fixture" in text and "获取时间：" in text
 
 
 async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monkeypatch, tmp_path):
@@ -1178,7 +1181,7 @@ def test_claude_riven_market_template_renders_prices_statuses_and_stats():
     assert 'riven-stat--negative">弹匣容量 -24%' in html
     assert 'riven-stat--neutral">无负面' in html
     assert "任意负面" in html and "暂未更新" in html and "测试备注" in html
-    assert "北京时间 · 2 / 3 页" in html
+    assert "<span>2 / 3 页</span>" in html
 
     card.riven_market_board.listings = [listing]
     assert 'class="riven-listings riven-listings--single"' in template.render(

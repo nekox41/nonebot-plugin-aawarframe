@@ -1,10 +1,4 @@
 {% extends 'shared/subscription_layout.html' %}
 {% block event %}
-  <div class="subscription-countdown">
-    <div>
-      <h2>黑夜开始 · 北京时间</h2>
-      <time datetime="{{ card.subscription_notice.event_at.isoformat() }}">{{ (card.subscription_notice.event_at | beijing).strftime('%m-%d %H:%M') }}</time>
-    </div>
-    <p class="subscription-schedule">提前 15 分钟提醒</p>
-  </div>
+  <time class="subscription-countdown" datetime="{{ card.subscription_notice.event_at.isoformat() }}">{{ card.subscription_notice.detail }}</time>
 {% endblock %}

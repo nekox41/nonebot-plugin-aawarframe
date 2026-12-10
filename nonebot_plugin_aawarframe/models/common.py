@@ -289,5 +289,6 @@ class Card(BaseModel):
             lines.extend(" | ".join(row) for row in section.rows)
             lines.extend(section.notes)
         lines.append(f"来源：{self.source}")
-        lines.append(f"获取时间：{self.fetched_at:%Y-%m-%d %H:%M:%S} UTC")
+        display_time = self.fetched_at.astimezone(timezone(timedelta(hours=8)))
+        lines.append(f"获取时间：{display_time:%Y-%m-%d %H:%M:%S}")
         return "\n".join(lines)

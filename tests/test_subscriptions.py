@@ -103,6 +103,7 @@ async def test_scheduler_sends_once_and_restarts(tmp_path, monkeypatch):
     notification = await service.prepare_delivery(pending[0], now)
     assert [segment.type for segment in notification] == ["at", "text"]
     assert notification[0].data["qq"] == "20002"
+    assert "还有 15 分 0 秒进入黑夜" in notification[1].data["text"]
     service.store.mark_sent(pending[0].id, now)
     assert sub.id > 0
     await service.close()
