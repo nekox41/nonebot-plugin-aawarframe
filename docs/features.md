@@ -37,6 +37,11 @@
 
 图片识别需要额外安装 `[ocr]` 依赖。
 
+## 物品名称互译
+
+发送 `翻译 魔导修复` 得到 `Magus Repair`，发送 `翻译 MagusRepair` 得到 `魔导修复`。
+名称来自随包附带的 [WFCD warframe-items](https://github.com/WFCD/warframe-items) 物品目录，覆盖有中英文名称的可交易和不可交易物品。英文名称可省略空格。也可以输入 `翻译 魔导修`，匹配最接近的物品名。
+
 ## Wiki
 
 `/wk 关键词` 可以搜索 Warframe Wiki，并返回相关条目。

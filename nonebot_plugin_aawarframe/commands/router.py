@@ -2,6 +2,7 @@
 # Date: 2026-11-15
 # Author: Aameow
 
+import asyncio
 import logging
 
 from ..bootstrap import get_runtime
@@ -11,6 +12,7 @@ from ..models.errors import UserInputError, WikiChallengeError
 from ..protocols.message import Message, MessageSegment
 from ..rendering.viewmodels import fallback_text, wiki_text
 from ..services.bounties import BOUNTY_FEATURES
+from ..services.translation import translate_item
 from .parsing import (
     parse_bounty_index,
     parse_market_query,
@@ -58,11 +60,22 @@ async def dispatch(
         elif feature == "help":
             if arguments.strip():
                 raise UserInputError("用法：帮助")
-            card = Card(title="帮助", source="命令列表", command_names=[cmd.name for cmd in runtime.control.settings.commands])
+            card = Card(
+                title="帮助",
+                source="命令列表",
+                command_names=[cmd.name for cmd in runtime.control.settings.commands],
+            )
         elif feature == "riven_attributes":
             if arguments.strip():
                 raise UserInputError("用法：词条")
-            card = Card(title="紫卡词条", source="词条映射", attribute_rows=[(" / ".join([a["short"], *a.get("short_aliases", [])]), a["name"]) for a in attributes().values()])
+            card = Card(
+                title="紫卡词条",
+                source="词条映射",
+                attribute_rows=[
+                    (" / ".join([a["short"], *a.get("short_aliases", [])]), a["name"])
+                    for a in attributes().values()
+                ],
+            )
         elif feature == "riven_ranking" and any(
             token != "热度" and not (token.isascii() and token.isdecimal())
             for token in arguments.split()
@@ -76,13 +89,18 @@ async def dispatch(
         elif feature == "riven_values":
             card = runtime.riven_values.query(*parse_riven_values(arguments))
         elif feature in BOUNTY_FEATURES:
-            title = next(cmd.name for cmd in runtime.control.settings.commands if cmd.feature == feature)
+            title = next(
+                cmd.name for cmd in runtime.control.settings.commands if cmd.feature == feature
+            )
             try:
                 card = await runtime.world.query(
                     feature, bounty_index=parse_bounty_index(arguments, title)
                 )
             except UserInputError as exc:
                 card = Card(title=title, source="命令提示", notes=[str(exc)])
+        elif feature == "translate":
+            text = await asyncio.to_thread(translate_item, arguments)
+            return Message(MessageSegment.text(text))
         elif feature == "wiki":
             result = await runtime.wiki.search(parse_wiki_query(arguments))
             return Message(MessageSegment.text(wiki_text(result)))
@@ -114,5 +132,3 @@ async def dispatch(
         logger.exception("查询 %s 失败", feature)
         return Message(MessageSegment.text("数据源暂时不可用，请稍后重试。"))
     return await response(card, runtime)
-
-
