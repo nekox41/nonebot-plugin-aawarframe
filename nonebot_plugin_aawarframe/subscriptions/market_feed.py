@@ -19,9 +19,15 @@ async def new_orders(on_order) -> None:
     while True:
         try:
             async with connect(URL, subprotocols=["wfm"], user_agent_header=USER_AGENT) as socket:
-                await socket.send(json.dumps({
-                    "route": SUBSCRIBE, "id": "new-orders", "payload": {},
-                }))
+                await socket.send(
+                    json.dumps(
+                        {
+                            "route": SUBSCRIBE,
+                            "id": "new-orders",
+                            "payload": {},
+                        }
+                    )
+                )
                 async with asyncio.timeout(10):
                     while True:
                         ack = json.loads(await socket.recv())
@@ -64,8 +70,10 @@ def undercut(order: dict, listings: list[dict], rule: dict) -> int | None:
 
     fields = ("itemId", "rank", "subtype", "charges", "amberStars", "cyanStars")
     matching = [
-        own["platinum"] for own in listings
-        if type(own.get("platinum")) is int and own["platinum"] > price
+        own["platinum"]
+        for own in listings
+        if type(own.get("platinum")) is int
+        and own["platinum"] > price
         and (own.get("perTrade") or 1) == (order.get("perTrade") or 1)
         and all(own.get(field) == order.get(field) for field in fields)
     ]

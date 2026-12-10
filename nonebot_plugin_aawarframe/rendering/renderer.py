@@ -24,11 +24,24 @@ RENDER_CACHE_VERSION = 10
 RENDER_WIDTH = 1200
 COMPACT_RENDER_WIDTH = 1000
 INCARNON_RENDER_WIDTH = 1220
-COMPACT_FEATURES = frozenset({
-    "arbitration", "archimedea", "attributes", "bounties", "card",
-    "challenge_bounties", "commands", "market", "nightwave", "riven_analysis",
-    "riven_market", "riven_values", "void_trader", "weekly",
-})
+COMPACT_FEATURES = frozenset(
+    {
+        "arbitration",
+        "archimedea",
+        "attributes",
+        "bounties",
+        "card",
+        "challenge_bounties",
+        "commands",
+        "market",
+        "nightwave",
+        "riven_analysis",
+        "riven_market",
+        "riven_values",
+        "void_trader",
+        "weekly",
+    }
+)
 MAX_IMAGE_BYTES = 20_000_000
 JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 70)
 VOLATILE_FIELDS = {
@@ -44,9 +57,7 @@ VOLATILE_FIELDS = {
 def _stable_value(value):
     if isinstance(value, dict):
         return {
-            key: _stable_value(item)
-            for key, item in value.items()
-            if key not in VOLATILE_FIELDS
+            key: _stable_value(item) for key, item in value.items() if key not in VOLATILE_FIELDS
         }
     if isinstance(value, list):
         return [_stable_value(item) for item in value]
@@ -182,9 +193,9 @@ class CardRenderer:
             "card": card,
             "page": page or card.page_number or 1,
             "total": total or card.total_pages or 1,
-            "trend_charts": [
-                (period, trend_chart(period)) for period in card.trend_board.periods
-            ] if card.trend_board else [],
+            "trend_charts": [(period, trend_chart(period)) for period in card.trend_board.periods]
+            if card.trend_board
+            else [],
         }
 
     def template_source(self, card: Card) -> str:
@@ -211,8 +222,7 @@ class CardRenderer:
             if item.available
         )
         deadlines.extend(
-            (f"fissure:{index}", item.expiry)
-            for index, item in enumerate(card.fissure_items)
+            (f"fissure:{index}", item.expiry) for index, item in enumerate(card.fissure_items)
         )
         if card.rotation_expiry:
             deadlines.append(("rotation", card.rotation_expiry))
@@ -311,9 +321,7 @@ class CardRenderer:
             page_number = page.page_number or index
             total_pages = page.total_pages or len(pages)
             now = self.now_provider()
-            key = await asyncio.to_thread(
-                self._cache_key, page, page_number, total_pages, now
-            )
+            key = await asyncio.to_thread(self._cache_key, page, page_number, total_pages, now)
 
             async def load(
                 current_page=page,

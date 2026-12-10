@@ -93,9 +93,12 @@ class Runtime:
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
         self.renderer = CardRenderer(config.aawarframe_render_concurrency)
         self.subscriptions = SubscriptionService(
-            config.aawarframe_cache_dir, self.world_provider,
-            arbitration=self.arbitration, market=self.market,
-            riven_market=self.riven_market, renderer=self.renderer,
+            config.aawarframe_cache_dir,
+            self.world_provider,
+            arbitration=self.arbitration,
+            market=self.market,
+            riven_market=self.riven_market,
+            renderer=self.renderer,
         )
         self.control.apply = self.apply_options
         self.apply_options(self.control.settings.options)
@@ -162,7 +165,6 @@ class Runtime:
             logger.exception("关闭 SQLite 注册表失败")
         finally:
             configure_grq(None)
-
 
 
 _runtime: Runtime | None = None

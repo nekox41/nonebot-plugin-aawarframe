@@ -173,7 +173,10 @@ async def test_lifecycle_closes_http_and_resets_runtime(monkeypatch, tmp_path):
     await runtime.close()
     assert runtime.http.client.is_closed
     assert {p.name for p in tmp_path.iterdir()} == {
-        "registry.sqlite3", "resources", "subscriptions.sqlite3", "wiki.sqlite3"
+        "registry.sqlite3",
+        "resources",
+        "subscriptions.sqlite3",
+        "wiki.sqlite3",
     }
     assert (tmp_path / "resources/current.json").exists()
 
@@ -216,9 +219,7 @@ async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monke
     monkeypatch.setattr(bootstrap, "HttpClient", FakeHttp)
     monkeypatch.setattr(bootstrap, "WikiHttpClient", FakeWikiHttp)
     runtime = bootstrap.Runtime(
-        Config(
-            aawarframe_cache_dir=tmp_path, aawarframe_network_proxy="http://proxy.example:3128"
-        )
+        Config(aawarframe_cache_dir=tmp_path, aawarframe_network_proxy="http://proxy.example:3128")
     )
     assert runtime.world_provider.http.proxy == "http://proxy.example:3128/"
     assert runtime.market_provider.http.proxy == "http://proxy.example:3128/"
@@ -238,7 +239,6 @@ def test_network_proxy_rejects_invalid_protocol():
 
     with pytest.raises(ValidationError):
         Config(aawarframe_network_proxy="file:///tmp/proxy")
-
 
 
 async def test_render_cache_uses_stable_data_and_ten_second_time_buckets(monkeypatch):
@@ -328,7 +328,6 @@ async def test_render_cache_ttl_never_crosses_card_transition(monkeypatch):
     await renderer.close()
 
 
-
 async def test_render_does_not_cache_when_transition_passes_during_screenshot(monkeypatch):
     from datetime import datetime, timedelta, timezone
 
@@ -355,12 +354,13 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
     await renderer.close()
 
 
-
 @pytest.mark.parametrize(
     ("card", "width"),
     [
         pytest.param(
-            Card(title="裂缝", source="fixture", fissure_mode="normal", page_number=1, total_pages=1),
+            Card(
+                title="裂缝", source="fixture", fissure_mode="normal", page_number=1, total_pages=1
+            ),
             1200,
             id="裂缝",
         ),
@@ -537,7 +537,6 @@ async def test_jpeg_render_passes_native_format_and_quality(monkeypatch):
         await renderer.close()
 
 
-
 async def test_render_offloads_blocking_preparation_and_skips_template_on_cache_hit(monkeypatch):
     import asyncio
     import threading
@@ -644,7 +643,6 @@ def test_asset_fingerprint_tracks_css_and_html_changes(monkeypatch, tmp_path):
     assert second != third
 
 
-
 def test_claude_cycles_template_renders_state_sections_and_footer():
     renderer = CardRenderer()
     card = Card(
@@ -724,7 +722,6 @@ def test_claude_cycles_template_uses_hero_layout_for_one_item():
         **renderer.template_context(card)
     )
     assert 'class="cycles cycles--single"' in html
-
 
 
 def _claude_fissure(
@@ -838,9 +835,9 @@ def test_claude_fissure_rows_prioritize_short_time_and_mark_urgent():
         **renderer.template_context(card)
     )
 
-    urgent_row = html.split('class="fissure-row fissure-row--urgent"', 1)[1].split(
-        "</article>", 1
-    )[0]
+    urgent_row = html.split('class="fissure-row fissure-row--urgent"', 1)[1].split("</article>", 1)[
+        0
+    ]
     assert "2 分钟" in urgent_row
     assert "20:34:56 结束" in urgent_row
     assert "即将结束" in urgent_row
@@ -1088,9 +1085,7 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
         **renderer.template_context(card)
     )
 
-    assert (
-        '<img class="market-item__image" src="data:image/png;base64,ZmFrZQ=="' in html
-    )
+    assert '<img class="market-item__image" src="data:image/png;base64,ZmFrZQ=="' in html
     assert "川流不息 Prime" in html
     assert "等级 8 / 10" in html
     assert "战甲技能效率 MOD" in html
@@ -1114,13 +1109,31 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
 @pytest.mark.parametrize(
     ("feature", "width"),
     [
-        ("arbitration", 1000), ("archimedea", 1000), ("archon", 1200), ("attributes", 1000),
-        ("bounties", 1000), ("card", 1000), ("challenge_bounties", 1000), ("commands", 1000),
-        ("cycles", 1200), ("fissures", 1200), ("invasions", 1200), ("market", 1000),
-        ("nightwave", 1000), ("parts", 1200), ("railjack_fissures", 1200), ("relics", 1200),
-        ("riven_analysis", 1000), ("riven_market", 1000), ("riven_values", 1000),
-        ("sortie", 1200), ("steel_fissures", 1200), ("trend", 1200), ("void_trader", 1000),
-        ("weekly", 1000), ("weekly_incarnons", 1220),
+        ("arbitration", 1000),
+        ("archimedea", 1000),
+        ("archon", 1200),
+        ("attributes", 1000),
+        ("bounties", 1000),
+        ("card", 1000),
+        ("challenge_bounties", 1000),
+        ("commands", 1000),
+        ("cycles", 1200),
+        ("fissures", 1200),
+        ("invasions", 1200),
+        ("market", 1000),
+        ("nightwave", 1000),
+        ("parts", 1200),
+        ("railjack_fissures", 1200),
+        ("relics", 1200),
+        ("riven_analysis", 1000),
+        ("riven_market", 1000),
+        ("riven_values", 1000),
+        ("sortie", 1200),
+        ("steel_fissures", 1200),
+        ("trend", 1200),
+        ("void_trader", 1000),
+        ("weekly", 1000),
+        ("weekly_incarnons", 1220),
     ],
 )
 async def test_jpeg_viewport_matches_card_template(monkeypatch, feature, width):
@@ -1233,7 +1246,7 @@ def test_claude_market_template_shows_empty_state_for_both_order_sides():
     )
 
     assert html.count("暂无符合条件的在线挂单。") == 2
-    assert "<table class=\"market-orders\">" not in html
+    assert '<table class="market-orders">' not in html
 
 
 def test_claude_market_template_uses_shared_base_and_feature_styles():
@@ -1369,9 +1382,7 @@ def test_claude_trend_template_keeps_volume_chart_when_prices_are_missing():
 
 def test_claude_trend_template_uses_shared_base_and_feature_styles():
     renderer = CardRenderer()
-    source, _, _ = renderer.environment.loader.get_source(
-        renderer.environment, "trend/claude.html"
-    )
+    source, _, _ = renderer.environment.loader.get_source(renderer.environment, "trend/claude.html")
 
     assert "{% include 'shared/base.css' %}" in source
     assert "{% include 'shared/features/trend-claude.css' %}" in source
@@ -1536,12 +1547,8 @@ def test_claude_operation_templates_render_empty_states_and_shared_styles(
         source="fixture",
         operation_board=OperationBoard(kind=kind),
     )
-    source, _, _ = renderer.environment.loader.get_source(
-        renderer.environment, template
-    )
-    html = renderer.environment.get_template(template).render(
-        **renderer.template_context(card)
-    )
+    source, _, _ = renderer.environment.loader.get_source(renderer.environment, template)
+    html = renderer.environment.get_template(template).render(**renderer.template_context(card))
 
     assert empty_text in html
     assert "{% include 'shared/base.css' %}" in source
@@ -1717,9 +1724,7 @@ def test_claude_relic_and_parts_templates_load_shared_styles_and_macros():
         ("relics/claude.html", "relic_board"),
         ("parts/claude.html", "parts_board"),
     ]:
-        source, _, _ = renderer.environment.loader.get_source(
-            renderer.environment, template
-        )
+        source, _, _ = renderer.environment.loader.get_source(renderer.environment, template)
         assert "{% include 'shared/base.css' %}" in source
         assert "{% include 'shared/features/relics-claude.css' %}" in source
         assert hasattr(

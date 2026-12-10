@@ -35,8 +35,14 @@ RIVEN_INTERVAL = timedelta(minutes=10)
 
 class SubscriptionService:
     def __init__(
-        self, cache_dir: Path, provider: WorldStateProvider,
-        *, arbitration=None, market=None, riven_market=None, renderer=None,
+        self,
+        cache_dir: Path,
+        provider: WorldStateProvider,
+        *,
+        arbitration=None,
+        market=None,
+        riven_market=None,
+        renderer=None,
     ):
         self.provider = provider
         self.arbitration = arbitration
@@ -51,10 +57,7 @@ class SubscriptionService:
         self._market_labels: dict[str, str] = {}
         self._market_checked: dict[tuple, datetime] = {}
 
-
-    async def handle(
-        self, feature: str, arguments: str, scope: tuple[str, str, str] | None
-    ) -> str:
+    async def handle(self, feature: str, arguments: str, scope: tuple[str, str, str] | None) -> str:
         if scope is None:
             raise UserInputError("订阅提醒暂时只支持在 QQ 群中使用。")
         bot_id, group_id, user_id = scope
@@ -66,9 +69,11 @@ class SubscriptionService:
                     if self.market is None:
                         raise ValueError("Market 数据源暂不可用。")
                     user = rule["user"]
-                    endpoint = "userId" if (
-                        len(user) == 24 and all(c in "0123456789abcdef" for c in user.lower())
-                    ) else "user"
+                    endpoint = (
+                        "userId"
+                        if (len(user) == 24 and all(c in "0123456789abcdef" for c in user.lower()))
+                        else "user"
+                    )
                     profile = await self.market.provider.request(
                         "/" + endpoint + "/" + quote(user, safe="")
                     )
@@ -85,9 +90,7 @@ class SubscriptionService:
                     if not query.positives and query.negative is None:
                         raise ValueError("紫卡订阅必须指定至少一个词条。")
                     weapon = resolve_riven_weapon(query.weapon)
-                    kind = weapon.metadata.get("weapon_type") or weapon.metadata.get(
-                        "rivenType"
-                    )
+                    kind = weapon.metadata.get("weapon_type") or weapon.metadata.get("rivenType")
                     catalog = attributes()
                     for slug in query.positives:
                         if not allowed(catalog[slug], kind, True):
@@ -118,12 +121,9 @@ class SubscriptionService:
                     if not snapshot.stale:
                         now = datetime.now(UTC)
                         cycle, _ = cetus_cycle(snapshot.data, now)
-                        occurrence = next_cetus_occurrence(
-                            cycle, now, subscription.created_at
-                        )
+                        occurrence = next_cetus_occurrence(cycle, now, subscription.created_at)
                         message += (
-                            "\n预计下次提醒："
-                            f"{occurrence.due_at.astimezone(BEIJING):%m-%d %H:%M}。"
+                            f"\n预计下次提醒：{occurrence.due_at.astimezone(BEIJING):%m-%d %H:%M}。"
                         )
                 except Exception:
                     logger.warning("夜灵订阅保存成功，但无法计算提醒时间", exc_info=True)
@@ -145,16 +145,15 @@ class SubscriptionService:
                 return "你在本群暂无订阅。"
             rows = self._grid_rows(subscriptions)
             return "\n".join(
-                ["你在本群的订阅："] + ["  |  ".join(row) for row in rows]
+                ["你在本群的订阅："]
+                + ["  |  ".join(row) for row in rows]
                 + ["取消方式：取消订阅 <编号>"]
             )
         if feature == "unsubscribe":
             if not arguments.strip().isascii() or not arguments.strip().isdecimal():
                 raise UserInputError("用法：取消订阅 <编号>")
             number = int(arguments.strip())
-            if number <= 0 or not self.store.remove_number(
-                number, bot_id, group_id, user_id
-            ):
+            if number <= 0 or not self.store.remove_number(number, bot_id, group_id, user_id):
                 raise UserInputError("未找到你在本群的该订阅。")
             return f"已取消订阅 #{number}。"
         raise UserInputError("未知订阅命令。")
@@ -164,7 +163,7 @@ class SubscriptionService:
         """按编号升序，三列紧凑排列，每项只显示编号和订阅名称。"""
         cells = [f"#{sub.number} {sub.label}" for sub in subscriptions]
         return [
-            cells[index:index + 3] + [""] * (3 - len(cells[index:index + 3]))
+            cells[index : index + 3] + [""] * (3 - len(cells[index : index + 3]))
             for index in range(0, len(cells), 3)
         ]
 
@@ -203,7 +202,9 @@ class SubscriptionService:
             await asyncio.sleep(15)
 
     async def _world_tick(self, subscriptions: list[Subscription], now: datetime) -> None:
-        relevant = [s for s in subscriptions if s.kind in {"cetus_night", "fissure", "bounty", "aya"}]
+        relevant = [
+            s for s in subscriptions if s.kind in {"cetus_night", "fissure", "bounty", "aya"}
+        ]
         if not relevant:
             return
         try:
@@ -221,10 +222,14 @@ class SubscriptionService:
                     cycle, _ = cetus_cycle(snapshot.data, now)
                     occurrence = next_cetus_occurrence(cycle, now, sub.created_at)
                     self.store.enqueue(
-                        sub.id, occurrence.key, occurrence.due_at, occurrence.event_at,
+                        sub.id,
+                        occurrence.key,
+                        occurrence.due_at,
+                        occurrence.event_at,
                     )
                     self.store.set_status(
-                        sub.id, f"目前{cycle.state} · 下次黑夜 "
+                        sub.id,
+                        f"目前{cycle.state} · 下次黑夜 "
                         f"{occurrence.event_at.astimezone(BEIJING):%m-%d %H:%M}",
                     )
                 else:
@@ -251,14 +256,21 @@ class SubscriptionService:
                 continue
             try:
                 events, status = arbitration_events(
-                    self.arbitration.schedule, self.arbitration.nodes,
-                    now, sub.created_at, sub.rule,
+                    self.arbitration.schedule,
+                    self.arbitration.nodes,
+                    now,
+                    sub.created_at,
+                    sub.rule,
                     stats=self.arbitration.stats_for,
                 )
                 for event in events:
                     self.store.enqueue(
-                        sub.id, event.key, event.due_at, event.event_at,
-                        event.title, event.detail,
+                        sub.id,
+                        event.key,
+                        event.due_at,
+                        event.event_at,
+                        event.title,
+                        event.detail,
                     )
                 self.store.set_status(sub.id, status)
             except Exception:
@@ -333,10 +345,13 @@ class SubscriptionService:
             if isinstance(order.get("rank"), int):
                 label += f"（{order['rank']} 级）"
             name = sub.rule.get("name") or sub.rule["user"]
-            detail = (f"你订阅的{label}出现了比【{name}】的售价 "
-                      f"{price} 白金更低的订单，价格为 {order['platinum']} 白金。")
-            self.store.enqueue(sub.id, "market-new-order:" + order_id, now, now,
-                               "出现更低价的新卖单", detail)
+            detail = (
+                f"你订阅的{label}出现了比【{name}】的售价 "
+                f"{price} 白金更低的订单，价格为 {order['platinum']} 白金。"
+            )
+            self.store.enqueue(
+                sub.id, "market-new-order:" + order_id, now, now, "出现更低价的新卖单", detail
+            )
 
     async def _market_tick(self, subscriptions: list[Subscription], now: datetime) -> None:
         await self._sync_market_orders(subscriptions, now)
@@ -347,21 +362,15 @@ class SubscriptionService:
             if sub.kind != "riven":
                 continue
             rule = sub.rule
-            key = (
-                rule["slug"], tuple(rule["positives"]), rule.get("negative")
-            )
+            key = (rule["slug"], tuple(rule["positives"]), rule.get("negative"))
             rivens.setdefault(key, []).append(sub)
         for key, group in rivens.items():
             clock = ("riven", *key)
-            if now - self._market_checked.get(
-                clock, now - RIVEN_INTERVAL
-            ) < RIVEN_INTERVAL:
+            if now - self._market_checked.get(clock, now - RIVEN_INTERVAL) < RIVEN_INTERVAL:
                 continue
             self._market_checked[clock] = now
             slug, positives, negative = key
-            query = RivenMarketQuery(
-                weapon=slug, positives=list(positives), negative=negative
-            )
+            query = RivenMarketQuery(weapon=slug, positives=list(positives), negative=negative)
             try:
                 snapshot = await self.riven_market.provider.search(slug, query)
                 if snapshot.stale:
@@ -414,7 +423,8 @@ class SubscriptionService:
                     ]
                     if negative:
                         card.subscription_notice.riven_negative_filter = (
-                            "任意负面词条" if negative == "has"
+                            "任意负面词条"
+                            if negative == "has"
                             else catalog.get(negative, {}).get("name", negative)
                         )
         return card

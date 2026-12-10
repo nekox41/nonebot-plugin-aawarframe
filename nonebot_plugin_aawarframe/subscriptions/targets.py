@@ -8,8 +8,14 @@ from ..services.bounties import build_bounties
 from .sources import BEIJING, Event
 
 REGIONS = {"扎里曼": "zariman", "圣所": "sanctum", "1999": "hex"}
-SKILL_BLOCKERS = ("禁用技能", "禁止使用技能", "无法使用技能", "不可使用技能",
-                  "禁用战甲技能", "不使用技能")
+SKILL_BLOCKERS = (
+    "禁用技能",
+    "禁止使用技能",
+    "无法使用技能",
+    "不可使用技能",
+    "禁用战甲技能",
+    "不使用技能",
+)
 
 
 def _event_key(prefix: str, *values: object) -> str:
@@ -19,9 +25,8 @@ def _event_key(prefix: str, *values: object) -> str:
 def _quick_bounty(item, region: str) -> bool:
     context = " ".join([item.name, item.mission, *item.objectives])
     blocked = any(keyword in context for keyword in SKILL_BLOCKERS) or (
-        "技能" in context and any(
-            word in context for word in ("禁用", "禁止", "不可", "无法", "不使用", "不能")
-        )
+        "技能" in context
+        and any(word in context for word in ("禁用", "禁止", "不可", "无法", "不使用", "不能"))
     )
     if blocked:
         return False
@@ -56,12 +61,22 @@ def efficient_bounty_events(
             + (description or item.name)
             + f" · {card.bounty_expiry.astimezone(BEIJING):%m-%d %H:%M} 结束"
         )
-        events.append(Event(
-            key=_event_key("quick-bounty", region, card.bounty_expiry.isoformat(),
-                           item.index, item.node, item.name),
-            title=f"{region}高效赏金已出现", detail=detail,
-            due_at=now, event_at=now,
-        ))
+        events.append(
+            Event(
+                key=_event_key(
+                    "quick-bounty",
+                    region,
+                    card.bounty_expiry.isoformat(),
+                    item.index,
+                    item.node,
+                    item.name,
+                ),
+                title=f"{region}高效赏金已出现",
+                detail=detail,
+                due_at=now,
+                event_at=now,
+            )
+        )
     status = f"{region}当前符合 {len(events)} 项" if events else f"{region}本轮无高效赏金"
     return events, status
 
@@ -83,15 +98,15 @@ def aya_events(snapshot: Snapshot, now: datetime) -> tuple[list[Event], str]:
     detail += f" · 本轮 {card.bounty_expiry.astimezone(BEIJING):%H:%M} 结束"
     event = Event(
         key=_event_key("aya-tents", card.bounty_expiry.isoformat()),
-        title="地球平原阿耶速刷任务已出现", detail=detail,
-        due_at=now, event_at=now,
+        title="地球平原阿耶速刷任务已出现",
+        detail=detail,
+        due_at=now,
+        event_at=now,
     )
     return [event], f"阿耶任务已出现：{len(found)} 项"
 
 
-def riven_events(
-    rows: list[dict], now: datetime, rule: dict
-) -> tuple[list[Event], str]:
+def riven_events(rows: list[dict], now: datetime, rule: dict) -> tuple[list[Event], str]:
     wanted = set(rule["positives"])
     negative = rule.get("negative")
     matched = []
@@ -106,15 +121,13 @@ def riven_events(
         if item.get("type") != "riven" or item.get("weapon_url_name") != rule["slug"]:
             continue
         attrs = item.get("attributes") or []
-        positive = {
-            a.get("url_name") for a in attrs if a.get("positive") is True
-        }
-        negatives = {
-            a.get("url_name") for a in attrs if a.get("positive") is False
-        }
-        if not wanted <= positive or (
-            negative == "has" and not negatives
-        ) or (negative not in {None, "has"} and negative not in negatives):
+        positive = {a.get("url_name") for a in attrs if a.get("positive") is True}
+        negatives = {a.get("url_name") for a in attrs if a.get("positive") is False}
+        if (
+            not wanted <= positive
+            or (negative == "has" and not negatives)
+            or (negative not in {None, "has"} and negative not in negatives)
+        ):
             continue
         price = row.get("buyout_price")
         # 未设置买断价的拍卖不能把起拍价视作真实可买价。
@@ -124,11 +137,13 @@ def riven_events(
         if not auction_id:
             continue
         owner = row.get("owner") or {}
-        matched.append(Event(
-            key="riven-auction:" + str(auction_id),
-            title="发现低于价格上限的紫卡",
-            detail=f"{rule['weapon']} · {price} 白金 · "
-                   f"{owner.get('ingame_name', '未知卖家')}",
-            due_at=now, event_at=now,
-        ))
+        matched.append(
+            Event(
+                key="riven-auction:" + str(auction_id),
+                title="发现低于价格上限的紫卡",
+                detail=f"{rule['weapon']} · {price} 白金 · {owner.get('ingame_name', '未知卖家')}",
+                due_at=now,
+                event_at=now,
+            )
+        )
     return matched, f"当前找到 {len(matched)} 张符合条件的紫卡"

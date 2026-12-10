@@ -59,11 +59,17 @@ def test_rules_are_normalized_and_bounded():
     assert parse_rule("夜灵").kind == "cetus_night"
     assert parse_rule("地球平原").rule == {"lead_minutes": 15}
     assert parse_rule("裂缝 生存").rule == {
-        "mode": "normal", "tier": "", "planet": "", "mission": "生存"
+        "mode": "normal",
+        "tier": "",
+        "planet": "",
+        "mission": "生存",
     }
     assert parse_rule("钢铁裂缝 塞德娜").rule["planet"] == "塞德娜"
     assert parse_rule("钢铁裂缝 塞德娜 生存 后纪").rule == {
-        "mode": "steel", "tier": "后纪", "planet": "塞德娜", "mission": "生存"
+        "mode": "steel",
+        "tier": "后纪",
+        "planet": "塞德娜",
+        "mission": "生存",
     }
     assert parse_rule("九重天 古纪").rule["mode"] == "railjack"
     assert parse_rule("九重天").kind == "fissure"
@@ -74,9 +80,16 @@ def test_rules_are_normalized_and_bounded():
     assert parse_rule("wm aa_market_123").rule == {"user": "aa_market_123"}
     assert parse_rule("wmr 伯斯顿 伤害 200").rule["price"] == 200
     for invalid in (
-        "夜灵 提前5分钟", "仲裁 防御", "订阅 仲裁", "赏金 地球",
-        "wm", "wm 伯斯顿 卖价<=50", "裂缝 钢铁 古纪",
-        "裂缝 古纪 后纪", "裂缝 任意", "wmr 伯斯顿 伤害 0",
+        "夜灵 提前5分钟",
+        "仲裁 防御",
+        "订阅 仲裁",
+        "赏金 地球",
+        "wm",
+        "wm 伯斯顿 卖价<=50",
+        "裂缝 钢铁 古纪",
+        "裂缝 古纪 后纪",
+        "裂缝 任意",
+        "wmr 伯斯顿 伤害 0",
     ):
         with pytest.raises(ValueError):
             parse_rule(invalid)
@@ -86,9 +99,7 @@ def test_three_fissure_modes_and_combined_filters(monkeypatch):
     now = datetime(2026, 11, 17, 12, tzinfo=UTC)
     monkeypatch.setattr(
         "nonebot_plugin_aawarframe.subscriptions.sources.node_info",
-        lambda node: {
-            "name": node, "missionName": "生存", "systemName": "塞德娜"
-        },
+        lambda node: {"name": node, "missionName": "生存", "systemName": "塞德娜"},
     )
     data = {
         "ActiveMissions": [
@@ -123,7 +134,11 @@ def test_arbitration_only_s_and_15_minutes():
         (int((start + timedelta(hours=1)).timestamp()), "a"),
     ]
     events, status = arbitration_events(
-        schedule, nodes, now, now - timedelta(minutes=1), {},
+        schedule,
+        nodes,
+        now,
+        now - timedelta(minutes=1),
+        {},
         stats=lambda key: {"grade": "S" if key == "s" else "A"},
     )
     assert len(events) == 1
@@ -135,20 +150,36 @@ def test_arbitration_only_s_and_15_minutes():
 def test_quick_bounty_conditions(monkeypatch):
     now = datetime(2026, 11, 17, 12, tzinfo=UTC)
     good = SimpleNamespace(
-        index=4, mission="歼灭", name="简单目标", node="测试",
-        objectives=["收集3个物品"], kind="常规",
+        index=4,
+        mission="歼灭",
+        name="简单目标",
+        node="测试",
+        objectives=["收集3个物品"],
+        kind="常规",
     )
     blocked = SimpleNamespace(
-        index=5, mission="歼灭", name="危险目标", node="测试",
-        objectives=["禁用技能"], kind="常规",
+        index=5,
+        mission="歼灭",
+        name="危险目标",
+        node="测试",
+        objectives=["禁用技能"],
+        kind="常规",
     )
     good1999 = SimpleNamespace(
-        index=7, mission="歼灭", name="杀毒任务", node="测试",
-        objectives=[], kind="杀毒",
+        index=7,
+        mission="歼灭",
+        name="杀毒任务",
+        node="测试",
+        objectives=[],
+        kind="杀毒",
     )
     vault = SimpleNamespace(
-        index=7, mission="捕获", name="捕获传承种", node="测试",
-        objectives=["找到保险箱"], kind="杀毒",
+        index=7,
+        mission="捕获",
+        name="捕获传承种",
+        node="测试",
+        objectives=["找到保险箱"],
+        kind="杀毒",
     )
     monkeypatch.setattr(
         "nonebot_plugin_aawarframe.subscriptions.targets.build_bounties",
@@ -192,9 +223,14 @@ def test_market_undercut_requires_same_spec_and_strictly_lower_price():
     rule = {"user": "alice"}
     assert undercut(competitor, [own], rule) == 50
     for changes in (
-        {"type": "buy"}, {"rank": 10}, {"subtype": "other"},
-        {"perTrade": 2}, {"platinum": 50}, {"id": "own"},
-        {"user": {"slug": "ALICE"}}, {"visible": False},
+        {"type": "buy"},
+        {"rank": 10},
+        {"subtype": "other"},
+        {"perTrade": 2},
+        {"platinum": 50},
+        {"id": "own"},
+        {"user": {"slug": "ALICE"}},
+        {"visible": False},
     ):
         assert undercut(competitor | changes, [own], rule) is None
 
@@ -202,32 +238,46 @@ def test_market_undercut_requires_same_spec_and_strictly_lower_price():
 def test_riven_price_is_strict_and_needs_buyout():
     now = datetime(2026, 11, 17, 12, tzinfo=UTC)
     rule = {
-        "slug": "burston", "weapon": "伯斯顿", "positives": ["damage"],
-        "negative": None, "price": 200,
+        "slug": "burston",
+        "weapon": "伯斯顿",
+        "positives": ["damage"],
+        "negative": None,
+        "price": 200,
     }
+
     def listing(id, cost):
         return {
-            "id": id, "visible": True, "platform": "pc",
-            "buyout_price": cost, "item": {
-                "type": "riven", "weapon_url_name": "burston",
+            "id": id,
+            "visible": True,
+            "platform": "pc",
+            "buyout_price": cost,
+            "item": {
+                "type": "riven",
+                "weapon_url_name": "burston",
                 "attributes": [{"url_name": "damage", "positive": True}],
             },
             "owner": {"ingame_name": "Alice"},
         }
-    events, _ = riven_events([
-        listing("good", 199), listing("equal", 200), listing("high", 500),
-        listing("no-buyout", None),
-    ], now, rule)
+
+    events, _ = riven_events(
+        [
+            listing("good", 199),
+            listing("equal", 200),
+            listing("high", 500),
+            listing("no-buyout", None),
+        ],
+        now,
+        rule,
+    )
     assert len(events) == 1 and events[0].key == "riven-auction:good"
 
 
 def test_store_transition_dedup_and_rearm(tmp_path):
     from nonebot_plugin_aawarframe.subscriptions.sources import Event
+
     now = datetime.now(UTC)
     store = SubscriptionStore(tmp_path / "sub.sqlite3")
-    sub, _ = store.subscribe(
-        "bot", "100", "200", "market_user", {"user": "alice"}
-    )
+    sub, _ = store.subscribe("bot", "100", "200", "market_user", {"user": "alice"})
     event = Event("market-rank:123", "卖单被压价", "详情", now, now)
     assert store.observe_changes(sub.id, [event], now, notify_initial=True) == 1
     assert store.observe_changes(sub.id, [event], now, notify_initial=True) == 0
@@ -242,18 +292,20 @@ def test_store_transition_dedup_and_rearm(tmp_path):
 @pytest.mark.asyncio
 async def test_market_new_orders_use_cached_account_sells_and_deduplicate(tmp_path):
     now = datetime.now(UTC)
-    request = AsyncMock(return_value=[
-        _order("mine", price=50) | {"visible": False, "user": {"platform": "pc"}},
-        _order("arcane", item="arcane", price=80) | {"rank": 5},
-    ])
-    item = SimpleNamespace(id="abc", name=lambda: "川流不息Prime")
-    market = SimpleNamespace(provider=SimpleNamespace(
-        request=request,
-        catalog=AsyncMock(return_value=Snapshot(data=[item], source="test")),
-    ))
-    service = SubscriptionService(
-        tmp_path, SimpleNamespace(fetch=AsyncMock()), market=market
+    request = AsyncMock(
+        return_value=[
+            _order("mine", price=50) | {"visible": False, "user": {"platform": "pc"}},
+            _order("arcane", item="arcane", price=80) | {"rank": 5},
+        ]
     )
+    item = SimpleNamespace(id="abc", name=lambda: "川流不息Prime")
+    market = SimpleNamespace(
+        provider=SimpleNamespace(
+            request=request,
+            catalog=AsyncMock(return_value=Snapshot(data=[item], source="test")),
+        )
+    )
+    service = SubscriptionService(tmp_path, SimpleNamespace(fetch=AsyncMock()), market=market)
     service.store.subscribe("bot", "100", "200", "market_user", {"user": "alice"})
     await service._tick(now)
     order = _order("other", price=40) | {"user": {"slug": "bob", "platform": "switch"}}
@@ -273,24 +325,38 @@ async def test_market_new_orders_use_cached_account_sells_and_deduplicate(tmp_pa
 @pytest.mark.asyncio
 async def test_riven_watcher_baseline_then_new_auction(tmp_path, monkeypatch):
     now = datetime.now(UTC) + timedelta(minutes=1)
-    rule = {"slug": "burston", "weapon": "伯斯顿",
-            "positives": ["damage"], "negative": None, "price": 200}
+    rule = {
+        "slug": "burston",
+        "weapon": "伯斯顿",
+        "positives": ["damage"],
+        "negative": None,
+        "price": 200,
+    }
+
     def listing(ident):
         return {
-            "id": ident, "visible": True, "platform": "pc",
+            "id": ident,
+            "visible": True,
+            "platform": "pc",
             "buyout_price": 150,
-            "item": {"type": "riven", "weapon_url_name": "burston",
-                     "attributes": [{"url_name": "damage", "positive": True}]},
+            "item": {
+                "type": "riven",
+                "weapon_url_name": "burston",
+                "attributes": [{"url_name": "damage", "positive": True}],
+            },
             "owner": {"ingame_name": "Seller"},
         }
+
     rows = [listing("old")]
-    provider = SimpleNamespace(search=AsyncMock(
-        side_effect=lambda slug, query: Snapshot(data=list(rows), source="test")
-    ))
+    provider = SimpleNamespace(
+        search=AsyncMock(side_effect=lambda slug, query: Snapshot(data=list(rows), source="test"))
+    )
     renderer = SimpleNamespace(render=AsyncMock(return_value=[b"image"]))
     service = SubscriptionService(
-        tmp_path, SimpleNamespace(fetch=AsyncMock()),
-        riven_market=SimpleNamespace(provider=provider), renderer=renderer,
+        tmp_path,
+        SimpleNamespace(fetch=AsyncMock()),
+        riven_market=SimpleNamespace(provider=provider),
+        renderer=renderer,
     )
     service.store.subscribe("bot", "100", "200", "riven", rule)
     await service._tick(now)
@@ -324,8 +390,15 @@ async def test_riven_notice_includes_subscribed_filters(tmp_path, monkeypatch, n
     renderer = CardRenderer()
     now = datetime.now(UTC)
     delivery = Delivery(
-        id=1, subscription_id=1, bot_id="bot", group_id="100", user_id="200",
-        event_at=now, attempts=1, kind="riven", title="发现低价紫卡",
+        id=1,
+        subscription_id=1,
+        bot_id="bot",
+        group_id="100",
+        user_id="200",
+        event_at=now,
+        attempts=1,
+        kind="riven",
+        title="发现低价紫卡",
         detail="伯斯顿 · 150 白金 · TennoSeller",
         rule={"positives": ["damage"], "negative": negative},
     )
@@ -347,7 +420,8 @@ def test_subscription_card_renders_with_notification_header():
 
     renderer = CardRenderer()
     card = Card(
-        title="发现新虚空裂缝", source="AAWarframe · 订阅提醒",
+        title="发现新虚空裂缝",
+        source="AAWarframe · 订阅提醒",
         sections=[Section(title="本次触发", rows=[["古纪生存", "虚空"]])],
     )
     rendered = renderer.html(card)
@@ -364,7 +438,10 @@ async def test_subscription_delivery_shows_only_the_triggered_event(tmp_path, ki
     now = notice.event_at - timedelta(minutes=14, seconds=37)
     try:
         unrelated, _ = service.store.subscribe(
-            "bot", "100", "200", "market_user",
+            "bot",
+            "100",
+            "200",
+            "market_user",
             {"user": "hidden", "name": "OtherMarketSeller"},
         )
         service.store.set_status(unrelated.id, "OtherSubscriptionStatus")
@@ -372,9 +449,16 @@ async def test_subscription_delivery_shows_only_the_triggered_event(tmp_path, ki
         if kind == SubscriptionKind.ARBITRATION:
             detail = detail.replace("11-21 02:00", "北京时间 11-21 02:00")
         delivery = Delivery(
-            id=1, subscription_id=999, bot_id="bot", group_id="100", user_id="200",
-            event_at=notice.event_at, attempts=1, kind=kind.value,
-            title=preview.title, detail=detail,
+            id=1,
+            subscription_id=999,
+            bot_id="bot",
+            group_id="100",
+            user_id="200",
+            event_at=notice.event_at,
+            attempts=1,
+            kind=kind.value,
+            title=preview.title,
+            detail=detail,
         )
         renderer = CardRenderer()
         card = service._notification_card(delivery, now)

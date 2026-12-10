@@ -107,9 +107,9 @@ class SubscriptionStore:
             );
         """)
         with self.lock, self.db:
-            poll_columns = {row["name"] for row in self.db.execute(
-                "PRAGMA table_info(subscription_poll_state)"
-            )}
+            poll_columns = {
+                row["name"] for row in self.db.execute("PRAGMA table_info(subscription_poll_state)")
+            }
             if "initialized" not in poll_columns:
                 self.db.execute(
                     "ALTER TABLE subscription_poll_state "
@@ -120,9 +120,9 @@ class SubscriptionStore:
                     "WHERE subscription_id IN (SELECT DISTINCT subscription_id "
                     "FROM subscription_seen)"
                 )
-            columns = {row["name"] for row in self.db.execute(
-                "PRAGMA table_info(subscription_deliveries)"
-            )}
+            columns = {
+                row["name"] for row in self.db.execute("PRAGMA table_info(subscription_deliveries)")
+            }
             if "event_title" not in columns:
                 self.db.execute(
                     "ALTER TABLE subscription_deliveries "
@@ -135,8 +135,7 @@ class SubscriptionStore:
                 )
             # 旧版按任务类型订阅的仲裁，统一升级为 S 级仲裁。
             if self.db.execute(
-                "SELECT 1 FROM subscriptions WHERE kind='arbitration' "
-                "AND rule_json<>'{}' LIMIT 1"
+                "SELECT 1 FROM subscriptions WHERE kind='arbitration' AND rule_json<>'{}' LIMIT 1"
             ).fetchone():
                 self.db.execute("""
                     DELETE FROM subscriptions WHERE kind='arbitration'
@@ -145,9 +144,7 @@ class SubscriptionStore:
                         GROUP BY bot_id,group_id,user_id
                     )
                 """)
-                self.db.execute(
-                    "UPDATE subscriptions SET rule_json='{}' WHERE kind='arbitration'"
-                )
+                self.db.execute("UPDATE subscriptions SET rule_json='{}' WHERE kind='arbitration'")
                 self.db.execute("""
                     DELETE FROM subscription_deliveries
                     WHERE subscription_id IN
@@ -156,8 +153,8 @@ class SubscriptionStore:
                 """)
             # 兼容第一版 Draft 中允许任意提前量的夜灵订阅。
             old = self.db.execute(
-                "SELECT 1 FROM subscriptions WHERE kind='cetus_night' "
-                "AND rule_json<>? LIMIT 1", (CETUS_RULE_JSON,)
+                "SELECT 1 FROM subscriptions WHERE kind='cetus_night' AND rule_json<>? LIMIT 1",
+                (CETUS_RULE_JSON,),
             ).fetchone()
             if old:
                 self.db.execute("""
@@ -180,17 +177,12 @@ class SubscriptionStore:
         # 将用户可见编号迁移为各 Bot/群/用户内的 1..N；后续删除可回收空位，
         # 无需重排其他记录，也不会让通知/去重指向错误的订阅。
         with self.lock, self.db:
-            cols = {row["name"] for row in self.db.execute(
-                "PRAGMA table_info(subscriptions)"
-            )}
+            cols = {row["name"] for row in self.db.execute("PRAGMA table_info(subscriptions)")}
             if "display_id" not in cols:
-                self.db.execute(
-                    "ALTER TABLE subscriptions ADD COLUMN display_id INTEGER"
-                )
+                self.db.execute("ALTER TABLE subscriptions ADD COLUMN display_id INTEGER")
             occupied: dict[tuple[str, str, str], set[int]] = {}
             for row in self.db.execute(
-                "SELECT id,bot_id,group_id,user_id,display_id "
-                "FROM subscriptions ORDER BY id"
+                "SELECT id,bot_id,group_id,user_id,display_id FROM subscriptions ORDER BY id"
             ).fetchall():
                 scope = (row["bot_id"], row["group_id"], row["user_id"])
                 used = occupied.setdefault(scope, set())
@@ -213,15 +205,23 @@ class SubscriptionStore:
     @staticmethod
     def _subscription(row: sqlite3.Row) -> Subscription:
         return Subscription(
-            id=row["id"], number=row["display_id"],
-            bot_id=row["bot_id"], group_id=row["group_id"],
-            user_id=row["user_id"], kind=row["kind"],
-            created_at=_utc(row["created_at"]), rule=json.loads(row["rule_json"]),
+            id=row["id"],
+            number=row["display_id"],
+            bot_id=row["bot_id"],
+            group_id=row["group_id"],
+            user_id=row["user_id"],
+            kind=row["kind"],
+            created_at=_utc(row["created_at"]),
+            rule=json.loads(row["rule_json"]),
         )
 
     def subscribe(
-        self, bot_id: str, group_id: str, user_id: str,
-        kind: str = "cetus_night", rule: dict | None = None,
+        self,
+        bot_id: str,
+        group_id: str,
+        user_id: str,
+        kind: str = "cetus_night",
+        rule: dict | None = None,
     ) -> tuple[Subscription, bool]:
         if kind == "cetus_night":
             rule = {"lead_minutes": 15}
@@ -243,7 +243,8 @@ class SubscriptionStore:
             if count >= 10:
                 raise ValueError("每个群最多创建 10 条个人订阅。")
             occupied = {
-                row[0] for row in self.db.execute(
+                row[0]
+                for row in self.db.execute(
                     "SELECT display_id FROM subscriptions WHERE bot_id=? "
                     "AND group_id=? AND user_id=?",
                     (bot_id, group_id, user_id),
@@ -266,7 +267,8 @@ class SubscriptionStore:
         with self.lock:
             rows = self.db.execute(
                 "SELECT * FROM subscriptions WHERE bot_id=? AND group_id=? "
-                "AND user_id=? ORDER BY display_id", (bot_id, group_id, user_id),
+                "AND user_id=? ORDER BY display_id",
+                (bot_id, group_id, user_id),
             ).fetchall()
         return [self._subscription(row) for row in rows]
 
@@ -283,10 +285,7 @@ class SubscriptionStore:
                 "LEFT JOIN subscription_poll_state p ON p.subscription_id=s.id "
                 "ORDER BY s.bot_id, s.group_id, s.kind, s.id"
             ).fetchall()
-        return [
-            (self._subscription(row), row["last_status"] or "等待首次检查")
-            for row in rows
-        ]
+        return [(self._subscription(row), row["last_status"] or "等待首次检查") for row in rows]
 
     def group_counts(self) -> dict[str, int]:
         with self.lock:
@@ -294,43 +293,43 @@ class SubscriptionStore:
                 "SELECT bot_id, group_id, COUNT(*) AS total "
                 "FROM subscriptions GROUP BY bot_id, group_id"
             ).fetchall()
-        return {
-            f"{row['bot_id']}/{row['group_id']}": row["total"]
-            for row in rows
-        }
+        return {f"{row['bot_id']}/{row['group_id']}": row["total"] for row in rows}
 
     def remove_admin(self, subscription_id: int) -> bool:
         """Remove one subscription from the local-only admin console."""
         with self.lock, self.db:
             return bool(
-                self.db.execute(
-                    "DELETE FROM subscriptions WHERE id=?", (subscription_id,)
-                ).rowcount
+                self.db.execute("DELETE FROM subscriptions WHERE id=?", (subscription_id,)).rowcount
             )
 
     def remove(self, subscription_id: int, bot_id: str, group_id: str, user_id: str) -> bool:
         with self.lock, self.db:
-            return bool(self.db.execute(
-                "DELETE FROM subscriptions WHERE id=? AND bot_id=? AND group_id=? AND user_id=?",
-                (subscription_id, bot_id, group_id, user_id),
-            ).rowcount)
+            return bool(
+                self.db.execute(
+                    "DELETE FROM subscriptions WHERE id=? AND bot_id=? AND group_id=? AND user_id=?",
+                    (subscription_id, bot_id, group_id, user_id),
+                ).rowcount
+            )
 
-    def remove_number(
-        self, number: int, bot_id: str, group_id: str, user_id: str
-    ) -> bool:
+    def remove_number(self, number: int, bot_id: str, group_id: str, user_id: str) -> bool:
         """用户侧仅使用局部编号取消；不能跨 Bot/群/用户删除。"""
         with self.lock, self.db:
-            return bool(self.db.execute(
-                "DELETE FROM subscriptions WHERE display_id=? "
-                "AND bot_id=? AND group_id=? AND user_id=?",
-                (number, bot_id, group_id, user_id),
-            ).rowcount)
+            return bool(
+                self.db.execute(
+                    "DELETE FROM subscriptions WHERE display_id=? "
+                    "AND bot_id=? AND group_id=? AND user_id=?",
+                    (number, bot_id, group_id, user_id),
+                ).rowcount
+            )
 
     def has_subscription(self, subscription_id: int) -> bool:
         with self.lock:
-            return self.db.execute(
-                "SELECT 1 FROM subscriptions WHERE id=?", (subscription_id,)
-            ).fetchone() is not None
+            return (
+                self.db.execute(
+                    "SELECT 1 FROM subscriptions WHERE id=?", (subscription_id,)
+                ).fetchone()
+                is not None
+            )
 
     def statuses_for(self, bot_id: str, group_id: str, user_id: str) -> dict[int, str]:
         with self.lock:
@@ -352,8 +351,13 @@ class SubscriptionStore:
             )
 
     def enqueue(
-        self, subscription_id: int, event_key: str, due_at: datetime, event_at: datetime,
-        title: str = "", detail: str = "",
+        self,
+        subscription_id: int,
+        event_key: str,
+        due_at: datetime,
+        event_at: datetime,
+        title: str = "",
+        detail: str = "",
     ) -> None:
         with self.lock, self.db:
             self.db.execute(
@@ -361,8 +365,15 @@ class SubscriptionStore:
                 "(subscription_id,event_key,due_at,event_at,next_attempt_at,"
                 "event_title,event_detail) "
                 "SELECT id,?,?,?,?,?,? FROM subscriptions WHERE id=?",
-                (event_key, due_at.timestamp(), event_at.timestamp(),
-                 due_at.timestamp(), title[:120], detail[:420], subscription_id),
+                (
+                    event_key,
+                    due_at.timestamp(),
+                    event_at.timestamp(),
+                    due_at.timestamp(),
+                    title[:120],
+                    detail[:420],
+                    subscription_id,
+                ),
             )
 
     def observe(self, subscription_id: int, events: list, now: datetime) -> int:
@@ -396,16 +407,26 @@ class SubscriptionStore:
                     "INSERT OR IGNORE INTO subscription_deliveries "
                     "(subscription_id,event_key,due_at,event_at,next_attempt_at,"
                     "event_title,event_detail) VALUES (?,?,?,?,?,?,?)",
-                    (subscription_id, event.key, event.due_at.timestamp(),
-                     event.event_at.timestamp(), event.due_at.timestamp(),
-                     event.title[:120], event.detail[:420]),
+                    (
+                        subscription_id,
+                        event.key,
+                        event.due_at.timestamp(),
+                        event.event_at.timestamp(),
+                        event.due_at.timestamp(),
+                        event.title[:120],
+                        event.detail[:420],
+                    ),
                 )
                 queued += 1
         return queued
 
     def observe_changes(
-        self, subscription_id: int, events: list, now: datetime,
-        *, notify_initial: bool = False,
+        self,
+        subscription_id: int,
+        events: list,
+        now: datetime,
+        *,
+        notify_initial: bool = False,
     ) -> int:
         """当状态从合格→不合格→合格变化时重新提醒一次，避免每分钟刷屏。"""
         queued = 0
@@ -422,7 +443,8 @@ class SubscriptionStore:
                 (subscription_id,),
             )
             previous = {
-                row["event_key"] for row in self.db.execute(
+                row["event_key"]
+                for row in self.db.execute(
                     "SELECT event_key FROM subscription_active WHERE subscription_id=?",
                     (subscription_id,),
                 )
@@ -444,9 +466,15 @@ class SubscriptionStore:
                     "INSERT OR IGNORE INTO subscription_deliveries "
                     "(subscription_id,event_key,due_at,event_at,next_attempt_at,"
                     "event_title,event_detail) VALUES (?,?,?,?,?,?,?)",
-                    (subscription_id, event_key, event.due_at.timestamp(),
-                     event.event_at.timestamp(), event.due_at.timestamp(),
-                     event.title[:120], event.detail[:420]),
+                    (
+                        subscription_id,
+                        event_key,
+                        event.due_at.timestamp(),
+                        event.event_at.timestamp(),
+                        event.due_at.timestamp(),
+                        event.title[:120],
+                        event.detail[:420],
+                    ),
                 )
                 queued += 1
             self.db.execute(
@@ -454,8 +482,7 @@ class SubscriptionStore:
                 (subscription_id,),
             )
             self.db.executemany(
-                "INSERT OR IGNORE INTO subscription_active(subscription_id,event_key) "
-                "VALUES (?,?)",
+                "INSERT OR IGNORE INTO subscription_active(subscription_id,event_key) VALUES (?,?)",
                 [(subscription_id, key) for key in current],
             )
         return queued
@@ -464,26 +491,30 @@ class SubscriptionStore:
         with self.lock, self.db:
             self.db.execute(
                 "UPDATE subscription_deliveries SET status='pending',next_attempt_at=? "
-                "WHERE status='sending'", (now.timestamp(),),
+                "WHERE status='sending'",
+                (now.timestamp(),),
             )
 
     def expire(self, now: datetime, grace_seconds: int = 90) -> None:
         with self.lock, self.db:
             self.db.execute(
                 "UPDATE subscription_deliveries SET status='skipped' "
-                "WHERE status='pending' AND due_at<?", (now.timestamp()-grace_seconds,),
+                "WHERE status='pending' AND due_at<?",
+                (now.timestamp() - grace_seconds,),
             )
             self.db.execute(
                 "DELETE FROM subscription_deliveries WHERE status IN "
                 "('sent','skipped','failed') AND due_at<?",
-                (now.timestamp()-7*86400,),
+                (now.timestamp() - 7 * 86400,),
             )
             self.db.execute(
-                "DELETE FROM subscription_seen WHERE seen_at<?", (now.timestamp()-30*86400,)
+                "DELETE FROM subscription_seen WHERE seen_at<?", (now.timestamp() - 30 * 86400,)
             )
 
     def claim_due(
-        self, now: datetime, connected_bots: set[str],
+        self,
+        now: datetime,
+        connected_bots: set[str],
         protocol: str | None = None,
     ) -> list[Delivery]:
         if not connected_bots:
@@ -523,12 +554,19 @@ class SubscriptionStore:
                 )
         return [
             Delivery(
-                id=row["id"], subscription_id=row["subscription_id"],
-                bot_id=row["bot_id"], group_id=row["group_id"], user_id=row["user_id"],
-                event_at=_utc(row["event_at"]), attempts=row["attempts"]+1,
-                kind=row["kind"], title=row["event_title"], detail=row["event_detail"],
+                id=row["id"],
+                subscription_id=row["subscription_id"],
+                bot_id=row["bot_id"],
+                group_id=row["group_id"],
+                user_id=row["user_id"],
+                event_at=_utc(row["event_at"]),
+                attempts=row["attempts"] + 1,
+                kind=row["kind"],
+                title=row["event_title"],
+                detail=row["event_detail"],
                 rule=json.loads(row["rule_json"]) if row["kind"] == "riven" else {},
-            ) for row in rows
+            )
+            for row in rows
         ]
 
     def delivery_attempts(self, delivery_id: int) -> int:
@@ -545,17 +583,22 @@ class SubscriptionStore:
         with self.lock, self.db:
             self.db.execute(
                 "UPDATE subscription_deliveries SET status='sent',sent_at=?,last_error=NULL "
-                "WHERE id=?", (now.timestamp(), delivery_id),
+                "WHERE id=?",
+                (now.timestamp(), delivery_id),
             )
 
     def mark_failed(self, delivery_id: int, attempts: int, now: datetime, error: str) -> None:
-        delay = min(60, 5 * 2 ** max(0, attempts-1))
+        delay = min(60, 5 * 2 ** max(0, attempts - 1))
         with self.lock, self.db:
             self.db.execute(
                 "UPDATE subscription_deliveries SET status=?,next_attempt_at=?,"
                 "last_error=? WHERE id=?",
-                ("failed" if attempts >= 5 else "pending",
-                 now.timestamp()+delay, error[:200], delivery_id),
+                (
+                    "failed" if attempts >= 5 else "pending",
+                    now.timestamp() + delay,
+                    error[:200],
+                    delivery_id,
+                ),
             )
 
     def close(self) -> None:

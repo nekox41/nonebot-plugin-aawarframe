@@ -2,6 +2,7 @@
 # 编写日期：2026-11-13
 # 作者：Aameow
 
+import gzip
 import json
 import sqlite3
 from types import SimpleNamespace
@@ -31,10 +32,16 @@ def grq(tmp_path_factory, test_assets_root):
     configure_grq(None)
 
 
-def test_unified_items_and_shared_aliases(grq):
+def test_unified_items_and_shared_aliases(grq, test_assets_root):
     assert "Market" not in grq.domains
     assert len(grq.domains["Items"].resources) >= 20000
-    assert len(grq.market_index.resources) == 3893
+    indexed_slugs = {
+        resource.identifiers["market.slug"] for resource in grq.market_index.resources.values()
+    }
+    assert len(indexed_slugs) == len(grq.market_index.resources)
+    with gzip.open(test_assets_root / "grq/market.json.gz", "rt", encoding="utf-8") as source:
+        catalog = json.load(source)["resources"]
+    assert indexed_slugs == {row["identifiers"]["market.slug"] for row in catalog}
     saryn = grq.search("Items", "Saryn").resource
     assert not saryn.metadata.get("market_tradable")
     grq.add_alias(saryn.id, "毒妈")
@@ -45,8 +52,9 @@ def test_unified_items_and_shared_aliases(grq):
     assert grq.get("Items", "saryn_prime_set", "market.slug").id == product.id
     burston = {grq.get("Items", item).names.get("en") for item in grq.item_family("burston")}
     assert {"Burston", "Burston Prime"} <= burston
-    braton = {grq.get("Items", item).names.get("en", "").casefold()
-              for item in grq.item_family("braton")}
+    braton = {
+        grq.get("Items", item).names.get("en", "").casefold() for item in grq.item_family("braton")
+    }
     assert {"braton", "braton prime", "mk1-braton"} <= braton
     grq.add_alias(BURSTON, "统一武器别名")
     assert grq.search("Riven", "统一武器别名").resource.id == "burston"
@@ -63,7 +71,14 @@ def test_unified_items_and_shared_aliases(grq):
 async def test_wiki_preserves_base_item_and_unknown_input(grq):
     configure_grq(grq)
     provider = SimpleNamespace(
-        search=AsyncMock(return_value=Snapshot(data=OpenSearchResponse.model_validate(["毒妈", ["毒妈"], ["简介"], ["https://warframe.huijiwiki.com/wiki/test"]]).to_result(), source="test"))
+        search=AsyncMock(
+            return_value=Snapshot(
+                data=OpenSearchResponse.model_validate(
+                    ["毒妈", ["毒妈"], ["简介"], ["https://warframe.huijiwiki.com/wiki/test"]]
+                ).to_result(),
+                source="test",
+            )
+        )
     )
     service = WikiService(provider)
     try:
@@ -89,8 +104,15 @@ def test_json_mappings_and_queries_use_no_sql(grq):
     assert queries == []
     tables = {r[0] for r in grq.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert tables == {
-        "item_catalog", "item_aliases", "item_overrides", "catalog_meta", "settings",
-        "items", "aliases", "market_products", "market_aliases",
+        "item_catalog",
+        "item_aliases",
+        "item_overrides",
+        "catalog_meta",
+        "settings",
+        "items",
+        "aliases",
+        "market_products",
+        "market_aliases",
     }
 
 
@@ -106,9 +128,16 @@ async def test_removed_admin_features_are_not_exposed(grq):
         assert subscriptions.status_code == 200
         assert subscriptions.json() == {"items": [], "total": 0}
         for endpoint in (
-            "items", "aliases", "arbitration/nodes",
-            "previews", "previews/capture", "previews/template",
-            "control", "editor/files", "editor/file", "editor/schema",
+            "items",
+            "aliases",
+            "arbitration/nodes",
+            "previews",
+            "previews/capture",
+            "previews/template",
+            "control",
+            "editor/files",
+            "editor/file",
+            "editor/schema",
         ):
             assert (await client.get("/api/" + endpoint)).status_code == 404
         assert "img-src 'self' data:" in (await client.get("/")).headers["content-security-policy"]
@@ -158,7 +187,6 @@ def test_old_aliases_and_mapping_changes_are_preserved(grq, tmp_path):
     query.close()
 
 
-
 async def test_admin_webui_mounts_on_plain_http(grq, tmp_path):
     from fastapi import FastAPI
 
@@ -186,6 +214,7 @@ async def test_admin_webui_mounts_on_plain_http(grq, tmp_path):
     assert response.status_code == 200
     assert "Aa Warframe" in response.text
 
+
 def test_multi_setting_write_is_atomic_on_revision_conflict(grq):
     assert grq.write_setting("atomic_test_a", {"value": 1}, 0) == 1
 
@@ -200,4 +229,3 @@ def test_multi_setting_write_is_atomic_on_revision_conflict(grq):
 
     assert grq.read_setting("atomic_test_a", None) == ({"value": 1}, 1)
     assert grq.read_setting("atomic_test_b", None) == (None, 0)
-

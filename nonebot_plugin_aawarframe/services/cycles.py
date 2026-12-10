@@ -130,7 +130,5 @@ def build_plains(snapshot: Snapshot, now: datetime) -> Card:
     if not any(cycle.available for cycle in card.cycle_items):
         card.status = DataStatus.PARSE_ERROR
     else:
-        card.render_cache_until = min(
-            cycle.expiry for cycle in card.cycle_items if cycle.available
-        )
+        card.render_cache_until = min(cycle.expiry for cycle in card.cycle_items if cycle.available)
     return card

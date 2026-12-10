@@ -11,19 +11,64 @@ CETUS_DAY = timedelta(minutes=100)
 REMINDER_GRACE = timedelta(seconds=90)
 CETUS_LEAD_MINUTES = 15
 CETUS_RULE = re.compile(r"^(?:夜灵|地球平原)$")
-TIERS = {"古纪": "VoidT1", "前纪": "VoidT2", "中纪": "VoidT3",
-         "后纪": "VoidT4", "安魂": "VoidT5", "全能": "VoidT6"}
+TIERS = {
+    "古纪": "VoidT1",
+    "前纪": "VoidT2",
+    "中纪": "VoidT3",
+    "后纪": "VoidT4",
+    "安魂": "VoidT5",
+    "全能": "VoidT6",
+}
 FISSURE_MODES = {"裂缝": "normal", "钢铁裂缝": "steel", "九重天": "railjack"}
 PLANETS = {
-    "水星", "金星", "地球", "火星", "火卫一", "火卫二", "谷神星", "木星",
-    "欧罗巴", "土星", "天王星", "海王星", "冥王星", "阋神星", "塞德娜",
-    "虚空", "月球", "赤毒要塞", "扎里曼", "双衍王境",
+    "水星",
+    "金星",
+    "地球",
+    "火星",
+    "火卫一",
+    "火卫二",
+    "谷神星",
+    "木星",
+    "欧罗巴",
+    "土星",
+    "天王星",
+    "海王星",
+    "冥王星",
+    "阋神星",
+    "塞德娜",
+    "虚空",
+    "月球",
+    "赤毒要塞",
+    "扎里曼",
+    "双衍王境",
 }
 MISSIONS = {
-    "歼灭", "捕获", "生存", "防御", "移动防御", "拦截", "挖掘", "间谍",
-    "破坏", "救援", "劫持", "清巢", "中断", "武装", "叛逃", "刺杀",
-    "竞技场", "追击", "无限回廊", "虚空洪流", "虚空覆涌", "虚空决战",
-    "资源回收", "炼金", "转换", "殲滅",
+    "歼灭",
+    "捕获",
+    "生存",
+    "防御",
+    "移动防御",
+    "拦截",
+    "挖掘",
+    "间谍",
+    "破坏",
+    "救援",
+    "劫持",
+    "清巢",
+    "中断",
+    "武装",
+    "叛逃",
+    "刺杀",
+    "竞技场",
+    "追击",
+    "无限回廊",
+    "虚空洪流",
+    "虚空覆涌",
+    "虚空决战",
+    "资源回收",
+    "炼金",
+    "转换",
+    "殲滅",
 }
 USER_ID = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
 RIVEN_PATTERN = re.compile(r"^wmr\s+(.+?)\s+(\d{1,7})$", re.I)
@@ -67,12 +112,13 @@ def parse_rule(arguments: str) -> RuleSpec:
                 mission = "歼灭" if token == "殲滅" else token
             else:
                 raise ValueError(
-                    "未知或重复的裂缝条件：" + token +
-                    "；支持地区、任务类型、纪元，例：订阅 钢铁裂缝 塞德娜 生存"
+                    "未知或重复的裂缝条件："
+                    + token
+                    + "；支持地区、任务类型、纪元，例：订阅 钢铁裂缝 塞德娜 生存"
                 )
-        return RuleSpec("fissure", {
-            "mode": mode, "tier": tier, "planet": planet, "mission": mission
-        })
+        return RuleSpec(
+            "fissure", {"mode": mode, "tier": tier, "planet": planet, "mission": mission}
+        )
     if value == "仲裁":
         return RuleSpec("arbitration", {})
     if value in {"扎里曼", "圣所", "1999"}:
@@ -101,12 +147,18 @@ def describe(kind: str, rule: dict) -> str:
         return "夜灵平野 · 黑夜前 15 分钟"
     if kind == "fissure":
         mode = rule.get("mode", "steel" if rule.get("hard") else "normal")
-        name = {"normal": "普通裂缝", "steel": "钢铁裂缝", "railjack": "九重天"}.get(
-            mode, "裂缝"
+        name = {"normal": "普通裂缝", "steel": "钢铁裂缝", "railjack": "九重天"}.get(mode, "裂缝")
+        return (
+            name
+            + " · "
+            + " ".join(
+                filter(
+                    None, (rule.get("planet", ""), rule.get("mission", ""), rule.get("tier", ""))
+                )
+            )
+            if any(rule.get(k) for k in ("planet", "mission", "tier"))
+            else name
         )
-        return name + " · " + " ".join(filter(None, (
-            rule.get("planet", ""), rule.get("mission", ""), rule.get("tier", "")
-        ))) if any(rule.get(k) for k in ("planet", "mission", "tier")) else name
     if kind == "arbitration":
         return "仲裁 · S级 · 提前15分钟"
     if kind == "bounty":
@@ -116,17 +168,19 @@ def describe(kind: str, rule: dict) -> str:
     if kind == "market_user":
         return "Market 低价 · " + rule.get("name", rule.get("user", ""))
     if kind == "riven":
-        return "紫卡市场 · " + rule.get("weapon", "") + " · 低于" + str(
-            rule.get("price", "?")
-        ) + "白金"
+        return (
+            "紫卡市场 · "
+            + rule.get("weapon", "")
+            + " · 低于"
+            + str(rule.get("price", "?"))
+            + "白金"
+        )
     if kind == "market":
         return "旧版 Market 订阅（请取消并重新订阅）"
     return kind
 
 
-def next_cetus_occurrence(
-    cycle: CycleState, now: datetime, created_at: datetime
-) -> Occurrence:
+def next_cetus_occurrence(cycle: CycleState, now: datetime, created_at: datetime) -> Occurrence:
     if cycle.state == "白天":
         night_at = cycle.expiry
     elif cycle.state == "黑夜":
@@ -138,6 +192,4 @@ def next_cetus_occurrence(
     while due_at < lower_bound:
         night_at += CETUS_PERIOD
         due_at = night_at - timedelta(minutes=CETUS_LEAD_MINUTES)
-    return Occurrence(
-        key="cetus-night:" + night_at.isoformat(), due_at=due_at, event_at=night_at
-    )
+    return Occurrence(key="cetus-night:" + night_at.isoformat(), due_at=due_at, event_at=night_at)

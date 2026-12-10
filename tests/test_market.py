@@ -412,9 +412,11 @@ async def test_market_cache_ttls_match_data_freshness(tmp_path):
     from nonebot_plugin_aawarframe.providers.market import MarketProvider
     from nonebot_plugin_aawarframe.providers.riven_market import RivenMarketProvider
 
-    http = HttpClient(client=httpx.AsyncClient(transport=httpx.MockTransport(
-        lambda request: httpx.Response(200, json={})
-    )))
+    http = HttpClient(
+        client=httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(200, json={}))
+        )
+    )
     market = MarketProvider(http, tmp_path)
     riven = RivenMarketProvider(http)
     try:

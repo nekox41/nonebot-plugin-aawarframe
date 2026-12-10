@@ -163,11 +163,16 @@ class Card(BaseModel):
         if self.parts_board:
             for part in self.parts_board.parts:
                 lines.append(f"{part.name} ×{part.quantity}")
-                lines.append("、".join(r.name + ("（入库）" if r.vaulted else "") for r in part.relics) or "无遗物掉落")
+                lines.append(
+                    "、".join(r.name + ("（入库）" if r.vaulted else "") for r in part.relics)
+                    or "无遗物掉落"
+                )
         if self.relic_board:
             for reward in self.relic_board.rewards:
                 chances = " / ".join(f"{p:g}%" if p is not None else "—" for p in reward.chances)
-                price = f"{reward.price:g} 白金" if reward.price is not None else reward.price_status
+                price = (
+                    f"{reward.price:g} 白金" if reward.price is not None else reward.price_status
+                )
                 lines.append(f"{reward.name} ×{reward.quantity} · {chances} · {price}")
         if self.trend_board:
             board = self.trend_board
@@ -182,7 +187,9 @@ class Card(BaseModel):
             board = self.riven_market_board
             lines.append(board.positive_filter + " · " + board.negative_filter)
             for item in board.listings:
-                lines.append(f"{item.seller} · {item.status} · {item.price_type} {item.price} 白金 · {item.rolls} 洗")
+                lines.append(
+                    f"{item.seller} · {item.status} · {item.price_type} {item.price} 白金 · {item.rolls} 洗"
+                )
                 lines.extend([*item.positives, *item.negatives])
             if not board.listings:
                 lines.append("暂无符合条件的挂单。")
@@ -201,7 +208,10 @@ class Card(BaseModel):
             lines.extend(filter(None, [self.trader_board.location, self.trader_board.message]))
             for group in self.trader_board.groups:
                 lines.append(group.name)
-                lines.extend(f"{item.name}：{item.ducats} 杜卡德 / {item.credits} 现金" for item in group.items)
+                lines.extend(
+                    f"{item.name}：{item.ducats} 杜卡德 / {item.credits} 现金"
+                    for item in group.items
+                )
         if self.arbitration_board:
             for item in self.arbitration_board.entries:
                 lines.append(
