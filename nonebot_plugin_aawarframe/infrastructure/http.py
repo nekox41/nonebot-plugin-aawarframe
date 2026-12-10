@@ -35,6 +35,9 @@ class RateLimiter:
                 await asyncio.sleep(delay)
             self.next_request = monotonic() + self.interval
 
+    def mark_dispatch(self) -> None:
+        self.defer(self.interval)
+
     def defer(self, seconds: float) -> None:
         self.next_request = max(self.next_request, monotonic() + seconds)
 
@@ -71,7 +74,10 @@ class HttpClient:
         )
         self.market_limiter = RateLimiter()
         self.market_queue = MarketRequestQueue(
-            market_queue_path, self.market_limiter.wait, self.client.get
+            market_queue_path,
+            self.market_limiter.wait,
+            self.market_limiter.mark_dispatch,
+            self.client.get,
         )
 
     async def get_response(

@@ -14,6 +14,7 @@ class MarketRequestQueue:
         self,
         path: Path | None,
         wait_for_slot: Callable[[], Awaitable[None]],
+        mark_dispatch: Callable[[], None],
         send: Callable[..., Awaitable[httpx.Response]],
     ):
         self.db = sqlite3.connect(path if path is not None else ":memory:")
@@ -28,6 +29,7 @@ class MarketRequestQueue:
         with self.db:
             self.db.execute("DELETE FROM requests")
         self.wait_for_slot = wait_for_slot
+        self.mark_dispatch = mark_dispatch
         self.send = send
         self.pending: dict[int, asyncio.Future[httpx.Response]] = {}
         self.in_flight: dict[int, asyncio.Task[None]] = {}
@@ -51,19 +53,14 @@ class MarketRequestQueue:
             return await future
         finally:
             self.pending.pop(request_id, None)
-            task = self.in_flight.pop(request_id, None)
-            if task is not None and not task.done():
-                task.cancel()
+            task = self.in_flight.get(request_id)
             if task is None and not self.closed:
                 with self.db:
                     self.db.execute("DELETE FROM requests WHERE id = ?", (request_id,))
 
     async def _run(self) -> None:
         try:
-            while self.pending:
-                # In-flight requests already have a dispatch slot.
-                if len(self.pending) == len(self.in_flight):
-                    return
+            while self.db.execute("SELECT 1 FROM requests LIMIT 1").fetchone() is not None:
                 await self.wait_for_slot()
                 with self.db:
                     row = self.db.execute(
@@ -73,18 +70,31 @@ class MarketRequestQueue:
                         return
                     request_id, url, headers = row
                     self.db.execute("DELETE FROM requests WHERE id = ?", (request_id,))
+                dispatched = asyncio.Event()
                 self.in_flight[request_id] = asyncio.create_task(
-                    self._send(self.pending[request_id], url, json.loads(headers))
+                    self._send(
+                        request_id, self.pending[request_id], url, json.loads(headers), dispatched
+                    )
                 )
+                await dispatched.wait()
         except Exception as exc:
             for request_id, future in self.pending.items():
                 if request_id not in self.in_flight and not future.done():
                     future.set_exception(exc)
 
     async def _send(
-        self, future: asyncio.Future[httpx.Response], url: str, headers: dict[str, str] | None
+        self,
+        request_id: int,
+        future: asyncio.Future[httpx.Response],
+        url: str,
+        headers: dict[str, str] | None,
+        dispatched: asyncio.Event,
     ) -> None:
         try:
+            if future.cancelled():
+                return
+            self.mark_dispatch()
+            dispatched.set()
             response = await self.send(url, headers=headers)
         except Exception as exc:
             if not future.done():
@@ -92,6 +102,9 @@ class MarketRequestQueue:
         else:
             if not future.done():
                 future.set_result(response)
+        finally:
+            dispatched.set()
+            self.in_flight.pop(request_id, None)
 
     async def close(self) -> None:
         if self.closed:
