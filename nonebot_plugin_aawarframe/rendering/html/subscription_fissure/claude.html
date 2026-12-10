@@ -1,6 +1,13 @@
 {% extends 'shared/subscription_layout.html' %}
-{% from 'shared/subscription_details.html' import details %}
+{% from 'shared/subscription_details.html' import details, task_details %}
 {% block event %}
   <h2>匹配的裂缝任务</h2>
-  {{ details(card.subscription_notice.detail) }}
+  {% set detail = card.subscription_notice.detail %}
+  {% set fields = detail.split(' · ', 1) %}
+  {% set rest = fields[1].rsplit(' · ', 2) if fields | length == 2 else [] %}
+  {% if rest | length == 3 %}
+    {{ task_details(rest[1], '裂缝等级', fields[0], rest[0], rest[2]) }}
+  {% else %}
+    {{ details(detail) }}
+  {% endif %}
 {% endblock %}

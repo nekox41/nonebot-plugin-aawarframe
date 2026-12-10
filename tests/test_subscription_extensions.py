@@ -352,6 +352,11 @@ async def test_subscription_delivery_shows_only_the_triggered_event(tmp_path, ki
         else:
             separator = "；" if kind == SubscriptionKind.AYA else " · "
             assert notice.detail.split(separator, 1)[0] in html
+        if kind in {SubscriptionKind.FISSURE, SubscriptionKind.ARBITRATION}:
+            assert '<dl class="subscription-task">' in html
+            assert "<dt>任务类型</dt>" in html and "<dt>地点</dt>" in html
+            assert '<span class="subscription-tag">' in html
+            assert '<p class="subscription-schedule">' in html
 
         message = await service.prepare_delivery(delivery, now)
         assert [segment.type for segment in message] == ["at", "text"]
