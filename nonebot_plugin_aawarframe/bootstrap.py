@@ -104,8 +104,6 @@ class Runtime:
         self.http.client.timeout = httpx.Timeout(options.http_timeout)
         self.wiki_http.client.timeout = httpx.Timeout(options.http_timeout)
         self.world_provider.cache.ttl = 300
-        self.market_provider.cache.ttl = 60
-        self.market_provider.statistics_cache.ttl = 60
         self.riven_market_provider.cache.ttl = 60
 
     def apply_runtime_config(self):
@@ -113,8 +111,6 @@ class Runtime:
         self.http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
         self.wiki_http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
         self.world_provider.cache.ttl = 300
-        self.market_provider.cache.ttl = 60
-        self.market_provider.statistics_cache.ttl = 60
         self.riven_market_provider.cache.ttl = 60
 
     async def start(self) -> None:

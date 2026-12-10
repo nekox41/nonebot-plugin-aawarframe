@@ -408,7 +408,7 @@ def test_market_template_is_one_page_and_escapes_users():
     assert "By. Aameow" in document
 
 
-async def test_market_cache_ttls_are_fixed_at_sixty_seconds(tmp_path):
+async def test_market_cache_ttls_match_data_freshness(tmp_path):
     from nonebot_plugin_aawarframe.providers.market import MarketProvider
     from nonebot_plugin_aawarframe.providers.riven_market import RivenMarketProvider
 
@@ -419,7 +419,8 @@ async def test_market_cache_ttls_are_fixed_at_sixty_seconds(tmp_path):
     riven = RivenMarketProvider(http)
     try:
         assert market.cache.ttl == 60
-        assert market.statistics_cache.ttl == 60
+        assert market.orders_cache.ttl == 300
+        assert market.statistics_cache.ttl == 48 * 3600
         assert riven.cache.ttl == 60
     finally:
         await market.close()

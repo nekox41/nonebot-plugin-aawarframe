@@ -29,10 +29,11 @@ class MarketProvider:
         self.http = http
         self.catalog_path = cache_dir / "market-items.json"
         self.cache = AsyncTTLCache[Snapshot](60, 60)
+        self.orders_cache = AsyncTTLCache[Snapshot](300, 300)
         self.images = images or ItemImages(http)
         self.owns_images = images is None
         self.catalog_cache = AsyncTTLCache[Snapshot](3600, 86400)
-        self.statistics_cache = AsyncTTLCache[Snapshot](60, 60, max_entries=64)
+        self.statistics_cache = AsyncTTLCache[Snapshot](172800, 172800, max_entries=64)
 
     async def request(
         self, path: str, *, platform: str = "pc", crossplay: bool = True, params: dict | None = None
@@ -120,7 +121,7 @@ class MarketProvider:
                 source=MARKET_URL + "/orders/item/" + slug + "/top",
             )
 
-        return await self.cache.get(key, load)
+        return await self.orders_cache.get(key, load)
 
     async def statistics(self, slug: str) -> Snapshot:
         async def load():
@@ -146,5 +147,6 @@ class MarketProvider:
         if self.owns_images:
             await self.images.close()
         await self.cache.close()
+        await self.orders_cache.close()
         await self.catalog_cache.close()
         await self.statistics_cache.close()
