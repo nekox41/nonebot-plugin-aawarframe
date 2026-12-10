@@ -17,13 +17,14 @@ from ..protocols.message import Message, MessageSegment
 from ..providers.worldstate import WorldStateProvider
 from ..rendering.viewmodels import fallback_text
 from ..worldstate.parsers.cycles import cetus_cycle
+from .market_feed import new_orders, undercut
 from .rules import (
     next_cetus_occurrence,
     parse_rule,
 )
 from .sources import arbitration_events, fissure_events
 from .store import Delivery, Subscription, SubscriptionStore
-from .targets import aya_events, efficient_bounty_events, market_rank_events, riven_events
+from .targets import aya_events, efficient_bounty_events, riven_events
 
 logger = logging.getLogger(__name__)
 UTC = timezone.utc
@@ -44,6 +45,10 @@ class SubscriptionService:
         self.renderer = renderer
         self.store = SubscriptionStore(cache_dir / "subscriptions.sqlite3")
         self.task: asyncio.Task[None] | None = None
+        self.market_task: asyncio.Task[None] | None = None
+        self._market_orders: dict[str, list[tuple[Subscription, list[dict]]]] = {}
+        self._market_baselines: dict[str, tuple[datetime, list[dict]]] = {}
+        self._market_labels: dict[str, str] = {}
         self._market_checked: dict[tuple, datetime] = {}
 
 
@@ -126,7 +131,7 @@ class SubscriptionService:
             elif spec.kind == "arbitration":
                 message += "\n所有 S 级仲裁将在开始前固定 15 分钟提醒。"
             elif spec.kind == "market_user":
-                message += "\n用户处于 ingame 状态时，每分钟检查卖单排名，失去最低价位置时提醒。"
+                message += "\n出现同规格且价格更低的新卖单时提醒。"
             else:
                 message += "\n首次检查建立基线；之后发现新的符合条件事件才提醒。"
             return message
@@ -258,71 +263,81 @@ class SubscriptionService:
                 logger.exception("仲裁排期匹配失败：订阅 #%s", sub.id)
                 self.store.set_status(sub.id, "仲裁排期暂不可用")
 
-    async def _market_tick(self, subscriptions: list[Subscription], now: datetime) -> None:
-        """每个 Market 用户每分钟一次；所有自身卖单与同品类在线竞争者比较。"""
-        if self.market is not None:
-            grouped: dict[str, list[Subscription]] = {}
-            for sub in subscriptions:
-                if sub.kind == "market_user":
-                    grouped.setdefault(sub.rule["user"], []).append(sub)
-                elif sub.kind == "market":
-                    self.store.set_status(sub.id, "旧版规则已停用，请取消后使用：订阅 wm 用户ID")
-            for user, group in grouped.items():
-                key = ("user", user)
-                if now - self._market_checked.get(
-                    key, now - MARKET_INTERVAL
-                ) < MARKET_INTERVAL:
-                    continue
-                self._market_checked[key] = now
-                try:
-                    profile = await self.market.provider.request(
-                        "/user/" + quote(user, safe="")
-                    )
-                    if not isinstance(profile, dict):
-                        raise ValueError("Market 用户数据结构异常")
-                    if profile.get("status") != "ingame":
-                        for sub in group:
-                            self.store.set_status(sub.id, "玩家未处于游戏中，暂停检查")
-                        continue
-                    orders = await self.market.provider.request(
-                        "/orders/user/" + quote(user, safe="")
-                    )
-                    if not isinstance(orders, list):
-                        raise ValueError("Market 用户订单数据结构异常")
-                    own = [o for o in orders if isinstance(o, dict) and
-                           o.get("type") == "sell" and o.get("visible")]
-                    item_ids = {
-                        o.get("itemId") for o in own if isinstance(o.get("itemId"), str)
-                    }
-                    market_orders = {}
-                    for item_id in sorted(item_ids):
-                        listings = await self.market.provider.request(
-                            "/orders/itemId/" + quote(item_id, safe="")
-                        )
-                        if not isinstance(listings, list):
-                            raise ValueError("Market 物品订单数据结构异常")
-                        market_orders[item_id] = listings
-                    labels = {}
-                    try:
-                        catalog = await self.market.provider.catalog()
-                        labels = {
-                            i.id: i.name() for i in catalog.data if i.id in item_ids
-                        }
-                    except Exception:
-                        logger.debug("Market 物品名称映射不可用，使用 ID", exc_info=True)
-                    events, status = market_rank_events(
-                        own, market_orders, now, labels=labels
-                    )
-                    for sub in group:
-                        self.store.observe_changes(
-                            sub.id, events, now, notify_initial=True
-                        )
-                        self.store.set_status(sub.id, status)
-                except Exception:
-                    logger.warning("Market 用户排名检查失败：%s", user, exc_info=True)
-                    for sub in group:
-                        self.store.set_status(sub.id, "Market 用户检查暂不可用")
+    async def _sync_market_orders(self, subscriptions: list[Subscription], now: datetime) -> None:
+        grouped: dict[str, list[Subscription]] = {}
+        for sub in subscriptions:
+            if sub.kind == "market_user":
+                grouped.setdefault(sub.rule["user"], []).append(sub)
+            elif sub.kind == "market":
+                self.store.set_status(sub.id, "旧版规则已停用，请取消后使用：订阅 wm 用户ID")
+        for user in list(self._market_baselines):
+            if user not in grouped:
+                del self._market_baselines[user]
+        if not grouped or self.market is None:
+            self._market_orders.clear()
+            if self.market_task is not None:
+                self.market_task.cancel()
+                await asyncio.gather(self.market_task, return_exceptions=True)
+                self.market_task = None
+            return
+        for user, group in grouped.items():
+            cached = self._market_baselines.get(user)
+            if cached and now - cached[0] < MARKET_INTERVAL:
+                continue
+            try:
+                orders = await self.market.provider.request("/orders/user/" + quote(user, safe=""))
+                if not isinstance(orders, list):
+                    raise ValueError("Market 用户订单数据结构异常")
+                sells = [o for o in orders if isinstance(o, dict) and o.get("type") == "sell"]
+                self._market_baselines[user] = (now, sells)
+                for sub in group:
+                    self.store.set_status(sub.id, f"监控 {len(sells)} 个卖单")
+            except Exception:
+                self._market_baselines.pop(user, None)
+                logger.warning("Market 卖单同步失败：%s", user, exc_info=True)
+                for sub in group:
+                    self.store.set_status(sub.id, "Market 卖单暂不可用")
 
+        index: dict[str, list[tuple[Subscription, list[dict]]]] = {}
+        for user, (_, orders) in self._market_baselines.items():
+            by_item: dict[str, list[dict]] = {}
+            for order in orders:
+                item_id = order.get("itemId")
+                if isinstance(item_id, str):
+                    by_item.setdefault(item_id, []).append(order)
+            for item_id, listings in by_item.items():
+                index.setdefault(item_id, []).extend((sub, listings) for sub in grouped[user])
+        self._market_orders = index
+        if index:
+            try:
+                catalog = await self.market.provider.catalog()
+                self._market_labels = {i.id: i.name() for i in catalog.data if i.id in index}
+            except Exception:
+                logger.debug("Market 物品名称映射不可用", exc_info=True)
+        if self.task is not None and (self.market_task is None or self.market_task.done()):
+            self.market_task = asyncio.create_task(new_orders(self._on_market_order))
+
+    def _on_market_order(self, order: dict) -> None:
+        item_id = order.get("itemId")
+        order_id = order.get("id")
+        if not isinstance(item_id, str) or not isinstance(order_id, str) or not order_id:
+            return
+        now = datetime.now(UTC)
+        for sub, listings in self._market_orders.get(item_id, ()):
+            price = undercut(order, listings, sub.rule)
+            if price is None:
+                continue
+            label = self._market_labels.get(item_id, item_id)
+            if isinstance(order.get("rank"), int):
+                label += f"（{order['rank']} 级）"
+            name = sub.rule.get("name") or sub.rule["user"]
+            detail = (f"你订阅的{label}出现了比【{name}】的售价 "
+                      f"{price} 白金更低的订单，价格为 {order['platinum']} 白金。")
+            self.store.enqueue(sub.id, "market-new-order:" + order_id, now, now,
+                               "出现更低价的新卖单", detail)
+
+    async def _market_tick(self, subscriptions: list[Subscription], now: datetime) -> None:
+        await self._sync_market_orders(subscriptions, now)
         if self.riven_market is None:
             return
         rivens: dict[tuple, list[Subscription]] = {}
@@ -422,6 +437,7 @@ class SubscriptionService:
         now = now or datetime.now(UTC)
         subscriptions = self.store.all_active()
         if not subscriptions:
+            await self._sync_market_orders([], now)
             return
         self._arbitration_tick(subscriptions, now)
         await self._world_tick(subscriptions, now)
@@ -435,4 +451,8 @@ class SubscriptionService:
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
             self.task = None
+        if self.market_task is not None:
+            self.market_task.cancel()
+            await asyncio.gather(self.market_task, return_exceptions=True)
+            self.market_task = None
         self.store.close()

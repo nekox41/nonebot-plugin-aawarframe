@@ -114,7 +114,7 @@ def describe(kind: str, rule: dict) -> str:
     if kind == "aya":
         return "阿耶 · 地球三帐篷"
     if kind == "market_user":
-        return "Market 排名 · " + rule.get("name", rule.get("user", ""))
+        return "Market 低价 · " + rule.get("name", rule.get("user", ""))
     if kind == "riven":
         return "紫卡市场 · " + rule.get("weapon", "") + " · 低于" + str(
             rule.get("price", "?")

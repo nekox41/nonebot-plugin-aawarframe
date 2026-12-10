@@ -1,4 +1,4 @@
-"""定向赏金、阿耶、Market 用户排名和紫卡价格条件的结构化事件。"""
+"""定向赏金、阿耶、紫卡价格条件的结构化事件。"""
 
 from datetime import datetime
 from hashlib import sha256
@@ -87,64 +87,6 @@ def aya_events(snapshot: Snapshot, now: datetime) -> tuple[list[Event], str]:
         due_at=now, event_at=now,
     )
     return [event], f"阿耶任务已出现：{len(found)} 项"
-
-
-def _unit_price(order: dict) -> float:
-    quantity = order.get("perTrade", 1) or 1
-    if not isinstance(quantity, int) or quantity <= 0:
-        raise ValueError("无效的每笔数量")
-    return order["platinum"] / quantity
-
-
-def market_rank_events(
-    user_orders: list[dict], item_orders: dict[str, list[dict]],
-    now: datetime, labels: dict[str, str] | None = None,
-) -> tuple[list[Event], str]:
-    """将同品级/子类型订单按可交易单价比较；同最低价视作并列第一。"""
-    results = []
-    checked = 0
-    for own in user_orders:
-        if own.get("type") != "sell" or not own.get("visible", False):
-            continue
-        item_id = own.get("itemId")
-        if not item_id or item_id not in item_orders:
-            continue
-        checked += 1
-        try:
-            own_price = _unit_price(own)
-        except (KeyError, ValueError, TypeError):
-            continue
-        comparisons = []
-        for other in item_orders[item_id]:
-            if other.get("type") != "sell" or not other.get("visible", False):
-                continue
-            if other.get("id") == own.get("id"):
-                continue
-            if any((other.get(k) or 0) != (own.get(k) or 0) for k in
-                   ("rank", "charges", "amberStars", "cyanStars")):
-                continue
-            if other.get("subtype") != own.get("subtype"):
-                continue
-            user = other.get("user") or {}
-            if user.get("status") not in {"online", "ingame"}:
-                continue
-            try:
-                comparisons.append(_unit_price(other))
-            except (ValueError, TypeError, KeyError):
-                pass
-        if not comparisons or min(comparisons) >= own_price:
-            continue
-        best = min(comparisons)
-        label = (labels or {}).get(item_id, item_id)
-        results.append(Event(
-            key="market-rank:" + str(own["id"]),
-            title="Market 卖单已失去最低价位置",
-            detail=f"{label} · 我的卖价 {own_price:g} 白金 · "
-                   f"当前其他玩家最低 {best:g} 白金",
-            due_at=now, event_at=now,
-        ))
-    status = f"检查 {checked} 单 · 有 {len(results)} 单不是最低价"
-    return results, status
 
 
 def riven_events(

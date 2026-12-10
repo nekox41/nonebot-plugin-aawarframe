@@ -224,7 +224,7 @@ for kind, title, detail in (
     (SubscriptionKind.ARBITRATION, "S 级仲裁将在15分钟后开始", "S 级 · 挖掘 · 地球 / Everest · 11-21 02:00 开始"),
     (SubscriptionKind.BOUNTY, "扎里曼高效赏金已出现", "扎里曼赏金 5 · 歼灭 · 图瓦尔共振区 · 消灭指定目标 · 11-21 02:00 结束"),
     (SubscriptionKind.AYA, "地球平原阿耶速刷任务已出现", "帐篷 A：解放营地；帐篷 B：破坏补给 · 本轮 02:00 结束"),
-    (SubscriptionKind.MARKET_USER, "Market 卖单已失去最低价位置", "Saryn Prime · 我的卖价 120 白金 · 当前其他玩家最低 110 白金"),
+    (SubscriptionKind.MARKET_USER, "出现更低价的新卖单", "你订阅的川流不息 Prime（0 级）出现了比【Tenno】的售价 50 白金更低的订单，价格为 40 白金。"),
     (SubscriptionKind.RIVEN, "发现低于价格上限的紫卡", "伯斯顿 Prime · 150 白金 · TennoSeller"),
 ):
     PREVIEW_CARDS[f"subscription_{kind.value}"] = _card(

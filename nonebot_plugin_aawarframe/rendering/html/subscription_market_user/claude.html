@@ -1,16 +1,5 @@
 {% extends 'shared/subscription_layout.html' %}
 {% from 'shared/subscription_details.html' import details %}
 {% block event %}
-  {% set detail = card.subscription_notice.detail %}
-  {% set fields = detail.rsplit(' · ', 2) %}
-  {% if fields | length == 3 and fields[1].startswith('我的卖价 ') and fields[2].startswith('当前其他玩家最低 ') %}
-    <h2>{{ fields[0] }}</h2>
-    <dl class="subscription-values">
-      <div><dt>我的卖价</dt><dd>{{ fields[1].removeprefix('我的卖价 ') }}</dd></div>
-      <div><dt>其他玩家最低价</dt><dd><span class="subscription-tag">{{ fields[2].removeprefix('当前其他玩家最低 ') }}</span></dd></div>
-    </dl>
-  {% else %}
-    <h2>卖单价格对比</h2>
-    {{ details(detail) }}
-  {% endif %}
+  {{ details(card.subscription_notice.detail) }}
 {% endblock %}

@@ -9,6 +9,7 @@ import pytest
 from nonebot_plugin_aawarframe.models.common import Snapshot, SubscriptionKind
 from nonebot_plugin_aawarframe.rendering.preview_data import get_preview_card
 from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
+from nonebot_plugin_aawarframe.subscriptions.market_feed import undercut
 from nonebot_plugin_aawarframe.subscriptions.rules import parse_rule
 from nonebot_plugin_aawarframe.subscriptions.service import SubscriptionService
 from nonebot_plugin_aawarframe.subscriptions.sources import arbitration_events, fissure_events
@@ -16,7 +17,6 @@ from nonebot_plugin_aawarframe.subscriptions.store import Delivery, Subscription
 from nonebot_plugin_aawarframe.subscriptions.targets import (
     aya_events,
     efficient_bounty_events,
-    market_rank_events,
     riven_events,
 )
 
@@ -186,15 +186,17 @@ def test_aya_three_tents(monkeypatch):
     assert "2 项" in status
 
 
-def test_market_rank_only_competitor_cheaper():
-    now = datetime(2026, 11, 17, 12, tzinfo=UTC)
+def test_market_undercut_requires_same_spec_and_strictly_lower_price():
     own = _order("own", price=50)
-    orders = {"abc": [_order("comp", price=40), _order("tie", price=50)]}
-    events, status = market_rank_events([own], orders, now, labels={"abc": "测试物品"})
-    assert len(events) == 1
-    assert "测试物品" in events[0].detail and "40" in events[0].detail
-    assert "1 单" in status
-    assert market_rank_events([own], {"abc": [_order("tie", price=50)]}, now)[0] == []
+    competitor = _order("new", price=40)
+    rule = {"user": "alice"}
+    assert undercut(competitor, [own], rule) == 50
+    for changes in (
+        {"type": "buy"}, {"rank": 10}, {"subtype": "other"},
+        {"perTrade": 2}, {"platinum": 50}, {"id": "own"},
+        {"user": {"slug": "ALICE"}}, {"visible": False},
+    ):
+        assert undercut(competitor | changes, [own], rule) is None
 
 
 def test_riven_price_is_strict_and_needs_buyout():
@@ -238,36 +240,33 @@ def test_store_transition_dedup_and_rearm(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_market_account_ingame_one_minute_poll(tmp_path, monkeypatch):
-    now = datetime.now(UTC) + timedelta(minutes=1)
-    calls = []
-    async def request(path):
-        calls.append(path)
-        if path.startswith("/user/"):
-            return {"status": "ingame", "slug": "alice"}
-        if path.startswith("/orders/user/"):
-            return [_order("mine", price=80)]
-        if path.startswith("/orders/itemId/"):
-            return [_order("other", price=70)]
-        raise AssertionError(path)
+async def test_market_new_orders_use_cached_account_sells_and_deduplicate(tmp_path):
+    now = datetime.now(UTC)
+    request = AsyncMock(return_value=[
+        _order("mine", price=50) | {"visible": False, "user": {"platform": "pc"}},
+        _order("arcane", item="arcane", price=80) | {"rank": 5},
+    ])
+    item = SimpleNamespace(id="abc", name=lambda: "川流不息Prime")
     market = SimpleNamespace(provider=SimpleNamespace(
         request=request,
-        catalog=AsyncMock(return_value=Snapshot(data=[], source="test")),
+        catalog=AsyncMock(return_value=Snapshot(data=[item], source="test")),
     ))
     service = SubscriptionService(
         tmp_path, SimpleNamespace(fetch=AsyncMock()), market=market
     )
     service.store.subscribe("bot", "100", "200", "market_user", {"user": "alice"})
     await service._tick(now)
-    pending = service.store.claim_due(now, {"bot"}, protocol="onebot")
+    order = _order("other", price=40) | {"user": {"slug": "bob", "platform": "switch"}}
+    service._on_market_order(order)
+    service._on_market_order(order)
+    pending = service.store.claim_due(datetime.now(UTC), {"bot"}, protocol="onebot")
     assert len(pending) == 1
-    service.store.mark_sent(pending[0].id, now)
-    assert calls.count("/orders/user/alice") == 1
+    assert "川流不息Prime（0 级）" in pending[0].detail
+    assert "售价 50 白金更低的订单，价格为 40 白金" in pending[0].detail
     await service._tick(now + timedelta(seconds=30))
-    assert calls.count("/orders/user/alice") == 1
+    request.assert_awaited_once_with("/orders/user/alice")
     await service._tick(now + timedelta(minutes=1))
-    assert calls.count("/orders/user/alice") == 2
-    assert service.store.claim_due(now + timedelta(minutes=1), {"bot"}, protocol="onebot") == []
+    assert request.await_count == 2
     await service.close()
 
 
