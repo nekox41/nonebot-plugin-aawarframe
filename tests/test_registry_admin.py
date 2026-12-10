@@ -79,7 +79,7 @@ async def test_translate_item_command(grq, monkeypatch):
         ("魔导修", "Magus Repair"),
         ("MagusRepair", "魔导修复"),
         ("MagusRepar", "魔导修复"),
-        ("Excalibur", "圣剑"),
+        ("Nano Spores", "纳米孢子"),
         ("magus repair", "魔导修复"),
     ):
         route = control.route(f"翻译 {query}", {"/"}, "123")
