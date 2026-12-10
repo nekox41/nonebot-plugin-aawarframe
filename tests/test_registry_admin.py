@@ -68,6 +68,29 @@ def test_unified_items_and_shared_aliases(grq, test_assets_root):
     assert "统一武器别名" not in grq.domains["Riven"].names
 
 
+async def test_translate_item_command(grq, monkeypatch):
+    from nonebot_plugin_aawarframe.admin.control import Control
+    from nonebot_plugin_aawarframe.commands import router
+
+    control = Control(grq)
+    monkeypatch.setattr(router, "get_runtime", lambda: SimpleNamespace(grq=grq))
+    for query, expected in (
+        ("魔导修复", "Magus Repair"),
+        ("魔导修", "Magus Repair"),
+        ("MagusRepair", "魔导修复"),
+        ("MagusRepar", "魔导修复"),
+        ("Nano Spores", "纳米孢子"),
+        ("magus repair", "魔导修复"),
+    ):
+        route = control.route(f"翻译 {query}", {"/"}, "123")
+        assert route == ("translate", query)
+        message = await router.dispatch(*route)
+        assert message.extract_plain_text() == expected
+
+    unknown = await router.dispatch("translate", "not-a-warframe-item")
+    assert "未找到" in unknown.extract_plain_text()
+
+
 async def test_wiki_preserves_base_item_and_unknown_input(grq):
     configure_grq(grq)
     provider = SimpleNamespace(

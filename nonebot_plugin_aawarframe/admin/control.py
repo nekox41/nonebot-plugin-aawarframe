@@ -21,7 +21,10 @@ class ACL(BaseModel):
     @model_validator(mode="after")
     def validate_ids(self):
         for values in (self.allow_users, self.allow_groups, self.deny_users, self.deny_groups):
-            if any(not re.fullmatch(r"(?:qq-(?:group|channel):)?[A-Za-z0-9_-]{1,160}", v) for v in values):
+            if any(
+                not re.fullmatch(r"(?:qq-(?:group|channel):)?[A-Za-z0-9_-]{1,160}", v)
+                for v in values
+            ):
                 raise ValueError("用户和群组标识必须是数字或 QQ 官方 OpenID")
         return self
 
@@ -112,6 +115,7 @@ DEFAULT_COMMANDS = [
     ("wmr", set(), "riven_market"),
     ("词条", set(), "riven_attributes"),
     ("wk", set(), "wiki"),
+    ("翻译", set(), "translate"),
     ("zk", set(), "riven_ranking"),
     ("zk已洗", set(), "rolled_riven_ranking"),
     ("紫卡数值", set(), "riven_values"),
@@ -125,9 +129,17 @@ DEFAULT_COMMANDS = [
 class Control:
     def __init__(self, registry: GameResourceQuery, options=None):
         self.registry = registry
-        self.groups, self.groups_revision = registry.read_setting('qq_groups', {})
+        self.groups, self.groups_revision = registry.read_setting("qq_groups", {})
         default = Settings(
-            commands=[Command(feature=f, name=n, aliases=sorted(a)) for n, a, f in DEFAULT_COMMANDS]
+            commands=[
+                Command(
+                    feature=f,
+                    name=n,
+                    aliases=sorted(a),
+                    prefix="optional" if f == "translate" else "nonebot",
+                )
+                for n, a, f in DEFAULT_COMMANDS
+            ]
         )
         if options:
             default.options = Options(**options)
@@ -141,7 +153,20 @@ class Control:
         features = {cmd.feature for cmd in default.commands}
         raw["commands"] = [item for item in raw["commands"] if item["feature"] in features]
         known = {item["feature"] for item in raw["commands"]}
-        raw["commands"].extend(cmd.model_dump() for cmd in default.commands if cmd.feature not in known)
+        occupied = {
+            name for item in raw["commands"] for name in [item["name"], *item.get("aliases", [])]
+        }
+        for cmd in default.commands:
+            if cmd.feature in known:
+                continue
+            if cmd.feature == "translate" and cmd.name in occupied:
+                name = "物品翻译"
+                suffix = 2
+                while name in occupied:
+                    name = f"物品翻译{suffix}"
+                    suffix += 1
+                cmd = cmd.model_copy(update={"name": name})
+            raw["commands"].append(cmd.model_dump())
         scheme, revision = registry.read_setting("command_scheme", 0)
         if scheme < 2:
             names = {cmd.feature: cmd.name for cmd in default.commands}
@@ -151,7 +176,9 @@ class Control:
             self._migrate_riven_values_name(raw["commands"])
         self.settings = Settings.model_validate(raw)
         if scheme < 3:
-            self.revision = registry.write_setting("control", self.settings.model_dump(), self.revision)
+            self.revision = registry.write_setting(
+                "control", self.settings.model_dump(), self.revision
+            )
             registry.write_setting("command_scheme", 3, revision)
         self.apply = None
         self._compile()
@@ -163,7 +190,8 @@ class Control:
         if command["name"] == "数值":
             occupied = {
                 name
-                for item in commands if item is not command
+                for item in commands
+                if item is not command
                 for name in [item["name"], *item.get("aliases", [])]
             }
             name = "紫卡数值"
