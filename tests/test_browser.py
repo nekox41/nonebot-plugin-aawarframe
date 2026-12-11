@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from nonebot_plugin_aawarframe.browser import browser_path, configure_browser_path
+from aawarframe_browser_cli import browser_path, configure_browser_path
 
 
 def test_browser_path_uses_shared_home_directory(monkeypatch, tmp_path: Path):
