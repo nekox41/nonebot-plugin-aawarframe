@@ -30,29 +30,57 @@ pip install "nonebot-plugin-aawarframe[ocr]"
 
 ## 在 NoneBot2 中加载
 
-在 NoneBot 项目的配置中加入插件名和实际使用的适配器。例如，QQ 官方机器人：
+推荐在 NoneBot 项目目录中使用 NoneBot CLI 安装插件：
+
+```bash
+nb plugin install nonebot-plugin-aawarframe
+```
+
+该命令会安装插件并将其写入当前项目的 `pyproject.toml`。如果使用 pip 安装，则需要手动在项目配置中加入插件名；pip 的安装机制不会自动修改调用方项目文件。
+
+在项目的 `pyproject.toml` 中配置：
 
 ```toml
 [tool.nonebot]
 plugins = ["nonebot_plugin_aawarframe"]
-adapters = ["nonebot.adapters.qq"]
 ```
 
-OneBot V11 使用 `nonebot.adapters.onebot.v11`。如果项目已经有 `[tool.nonebot]` 配置，只需把对应条目合并进去，不要覆盖原有插件和适配器。
-
-也可以在启动代码中加载：
+如果已经存在 `[tool.nonebot]`，只需合并 `plugins` 条目，不要覆盖原有插件和适配器。也可以在启动代码中加载：
 
 ```python
 nonebot.load_plugin("nonebot_plugin_aawarframe")
 ```
 
+## Playwright 浏览器（首次部署必须执行）
+
+插件使用 `nonebot-plugin-htmlrender` 和 Playwright 生成图片卡片。浏览器需要与 Python 包分开安装；pip 本身没有受支持的安装后钩子，不能在 `pip install` 结束时可靠地执行浏览器下载。因此安装完插件后，先在运行 NoneBot 的同一个 Python 环境执行一次：
+
+```bash
+aawarframe-install-browser
+```
+
+该命令会将 Chromium 安装到当前系统用户的共享目录：
+
+- Linux/macOS：`~/.cache/aawarframe/playwright`
+- Windows：`%USERPROFILE%/.cache/aawarframe/playwright`
+
+同一系统用户下的多个 NoneBot 项目会共用该目录。后续项目执行同一命令时，Playwright 会检查并复用已安装的浏览器；如果当前 Playwright 版本需要不同的 Chromium revision，则会补齐对应版本。
+
+插件加载时会在初始化 htmlrender 前设置 `PLAYWRIGHT_BROWSERS_PATH`，确保渲染进程使用上述共享目录。也可以通过环境变量 `PLAYWRIGHT_BROWSERS_PATH` 指定自定义目录；该变量优先级最高。若未设置，则使用 AaWarframe 的共享目录。
+
+全新 Linux 主机缺少 Chromium 系统依赖时，可额外执行：
+
+```bash
+aawarframe-install-browser --with-deps
+```
+
+此选项会调用 Playwright 安装系统依赖，可能需要 root/sudo 权限；普通浏览器安装不会自动调用 apt，也不会在机器人启动或首次图片渲染时下载浏览器。
+
 ## 从 GitHub Release 手动安装
 
 如果不想通过 PyPI 安装，可以到 [GitHub Releases](https://github.com/nekox41/nonebot-plugin-aawarframe/releases) 下载手动安装包。
 
-解压后会得到一个 `nonebot_plugin_aawarframe` 目录。把整个目录放进 NoneBot 项目的插件目录，再按项目原本的方式加载它即可。
-
-压缩包里只有插件目录，不需要再寻找或安装单独的 core 包。
+解压后会得到一个 `nonebot_plugin_aawarframe` 目录。把整个目录放进 NoneBot 项目的插件目录，再按项目原本的方式加载它即可。手动安装包不会自动安装 Python 依赖；请先在项目环境安装 Playwright，并执行上面的浏览器安装命令。
 
 ## WebUI
 
@@ -74,18 +102,7 @@ WebUI 地址为 `http://127.0.0.1:8080/aawarframe/`（默认 NoneBot 端口为 8
 
 ## 图片渲染
 
-插件使用 nonebot-plugin-htmlrender 生成图片卡片。请按该插件的说明准备 Playwright 浏览器运行环境。若普通文本查询正常、图片卡片无法生成，优先检查浏览器是否安装，以及运行用户是否有权限访问浏览器文件。
-
-在 Linux 上首次部署或升级 Playwright 后，请用运行 NoneBot 的账号和 Python 环境，把浏览器安装到 htmlrender 实际使用的目录。htmlrender 0.8.1 的自动补装可能把浏览器下载到 `~/.cache/ms-playwright`，随后仍从另一个目录启动，造成日志先显示 `Installation succeeded`，随后报 `Executable doesn't exist`。
-
-在 NoneBot 项目目录中执行以下命令。示例使用 Linux 默认的 htmlrender 数据目录和项目内的 `.venv`。
-
-```bash
-PLAYWRIGHT_BROWSERS_PATH="$HOME/.local/share/nonebot2/nonebot_plugin_htmlrender" \
-  .venv/bin/python -m playwright install --only-shell chromium
-```
-
-如果配置了 `render.provider_config.storage_path`，请把命令中的路径替换为该配置值。全新 Ubuntu 主机缺少浏览器系统依赖时，可给安装命令加上 `--with-deps`。安装后做一次图片查询，确认能实际出图。
+浏览器在首次运行机器人前已经安装完成，因此首次图片查询不再承担浏览器下载和系统依赖安装的工作。若图片卡片无法生成，请检查 `PLAYWRIGHT_BROWSERS_PATH` 是否与安装命令使用的目录一致，以及运行 NoneBot 的账号是否有权限访问该目录。
 
 所有图片卡片使用新版模板。WebUI 的「总览 → 卡片预览」可以用示例数据查看各类卡片的样式。
 
