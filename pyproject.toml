@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nonebot-plugin-aawarframe"
-version = "0.25.1"
+version = "0.25.2"
 description = "Aa 的 Warframe 助手：支持 QQ 官方和 OneBot V11"
 readme = "README.md"
 requires-python = "==3.12.*"
@@ -37,10 +37,11 @@ test = ["pytest>=8", "pytest-asyncio>=0.24", "pytest-xdist>=3.6"]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "pytest-xdist>=3.6", "ruff>=0.9", "build>=1", "twine>=6"]
 
 [project.scripts]
-aawarframe-install-browser = "nonebot_plugin_aawarframe.browser:main"
+aawarframe-install-browser = "aawarframe_browser_cli:main"
 
 [tool.setuptools]
 include-package-data = false
+py-modules = ["aawarframe_browser_cli"]
 
 [tool.setuptools.packages.find]
 where = ["."]
