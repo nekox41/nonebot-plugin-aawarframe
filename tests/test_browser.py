@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from nonebot_plugin_aawarframe.browser import browser_path, configure_browser_path
@@ -17,7 +18,7 @@ def test_configure_browser_path_supports_custom_directory(monkeypatch, tmp_path:
     monkeypatch.setenv("AAWARFRAME_PLAYWRIGHT_BROWSERS_PATH", str(custom))
 
     assert configure_browser_path() == custom
-    assert monkeypatch.getenv("PLAYWRIGHT_BROWSERS_PATH") == str(custom)
+    assert os.environ["PLAYWRIGHT_BROWSERS_PATH"] == str(custom)
 
 
 def test_playwright_environment_takes_precedence(monkeypatch, tmp_path: Path):
