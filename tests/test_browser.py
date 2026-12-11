@@ -1,7 +1,22 @@
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 from aawarframe_browser_cli import browser_path, configure_browser_path
+
+
+def test_browser_cli_help_does_not_initialize_nonebot():
+    script = Path(__file__).resolve().parents[1] / "aawarframe_browser_cli.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Install the Playwright Chromium browser" in result.stdout
 
 
 def test_browser_path_uses_shared_home_directory(monkeypatch, tmp_path: Path):
