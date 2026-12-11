@@ -115,14 +115,15 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          zip -qr "dist/nonebot_plugin_aawarframe-v${VERSION}.zip" nonebot_plugin_aawarframe
+          zip -qr "dist/nonebot_plugin_aawarframe-v${VERSION}.zip" nonebot_plugin_aawarframe aawarframe_browser_cli.py
           python - <<'PY'
           import os
           from zipfile import ZipFile
           name = f"dist/nonebot_plugin_aawarframe-v{os.environ['VERSION']}.zip"
           with ZipFile(name) as archive:
               names = archive.namelist()
-          assert names and all(name.startswith("nonebot_plugin_aawarframe/") for name in names)
+          assert "aawarframe_browser_cli.py" in names
+          assert any(name.startswith("nonebot_plugin_aawarframe/") for name in names)
           print(f"Manual archive contains {len(names)} files under nonebot_plugin_aawarframe/")
           PY
       - uses: actions/upload-artifact@v4

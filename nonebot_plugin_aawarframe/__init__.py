@@ -3,8 +3,9 @@
 from nonebot import require
 from nonebot.plugin import PluginMetadata
 
-from .browser import configure_browser_path
 from .config import Config
+
+from aawarframe_browser_cli import configure_browser_path
 
 # htmlrender imports Playwright lazily, but the browser path must be fixed before
 # its renderer is initialized. Keep the browser cache outside every project venv.
