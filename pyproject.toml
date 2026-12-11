@@ -29,11 +29,15 @@ dependencies = [
   "numpy>=1.26",
   "Pillow>=11",
 ]
+
 [project.optional-dependencies]
 qq = ["nonebot-adapter-qq>=1.7.4"]
 onebot = ["nonebot-adapter-onebot>=2.4.6"]
 test = ["pytest>=8", "pytest-asyncio>=0.24", "pytest-xdist>=3.6"]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "pytest-xdist>=3.6", "ruff>=0.9", "build>=1", "twine>=6"]
+
+[project.scripts]
+aawarframe-install-browser = "nonebot_plugin_aawarframe.browser:main"
 
 [tool.setuptools]
 include-package-data = false
