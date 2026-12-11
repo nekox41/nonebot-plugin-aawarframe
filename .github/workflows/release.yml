@@ -122,7 +122,8 @@ jobs:
           name = f"dist/nonebot_plugin_aawarframe-v{os.environ['VERSION']}.zip"
           with ZipFile(name) as archive:
               names = archive.namelist()
-          assert "aawarframe_browser_cli.py" in names\nassert any(name.startswith("nonebot_plugin_aawarframe/") for name in names)
+          assert "aawarframe_browser_cli.py" in names
+          assert any(name.startswith("nonebot_plugin_aawarframe/") for name in names)
           print(f"Manual archive contains {len(names)} files under nonebot_plugin_aawarframe/")
           PY
       - uses: actions/upload-artifact@v4
