@@ -80,7 +80,7 @@ aawarframe-install-browser --with-deps
 
 如果不想通过 PyPI 安装，可以到 [GitHub Releases](https://github.com/nekox41/nonebot-plugin-aawarframe/releases) 下载手动安装包。
 
-解压后会得到一个 `nonebot_plugin_aawarframe` 目录。把整个目录放进 NoneBot 项目的插件目录，再按项目原本的方式加载它即可。手动安装包不会自动安装 Python 依赖；请先在项目环境安装 Playwright，并执行上面的浏览器安装命令。
+解压后会得到 `nonebot_plugin_aawarframe` 插件目录和 `aawarframe_browser_cli.py` 辅助模块。将插件目录放入 NoneBot 项目的插件目录，并将辅助模块放在 NoneBot 项目根目录（与启动脚本同级），再按项目原本的方式加载插件。手动安装包不会自动安装 Python 依赖；请先在项目环境安装 Playwright，再执行 `python aawarframe_browser_cli.py` 安装共享 Chromium。
 
 ## WebUI
 
