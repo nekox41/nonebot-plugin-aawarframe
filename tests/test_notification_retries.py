@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from nonebot_plugin_aawarframe import router
+from nonebot_plugin_aawarframe.commands import router as commands
+from nonebot_plugin_aawarframe.subscriptions.service import SubscriptionService
 from nonebot_plugin_aawarframe.subscriptions.sources import Event
 from nonebot_plugin_aawarframe.subscriptions.store import SubscriptionStore
 
@@ -75,3 +77,61 @@ def test_delivery_retries_exactly_five_claimed_attempts(tmp_path):
 
     assert store.claim_due(now + timedelta(days=1), {"bot"}, protocol="onebot") == []
     store.close()
+
+
+@pytest.mark.parametrize(
+    ("adapter", "group", "method"),
+    [
+        ("OneBot V11", "100", "send_group_msg"),
+        ("QQ", "qq-group:100", "send_to_group"),
+        ("QQ", "qq-channel:100", "send_to_channel"),
+    ],
+)
+@pytest.mark.parametrize("when", ["before_render", "during_render", "resubscribe"])
+async def test_cancel_claimed_notification(tmp_path, monkeypatch, adapter, group, method, when):
+    send = AsyncMock()
+    bot = SimpleNamespace(type=adapter, self_id="bot", **{method: send})
+    scope = ("bot", group, "200")
+    service = SubscriptionService(tmp_path, provider=None)
+    runtime = SimpleNamespace(
+        subscriptions=service, control=SimpleNamespace(group_enabled=lambda *_: True)
+    )
+    monkeypatch.setattr(router, "get_runtime", lambda: runtime)
+    monkeypatch.setattr(commands, "get_runtime", lambda: runtime)
+    store = service.store
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+
+    def claim(subscription):
+        store.enqueue(subscription.id, "event", now, now)
+        (item,) = store.claim_due(now, {"bot"}, protocol=router.protocol(bot))
+        return item
+
+    async def cancel():
+        return await commands.dispatch("unsubscribe", str(sub.number), subscriber=scope)
+
+    async def render(_card):
+        if when != "before_render":
+            await cancel()
+            if when == "resubscribe":
+                store.subscribe(*scope)
+        return [b"image"]
+
+    try:
+        sub, _ = store.subscribe(*scope)
+        item = claim(sub)
+        service.renderer = SimpleNamespace(render=AsyncMock(side_effect=render))
+        if when == "before_render":
+            await cancel()
+        await router.deliver(bot, item)
+        assert not store.has_subscription(sub.id)
+        send.assert_not_awaited()
+        assert service.renderer.render.await_count == (when != "before_render")
+
+        if when == "resubscribe":
+            (replacement,) = store.list_for(*scope)
+            assert replacement.number == sub.number and replacement.id != sub.id
+            service.renderer = SimpleNamespace(render=AsyncMock(return_value=[b"image"]))
+            await router.deliver(bot, claim(replacement))
+            send.assert_awaited_once()
+    finally:
+        await service.close()
