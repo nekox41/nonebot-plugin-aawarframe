@@ -3,6 +3,7 @@
 The NoneBot Bot/Event abstractions handle input. Platform-specific media and
 unprompted notifications are kept as small lazy-loaded boundaries.
 """
+
 import asyncio
 import importlib.util
 import logging
@@ -29,9 +30,11 @@ MAX_PASSIVE_ANALYSES = max(1, MAX_ANALYSES // 2)
 MAX_PASSIVE_IMAGES = 2
 MAX_PASSIVE_IMAGE_BYTES = 24 * 1024 * 1024
 
+
 def protocol(bot: Bot) -> str | None:
     name = getattr(bot, "type", None)
     return "qq" if name == "QQ" else "onebot" if name == "OneBot V11" else None
+
 
 def session(bot: Bot, event: Event):
     if protocol(bot) == "qq":
@@ -45,12 +48,15 @@ def session(bot: Bot, event: Event):
     group = getattr(event, "group_id", None)
     return str(bot.self_id), str(group) if group is not None else None, event.get_user_id()
 
+
 async def read_image(bot: Bot, event: Event) -> bytes:
     if protocol(bot) == "onebot":
         from .media_onebot import message_image
+
         return await message_image(bot, event)
     if protocol(bot) == "qq":
         from .media_qq import download_image
+
         message = event.get_message()
         images = [item for item in message if item.type == "image"]
         if not images:
@@ -128,10 +134,12 @@ def _ocr_dependencies_available(ocr_python: str | None = None) -> bool:
         and importlib.util.find_spec("onnxruntime") is not None
     )
 
+
 def convert(message: Message, kind: str):
     if kind == "onebot":
         from nonebot.adapters.onebot.v11 import Message as NativeMessage
         from nonebot.adapters.onebot.v11 import MessageSegment as Segment
+
         result = NativeMessage()
         for item in message:
             if item.type == "text":
@@ -146,6 +154,7 @@ def convert(message: Message, kind: str):
     if kind == "qq":
         from nonebot.adapters.qq import Message as NativeMessage
         from nonebot.adapters.qq import MessageSegment as Segment
+
         pages, current, has_media = [], NativeMessage(), False
         for item in message:
             if item.type == "image":
@@ -153,7 +162,9 @@ def convert(message: Message, kind: str):
                     pages.append(current)
                     current, has_media = NativeMessage(), False
                 image = item.data["file"]
-                current += Segment.file_image(image) if isinstance(image, bytes) else Segment.image(image)
+                current += (
+                    Segment.file_image(image) if isinstance(image, bytes) else Segment.image(image)
+                )
                 has_media = True
             elif item.type == "text":
                 current += Segment.text(item.data["text"])
@@ -166,6 +177,7 @@ def convert(message: Message, kind: str):
         return pages
     raise ValueError("不支持的适配器")
 
+
 async def reply(bot: Bot, event: Event, message: Message):
     bot_id, group_id, _ = session(bot, event)
     if not group_allowed(bot_id, group_id):
@@ -174,6 +186,7 @@ async def reply(bot: Bot, event: Event, message: Message):
         if not group_allowed(bot_id, group_id):
             return
         await bot.send(event, page)
+
 
 def group_allowed(bot_id, group_id):
     if not group_id or not group_id.startswith("qq-group:"):
@@ -184,10 +197,17 @@ def group_allowed(bot_id, group_id):
 async def deliver(bot: Bot, item):
     if not group_allowed(str(bot.self_id), item.group_id):
         return
-    result = await get_runtime().subscriptions.prepare_delivery(item, datetime.now(timezone.utc))
+    subscriptions = get_runtime().subscriptions
+    # 取消后重新订阅会复用显示编号，必须检查领取时的订阅主键。
+    if not subscriptions.store.has_subscription(item.subscription_id):
+        return
+    result = await subscriptions.prepare_delivery(item, datetime.now(timezone.utc))
+    # 渲染和上一页发送期间都可能取消，逐页在调用适配器前复查。
     pages = convert(result, protocol(bot))
     if protocol(bot) == "onebot":
         for page in pages:
+            if not subscriptions.store.has_subscription(item.subscription_id):
+                return
             await bot.send_group_msg(group_id=int(item.group_id), message=page)
     else:
         target = item.group_id
@@ -195,18 +215,26 @@ async def deliver(bot: Bot, item):
             for page in pages:
                 if not group_allowed(str(bot.self_id), target):
                     return
-                await bot.send_to_group(group_openid=target[len("qq-group:"):], message=page)
+                if not subscriptions.store.has_subscription(item.subscription_id):
+                    return
+                await bot.send_to_group(group_openid=target[len("qq-group:") :], message=page)
         elif target.startswith("qq-channel:"):
             for page in pages:
-                await bot.send_to_channel(channel_id=target[len("qq-channel:"):], message=page)
+                if not subscriptions.store.has_subscription(item.subscription_id):
+                    return
+                await bot.send_to_channel(channel_id=target[len("qq-channel:") :], message=page)
         else:
             raise ValueError("不支持的 QQ 订阅目标")
+
 
 async def notifications():
     while True:
         try:
-            bots = {(protocol(bot), str(bot.self_id)): bot
-                    for bot in get_bots().values() if protocol(bot) is not None}
+            bots = {
+                (protocol(bot), str(bot.self_id)): bot
+                for bot in get_bots().values()
+                if protocol(bot) is not None
+            }
             store = get_runtime().subscriptions.store
             for kind in ("qq", "onebot"):
                 ids = {bot_id for (adapter, bot_id) in bots if adapter == kind}
@@ -218,8 +246,10 @@ async def notifications():
                     except Exception as exc:
                         logger.exception("订阅通知发送失败")
                         store.mark_failed(
-                            item.id, item.attempts,
-                            datetime.now(timezone.utc), type(exc).__name__,
+                            item.id,
+                            item.attempts,
+                            datetime.now(timezone.utc),
+                            type(exc).__name__,
                         )
                     else:
                         store.mark_sent(item.id, datetime.now(timezone.utc))
@@ -228,6 +258,7 @@ async def notifications():
         except Exception:
             logger.exception("订阅发送任务异常")
         await asyncio.sleep(5)
+
 
 def setup():
     async def rule(bot: Bot, event: Event, state: T_State) -> bool:
@@ -242,7 +273,8 @@ def setup():
             route = get_runtime().control.route(
                 event.get_plaintext().lstrip(),
                 set(get_driver().config.command_start),
-                user_id, group_id,
+                user_id,
+                group_id,
             )
         except Exception:
             logger.exception("Warframe 命令解析失败")
@@ -267,12 +299,15 @@ def setup():
                         async with ocr.download_slots:
                             image = await read_image(bot, event)
                     message = await dispatch(
-                        feature, arguments, image,
+                        feature,
+                        arguments,
+                        image,
                         subscriber=(bot_id, group_id, user_id) if group_id else None,
                     )
             else:
                 message = await dispatch(
-                    feature, arguments,
+                    feature,
+                    arguments,
                     subscriber=(bot_id, group_id, user_id) if group_id else None,
                 )
             await reply(bot, event, message)
@@ -307,8 +342,12 @@ def setup():
         control = runtime.control
         if not control.settings.acl.permits(user_id, group_id):
             return False
-        riven_cmd = next((c for c in control.settings.commands if c.feature == "riven_analysis"), None)
-        if riven_cmd is not None and (not riven_cmd.enabled or not riven_cmd.acl.permits(user_id, group_id)):
+        riven_cmd = next(
+            (c for c in control.settings.commands if c.feature == "riven_analysis"), None
+        )
+        if riven_cmd is not None and (
+            not riven_cmd.enabled or not riven_cmd.acl.permits(user_id, group_id)
+        ):
             return False
         return runtime.ocr.pending < MAX_PASSIVE_ANALYSES
 
