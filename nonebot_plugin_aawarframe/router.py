@@ -194,70 +194,110 @@ def group_allowed(bot_id, group_id):
     return get_runtime().control.group_enabled(bot_id, group_id)
 
 
-async def deliver(bot: Bot, item):
-    if not group_allowed(str(bot.self_id), item.group_id):
-        return
-    subscriptions = get_runtime().subscriptions
-    # 取消后重新订阅会复用显示编号，必须检查领取时的订阅主键。
-    if not subscriptions.store.has_subscription(item.subscription_id):
-        return
-    result = await subscriptions.prepare_delivery(item, datetime.now(timezone.utc))
-    # 渲染和上一页发送期间都可能取消，逐页在调用适配器前复查。
-    pages = convert(result, protocol(bot))
-    if protocol(bot) == "onebot":
-        for page in pages:
-            if not subscriptions.store.has_subscription(item.subscription_id):
-                return
-            await bot.send_group_msg(group_id=int(item.group_id), message=page)
+SEND_SLOTS = 8
+SEND_TIMEOUT = 20
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _mentions(members, kind):
+    users = dict.fromkeys(item.user_id.strip() for item in members if item.user_id)
+    for user in users:
+        if not user or user.casefold() in {"0", "all", "@everyone", "*"}:
+            continue
+        if kind == "onebot" and not (user.isascii() and user.isdecimal() and user.strip("0")):
+            continue
+        yield MessageSegment.at(user)
+
+
+async def deliver(bot: Bot, item, *, group=None, bodies=None) -> bool:
+    """仅在同一个事件内共享正文；提及和原生消息始终独立构造。"""
+    service = get_runtime().subscriptions
+    members = group if group is not None else [item]
+    kind, bot_id, target = item.target
+    if not group_allowed(bot_id, target) or not service.store.live_claims(members, _now()):
+        return False
+
+    if bodies is None:
+        body = await service.event_body(item, _now())
     else:
-        target = item.group_id
-        if target.startswith("qq-group:"):
-            for page in pages:
-                if not group_allowed(str(bot.self_id), target):
-                    return
-                if not subscriptions.store.has_subscription(item.subscription_id):
-                    return
-                await bot.send_to_group(group_openid=target[len("qq-group:") :], message=page)
-        elif target.startswith("qq-channel:"):
-            for page in pages:
-                if not subscriptions.store.has_subscription(item.subscription_id):
-                    return
-                await bot.send_to_channel(channel_id=target[len("qq-channel:") :], message=page)
-        else:
-            raise ValueError("不支持的 QQ 订阅目标")
+        if item.event not in bodies:
+            bodies[item.event] = asyncio.create_task(service.event_body(item, _now()))
+        body = await asyncio.shield(bodies[item.event])
+
+    async with asyncio.timeout(SEND_TIMEOUT):
+        for number, page in enumerate(convert(body, kind)):
+            live = service.store.live_claims(members, _now())
+            if not live or not group_allowed(bot_id, target):
+                return False
+            if number == 0:
+                mentions = Message(_mentions(live, kind))
+                if mentions:
+                    page = convert(mentions, kind)[0] + page
+            if kind == "onebot":
+                await bot.send_group_msg(group_id=int(target), message=page)
+            elif target.startswith("qq-group:"):
+                await bot.send_to_group(group_openid=target.removeprefix("qq-group:"), message=page)
+            else:
+                await bot.send_to_channel(
+                    channel_id=target.removeprefix("qq-channel:"), message=page
+                )
+    return True
+
+
+async def _send_group(bot, group, store, bodies):
+    try:
+        sent = await deliver(bot, group[0], group=group, bodies=bodies)
+    except Exception as exc:
+        logger.exception("订阅通知发送失败")
+        store.finish_group(group, _now(), error=type(exc).__name__)
+    else:
+        store.finish_group(group, _now(), skipped=not sent)
 
 
 async def notifications():
-    while True:
-        try:
-            bots = {
-                (protocol(bot), str(bot.self_id)): bot
-                for bot in get_bots().values()
-                if protocol(bot) is not None
-            }
-            store = get_runtime().subscriptions.store
-            for kind in ("qq", "onebot"):
-                ids = {bot_id for (adapter, bot_id) in bots if adapter == kind}
-                for item in store.claim_due(datetime.now(timezone.utc), ids, protocol=kind):
-                    try:
-                        await deliver(bots[(kind, item.bot_id)], item)
-                    except asyncio.CancelledError:
-                        raise
-                    except Exception as exc:
-                        logger.exception("订阅通知发送失败")
-                        store.mark_failed(
-                            item.id,
-                            item.attempts,
-                            datetime.now(timezone.utc),
-                            type(exc).__name__,
-                        )
-                    else:
-                        store.mark_sent(item.id, datetime.now(timezone.utc))
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("订阅发送任务异常")
-        await asyncio.sleep(5)
+    # 只领取有可用槽位的群。一个群完成就补位，不等待整批中最慢的一群。
+    active = {}
+    bodies = {}
+    try:
+        while True:
+            try:
+                bots = {
+                    (protocol(bot), str(bot.self_id)): bot
+                    for bot in get_bots().values()
+                    if protocol(bot) is not None
+                }
+                store = get_runtime().subscriptions.store
+                for target, task in list(active.items()):
+                    if task.done():
+                        del active[target]
+                        task.result()
+                if bodies:
+                    pending = store.pending_events()
+                    for key, task in list(bodies.items()):
+                        if task.done() and (key not in pending or task.exception() is not None):
+                            del bodies[key]
+                groups = store.claim_groups(_now(), bots, active, SEND_SLOTS - len(active))
+                for group in groups:
+                    target = group[0].target
+                    active[target] = asyncio.create_task(
+                        _send_group(bots[target[:2]], group, store, bodies)
+                    )
+                if active:
+                    await asyncio.wait(
+                        active.values(), timeout=5, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    continue
+            except Exception:
+                logger.exception("订阅发送任务异常")
+            await asyncio.sleep(5)
+    finally:
+        tasks = [*active.values(), *bodies.values()]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def setup():
