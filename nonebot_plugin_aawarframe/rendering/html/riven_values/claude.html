@@ -1,4 +1,5 @@
 {% extends 'shared/claude_layout.html' %}
+{% from 'shared/reward_art.html' import icon %}
 {% block styles %}
 {% include 'shared/features/riven-details-claude.css' %}
 {% endblock %}
@@ -6,13 +7,13 @@
   {% set board = card.riven_values_board %}
   {% if board %}
   {% set has_negative = board.layout.endswith('1') %}
-  <div class="claude-summary">
-    <span>{% if board.name not in card.title %}{{ board.name }} · {% endif %}{{ board.weapon_class }} · 满级数值</span>
+  <div class="claude-summary riven-value-head">
+    <div class="riven-value-id">{{ icon(board.name, card) }}{% if board.name not in card.title %}<b>{{ board.name }}</b>{% endif %}<span>{{ board.weapon_class }}</span><span>满级</span></div>
     <strong>{{ board.layout }}</strong>
   </div>
   {% if board.variants %}
   <div class="claude-chips riven-family">
-    {% for name in board.variants %}<span class="claude-chip">{{ name }}</span>{% endfor %}
+    {% for name in board.variants if name != board.name %}<span class="claude-chip">{{ name }}</span>{% endfor %}
   </div>
   {% endif %}
   {% set available = namespace(groups=0) %}
@@ -30,7 +31,7 @@
       <tbody>
         {% for attribute in entries %}
         <tr>
-          <td>{{ attribute.name }}</td><td class="number riven-positive">{{ attribute.positive }}</td>
+          <td class="riven-attribute-name">{{ attribute.name }}</td><td class="number riven-positive">{{ attribute.positive }}</td>
           {% if has_negative %}<td class="number riven-negative">{{ attribute.negative }}</td>{% endif %}
         </tr>
         {% endfor %}

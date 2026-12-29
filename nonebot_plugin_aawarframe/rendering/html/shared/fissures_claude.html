@@ -9,7 +9,7 @@
     <span>{{ item.planet }}</span>
   </div>
   <div class="fissure-cell fissure-cell--time">
-    <strong class="fissure-time__remaining">{{ item.remaining_short or item.remaining or '—' }}</strong>
+    <strong class="fissure-time__remaining"{% if item.remaining_short and item.remaining_short.replace(':', '').isdigit() %} data-clock{% endif %}>{{ item.remaining_short or item.remaining or '—' }}</strong>
     <span class="fissure-time__expiry">
       {{ (item.expiry | beijing).strftime('%H:%M:%S') }} 结束
       {% if item.urgent %}<em class="fissure-urgent-label">即将结束</em>{% endif %}
@@ -24,7 +24,7 @@
   {% if items %}
   <section class="fissure-tier fissure-tier--{{ key }}" data-tier="{{ key }}">
     <header class="fissure-tier__header">
-      <h3>{{ items[0].tier }}</h3>
+      <span class="fissure-seal" aria-hidden="true">{{ key[5:] }}</span><h3>{{ items[0].tier }}</h3>
 
     </header>
     <div class="fissure-tier__items">
@@ -37,12 +37,7 @@
 
 {% macro fissure_board(card) -%}
 <div class="fissure-summary">
-  <span class="fissure-summary__mode">
-    {% if card.fissure_mode == 'steel' %}钢铁之路
-    {% elif card.fissure_mode == 'railjack' %}九重天 · 虚空风暴
-    {% else %}普通任务{% endif %}
-  </span>
-  {% if card.fissure_filters %}<span>{{ card.fissure_filters | join(" · ") }}</span>{% endif %}
+  {% if card.fissure_filters %}{% for selected in card.fissure_filters %}<span class="fissure-filter">{{ selected }}</span>{% endfor %}{% endif %}
   <span class="fissure-summary__count">共 {{ card.item_total }} 个进行中任务</span>
 </div>
 

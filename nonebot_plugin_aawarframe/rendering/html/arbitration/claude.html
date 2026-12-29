@@ -50,13 +50,13 @@
               <span class="grade-badge grade-badge--{{ item.grade | lower }}">{{ item.grade }}</span>
             </div>
             <div class="arbitration-current__vitus">
-              <span class="arbitration-field-label">Vitus 精华 / 分钟</span>
+              <span class="arbitration-field-label">生息精华 / 分钟</span>
               <strong>{{ '%.1f' | format(item.vitus_per_minute) }}</strong>
             </div>
           </div>
 
           <div class="arbitration-current__time">
-            开始于 {{ (item.time | beijing).strftime('%Y-%m-%d %H:%M') }} · 持续 1 小时
+            <time>{{ (item.time | beijing).strftime('%Y-%m-%d %H:%M') }} 开始</time>
           </div>
         </section>
       {% else %}
@@ -88,7 +88,7 @@
             </div>
             <div class="arbitration-entry__stats">
               <span class="grade-badge grade-badge--{{ item.grade | lower }}">{{ item.grade }}</span>
-              <span class="vitus-rate">{{ '%.1f' | format(item.vitus_per_minute) }} <small>Vitus / 分钟</small></span>
+              <span class="vitus-rate">{{ '%.1f' | format(item.vitus_per_minute) }} <small aria-label="Vitus / 分钟">生息精华 / 分</small></span>
             </div>
           </div>
         </article>

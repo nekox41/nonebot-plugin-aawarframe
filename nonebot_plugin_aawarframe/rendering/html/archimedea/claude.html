@@ -1,30 +1,22 @@
 {% extends 'shared/claude_layout.html' %}
-{% block styles %}
-{% include 'shared/features/challenges-claude.css' %}
-{% endblock %}
+{% block styles %}{% include 'shared/features/challenges-claude.css' %}{% endblock %}
 {% block content %}
   {% if card.archimedea_expiry or card.archimedea_remaining %}
-  <div class="claude-summary">
-    {% if card.archimedea_activation and card.archimedea_expiry %}
-    <span>{{ (card.archimedea_activation | beijing).strftime('%m-%d') }} — {{ (card.archimedea_expiry | beijing).strftime('%m-%d') }}</span>
-    {% endif %}
-    {% if card.archimedea_remaining %}<strong>剩余 {{ card.archimedea_remaining }}</strong>{% endif %}
-    {% if card.archimedea_expiry %}<span>{{ (card.archimedea_expiry | beijing).strftime('%m-%d %H:%M') }} 刷新</span>{% endif %}
-  </div>
+  <div class="research-deadline">{% if card.archimedea_remaining %}<strong>剩余 {{ card.archimedea_remaining }}</strong>{% endif %}{% if card.archimedea_expiry %}<time>{{ (card.archimedea_expiry | beijing).strftime('%m-%d %H:%M') }} 刷新</time>{% endif %}</div>
   {% endif %}
   {% for section in card.sections %}
-  <section class="claude-group research-section{% if section.title.startswith('个人') %} research-section--personal{% endif %}">
-    <h2 class="claude-title">{{ section.title }}</h2>
+  {% set personal = section.title.startswith('个人') %}
+  {% set heading = section.title.split('. ', 1) %}
+  <section class="claude-group research-section{% if personal %} research-section--personal{% endif %}">
+    <h2 class="research-heading">{% if heading|length == 2 and heading[0].isdigit() %}<b class="stage-index">{{ "%02d"|format(heading[0]|int) }}</b>{% set mission = heading[1].split(' · ',1) %}<span>{{ mission[0] }}</span>{% if mission|length == 2 %}<small>{{ mission[1] }}</small>{% endif %}{% else %}{{ section.title }}{% endif %}</h2>
+    <div class="research-board">
     {% for tag, name, description in section.rows %}
-    {% set elite = tag.startswith('精英') %}
-    <article class="research-modifier">
-      <h3><span class="claude-chip{% if elite %} research-elite{% endif %}">{{ tag }}</span> {{ name }}</h3>
-      {% if description %}<p>{{ description }}</p>{% endif %}
+    <article class="research-modifier"{% if tag.startswith('精英') %} data-elite{% endif %}>
+      {% if not (personal and tag == '个人') %}<span class="claude-chip{% if tag.startswith('精英') %} research-elite{% endif %}">{{ tag }}</span>{% endif %}
+      <h3>{{ name }}</h3>{% if description %}<p>{{ description }}</p>{% endif %}
     </article>
-    {% endfor %}
+    {% endfor %}</div>
     {% for note in section.notes %}<p class="note">{{ note }}</p>{% endfor %}
   </section>
-  {% else %}
-  <p class="claude-empty">暂无科研轮换记录。</p>
-  {% endfor %}
+  {% else %}{% if not card.notes %}<p class="claude-empty">暂无科研轮换记录。</p>{% endif %}{% endfor %}
 {% endblock %}

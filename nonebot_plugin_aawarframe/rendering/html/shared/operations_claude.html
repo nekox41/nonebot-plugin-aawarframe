@@ -1,5 +1,6 @@
 {% from 'shared/reward_art.html' import icon %}
 {% macro operation_hero(board) -%}
+{% if board.boss or board.reward or board.faction or board.remaining or board.expiry %}
 <section class="operation-hero">
   {% if board.remaining or board.expiry %}
   <div class="operation-hero__top">
@@ -10,17 +11,18 @@
   </div>
   {% endif %}
   <div class="operation-hero__identity">
-    <h2>{{ board.boss or '—' }}</h2>
+    {% if board.boss %}<h2>{{ board.boss }}</h2>{% endif %}
     {% if board.faction %}<span class="operation-hero__faction">{{ board.faction }}</span>{% endif %}
   </div>
   {% if board.reward %}
     {% set tone = board.tone if board.tone in ['red', 'blue', 'gold'] else 'default' %}
     <div class="operation-reward operation-reward--{{ tone }}">
-      <span>本期奖励</span>
+      <span class="operation-reward__eyebrow">本期奖励</span>
       <strong>{{ icon(board.reward, card) }}{{ board.reward }}</strong>
     </div>
   {% endif %}
 </section>
+{% endif %}
 {%- endmacro %}
 
 {% macro operation_tasks(board, empty_text) -%}
@@ -30,16 +32,16 @@
   <article class="operation-task">
     <span class="operation-task__number">{{ task.number }}</span>
     <div class="operation-task__field">
-      <span>任务类型</span>
+
       <strong>{{ task.mission }}</strong>
     </div>
     <div class="operation-task__field operation-task__field--location">
-      <span>地点</span>
-      <strong>{{ task.node }}{% if task.planet %} · {{ task.planet }}{% endif %}</strong>
+
+      <strong>{{ task.node }}</strong>{% if task.planet %}<span class="operation-planet">{{ task.planet }}</span>{% endif %}
     </div>
     {% if task.modifier %}
     <div class="operation-task__field operation-task__field--modifier">
-      <span>修饰条件</span>
+
       <strong>{{ task.modifier }}</strong>
     </div>
     {% endif %}
@@ -55,10 +57,10 @@
 <article class="invasion-card">
   <header class="invasion-card__header">
     <div>
-      <h2>{{ item.node }}{% if item.planet %}<span> · {{ item.planet }}</span>{% endif %}</h2>
+      <h2>{{ item.node }}{% if item.planet %}<span>{{ item.planet }}</span>{% endif %}</h2>
       <p>节点基础任务：{{ item.mission_type or '暂缺' }}</p>
     </div>
-    {% if item.infestation %}<span class="invasion-kind">感染入侵 · 清除 {{ '%.1f%%' | format(item.defender_percent) }}</span>{% endif %}
+    {% if item.infestation %}<span class="invasion-kind">感染入侵</span>{% endif %}
   </header>
 
   <div class="invasion-progress" role="img" aria-label="进攻方 {{ '%.1f' | format(item.attacker_percent) }}%，防守方 {{ '%.1f' | format(item.defender_percent) }}%">
@@ -74,7 +76,7 @@
       </div>
       <div class="invasion-rewards">
         {% for reward in item.attacker_rewards %}
-        <span class="invasion-reward">{{ icon(reward, card) }}{{ reward }}</span>
+        <span class="invasion-reward">{{ icon(reward, card) }}<b>{{ reward }}</b></span>
         {% else %}
         <span class="invasion-reward invasion-reward--empty">暂无奖励</span>
         {% endfor %}
@@ -84,18 +86,14 @@
     <section class="invasion-side invasion-side--defender">
       <div class="invasion-side__heading">
         <strong>{{ item.defender }}</strong>
-        <span>{{ '%.1f' | format(item.defender_percent) }}%</span>
+        <span>{% if item.infestation %}清除 {% endif %}{{ '%.1f' | format(item.defender_percent) }}%</span>
       </div>
       <div class="invasion-rewards">
-        {% if item.infestation %}
-        <span class="invasion-reward invasion-reward--empty">无防守方奖励</span>
+        {% for reward in item.defender_rewards %}
+        <span class="invasion-reward">{{ icon(reward, card) }}<b>{{ reward }}</b></span>
         {% else %}
-          {% for reward in item.defender_rewards %}
-          <span class="invasion-reward">{{ icon(reward, card) }}{{ reward }}</span>
-          {% else %}
-          <span class="invasion-reward invasion-reward--empty">暂无奖励</span>
-          {% endfor %}
-        {% endif %}
+        <span class="invasion-reward invasion-reward--empty">{{ '无防守方奖励' if item.infestation else '暂无奖励' }}</span>
+        {% endfor %}
       </div>
     </section>
   </div>

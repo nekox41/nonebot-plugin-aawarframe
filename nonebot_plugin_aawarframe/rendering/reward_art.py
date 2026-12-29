@@ -35,7 +35,7 @@ MAX_PER_PAGE = 32
 MAX_WEEKLY_ART = 96
 MAX_FILE = 24576
 MAX_DISK = 384
-MAX_AGE = timedelta(days=14).total_seconds()
+MAX_AGE = timedelta(days=60).total_seconds()
 
 
 @lru_cache(maxsize=1)
@@ -73,6 +73,10 @@ def item_keys(card):
         if label:
             found.setdefault(label, key or label)
 
+    if card.subscription_notice and card.subscription_notice.kind.value == "riven":
+        fields = card.subscription_notice.detail.rsplit(" · ", 2)
+        if len(fields) == 3:
+            add(fields[0])
     if card.trend_board:
         add(card.trend_board.name)
     if card.market_board and not card.market_board.image:
@@ -114,7 +118,14 @@ def item_keys(card):
                         add(item)
                 if col in ART_COLUMNS:
                     add(val)
-    return list(found.items())[: MAX_WEEKLY_ART if card.weekly_report else MAX_PER_PAGE]
+    # The complete Incarnon rotation is 9×5 distinct, known weapons. Other
+    # arbitrary pages retain the smaller cap to bound remote image work.
+    incarnons = any(
+        s.columns == ["轮换周", "武器一", "武器二", "武器三", "武器四", "武器五"]
+        for s in card.sections
+    )
+    limit = MAX_WEEKLY_ART if card.weekly_report else 45 if incarnons else MAX_PER_PAGE
+    return list(found.items())[:limit]
 
 
 def exact_item(grq, key):
@@ -204,7 +215,7 @@ class RewardArtwork:
     async def _one(self, label, key, result):
         try:
             clean_key = key.strip()
-            if re.fullmatch(r"[\d,]+ (?:现金(?:匣)?|内融核心)", clean_key):
+            if re.fullmatch(r"(?:[\d,]+ )?(?:现金(?:匣)?|内融核心)", clean_key):
                 clean_key = "Endo" if "内融核心" in clean_key else "Credits"
             direct = (await asyncio.to_thread(weekly_images)).get(clean_key)
             if direct:
@@ -232,7 +243,12 @@ class RewardArtwork:
             if stock:
                 result[label] = "data:image/webp;base64," + stock
                 return
-            path = self.directory / (hashlib.sha256(filename.encode()).hexdigest() + ".webp")
+            path = self.directory / (
+                hashlib.sha256(
+                    (str(getattr(self.grq, "art_revision", "v1")) + ":" + filename).encode()
+                ).hexdigest()
+                + ".webp"
+            )
             data = await asyncio.to_thread(self._read, path)
             if not data:
                 async with self.limit:

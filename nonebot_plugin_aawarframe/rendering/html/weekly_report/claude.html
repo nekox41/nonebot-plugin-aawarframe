@@ -3,8 +3,8 @@
 {% block body_class %} almanac-page{% endblock %}
 {% block styles %}{% include 'shared/features/almanac.css' %}{% endblock %}
 {% block heading %}
-<header class="atlas-mast"><div class="atlas-wordmark"><div class="orbit-mark"><i></i><i></i><i></i></div><h1>{{ card.title }}</h1></div>
-{% if card.rotation_expiry %}{% set ending = card.rotation_expiry|beijing %}<div class="atlas-range"><b>{{ (ending|week_open).strftime('%m.%d') }}</b><i></i><b>{{ ending.strftime('%m.%d') }}</b><small>北京时间 · 周一 08:00 刷新</small></div>{% endif %}</header>
+<header class="card__header claude-header"><h1><span class="orbit-mark"><i></i><i></i><i></i></span>{{ card.title }}</h1>
+{% if card.rotation_expiry %}{% set ending = card.rotation_expiry|beijing %}<div class="atlas-range"><b>{{ (ending|week_open).strftime('%m.%d') }}</b><i></i><b>{{ ending.strftime('%m.%d') }}</b><small>周一 08:00 (UTC+8) 刷新</small></div>{% endif %}</header>
 {% endblock %}
 {% macro gap(s) -%}{% if s.notes %}<p class="atlas-note">{{ s.notes[0] }}</p>{% endif %}{%- endmacro %}
 {% macro panel(s,num,kind) -%}<section class="module {{ kind }}"><header class="m-head"><span class="m-index">{{ num }}</span><h2>{{ s.title }}</h2><i></i></header>{{ caller() }}{{ gap(s) }}</section>{%- endmacro %}

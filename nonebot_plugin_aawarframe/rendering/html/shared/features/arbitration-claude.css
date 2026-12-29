@@ -1,19 +1,20 @@
- .arbitration-current{border-block:2px solid var(--line);padding:20px 0;display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.arbitration-current{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:12px 20px;padding:22px 26px;background:linear-gradient(115deg,var(--soft),var(--paper) 72%);border:2px solid var(--line);border-top:6px solid var(--accent);border-radius:var(--radius)}
 .arbitration-current__top,.arbitration-current__metrics,.arbitration-current__time{grid-column:1/-1}
-.arbitration-current__top,.arbitration-current__time{font-size:30px;color:var(--muted);}
-.arbitration-current__place,.arbitration-current__mission{overflow-wrap:anywhere;}
-.arbitration-current__place span,.arbitration-current__mission span{display:block;color:var(--muted);font-size:32px}
-.arbitration-current__mission strong{font-size:46px;}
-.arbitration-current__metrics{display:grid;grid-template-columns:1.25fr .7fr 1fr;gap:12px;background:var(--hero-bg);color:var(--hero-ink);padding:20px;}
-.arbitration-field-label{display:block;font-size:29px;color:inherit;opacity:.85;}
-.arbitration-current__metrics strong{font-family:var(--number-font);font-size:54px;line-height:1.2;}
-.grade-badge{display:inline-block;font-weight:800;color:var(--gold);font-size:46px;}
-.arbitration-schedule__heading{display:grid;grid-template-columns:235px 1fr;padding:9px 0;color:var(--muted);font-size:30px;border-bottom:2px solid var(--line)}
-.arbitration-entry{display:grid;grid-template-columns:215px 1fr;gap:16px;border-bottom:2px solid var(--line);padding:16px 0;align-items:center;}
-.arbitration-entry__time span,.arbitration-entry__time time{display:block;font-size:28px;color:var(--muted);}
-.arbitration-entry__time strong{font-family:var(--number-font);font-size:45px;color:var(--accent-strong);}
-.arbitration-entry__details{display:grid;grid-template-columns:1fr 1fr auto;gap:13px;align-items:center;}
-.arbitration-entry__place span,.arbitration-entry__mission span{display:block;font-size:29px;color:var(--muted)}
-.arbitration-entry__stats{text-align:right;display:grid;gap:4px}
-.vitus-rate{font-weight:750;font-size:36px}.vitus-rate small{display:block;font-size:25px;color:var(--muted)}
-:root[data-theme="slice"] .arbitration-current__metrics .grade-badge{color:white}
+.arbitration-current__top,.arbitration-current__time{font-size:28px;color:var(--muted)}.arbitration-current__label,.arbitration-entry__label{display:inline-block;width:fit-content;background:var(--accent-bg);color:var(--accent-strong);font-weight:750;padding:2px 10px}
+.arbitration-current__place,.arbitration-current__mission{overflow-wrap:anywhere}
+.arbitration-current__place span,.arbitration-current__mission span{display:block;color:var(--muted);font-size:30px}
+.arbitration-current__mission{align-self:center;border-left:2px solid var(--line);padding-left:20px}.arbitration-current__mission strong{font-size:39px}
+.arbitration-current__metrics{display:grid;grid-template-columns:1.15fr .65fr 1fr;gap:15px;padding-top:14px;border-top:2px solid var(--line)}
+.arbitration-current__metrics>div{min-width:0}
+.arbitration-field-label{display:block;font-size:28px;color:var(--muted);margin-bottom:5px}
+.arbitration-current__metrics strong{font-family:var(--number-font);font-weight:750;font-size:47px;line-height:1.25;overflow-wrap:anywhere}
+.grade-badge{display:inline-grid;place-items:center;min-width:56px;min-height:50px;border-radius:var(--radius);border:2px solid var(--line);font:800 38px/1 var(--number-font);color:var(--accent-strong);background:var(--accent-bg)}
+.grade-badge--s{background:var(--warning-bg);color:var(--warning);border-color:var(--gold)}.grade-badge--a{color:var(--green);border-color:var(--green);background:var(--paper)}
+.arbitration-schedule__heading{display:grid;grid-template-columns:200px 1fr;gap:20px;color:var(--muted);font-size:28px;padding:5px 16px}
+.arbitration-entry{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;padding:12px 16px;align-items:center;border-top:2px solid var(--line)}
+.arbitration-entry__time{border-left:5px solid var(--accent);padding-left:13px;display:grid;justify-items:start}
+.arbitration-entry__time time,.arbitration-entry__label{font-size:26px}.arbitration-entry__time time{color:var(--muted)}
+.arbitration-entry__time strong{font:750 43px/1.2 var(--number-font);color:var(--accent-strong)}
+.arbitration-entry__details{display:grid;grid-template-columns:1.08fr 1fr .8fr;gap:12px;align-items:center}.arbitration-entry__details>div{min-width:0;overflow-wrap:anywhere}
+.arbitration-entry__place span,.arbitration-entry__mission span{display:block;color:var(--muted);font-size:29px}
+.arbitration-entry__stats{display:flex;align-items:center;justify-content:flex-end;gap:8px;text-align:right}.vitus-rate{font-size:33px;font-weight:750}.vitus-rate small{display:block;font-weight:550;font-size:24px;color:var(--muted)}

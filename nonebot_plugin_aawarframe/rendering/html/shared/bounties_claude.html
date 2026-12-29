@@ -2,7 +2,7 @@
 {% macro period(card) %}
   {% if card.bounty_region or card.bounty_expiry or card.bounty_remaining %}
   <div class="claude-summary bounty-period">
-    {% if card.bounty_region %}<strong>{{ card.bounty_region }}</strong>{% endif %}
+    {% if card.bounty_region %}<strong class="bounty-sites" aria-label="{{ card.bounty_region }}">{% for site in card.bounty_region.split(' · ') %}<span>{{ site }}</span>{% endfor %}</strong>{% endif %}
     <div>
       {% if card.bounty_remaining %}<span>本期剩余 {{ card.bounty_remaining }}</span>{% endif %}
       {% if card.bounty_expiry %}<span>{{ (card.bounty_expiry | beijing).strftime('%H:%M:%S') }} 刷新</span>{% endif %}
@@ -15,6 +15,21 @@
   {% if job.rewards %}
     {% set longest = job.rewards | map(attribute='chances') | map('length') | max %}
     {% set stage_count = [job.reward_labels | length, longest] | max %}
+    {% if stage_count == 1 %}
+    <section class="drop-case">
+      <h3>{{ job.reward_labels[0] if job.reward_labels else '完成奖励' }}</h3>
+      <div class="drop-case__grid">
+        {% for reward in job.rewards %}
+        {% set chance = reward.chances[0] if reward.chances else none %}
+        <article class="drop-tile">
+          <div class="drop-tile__name">{{ icon(reward.name, card) }}<strong>{{ reward.name }}</strong></div>
+          <div class="drop-tile__figures"><span>×{{ reward.quantity }}</span>{% if chance is not none %}<strong>{{ '%.2f%%' | format(chance * 100) }}</strong>{% else %}<span>—</span>{% endif %}</div>
+          {% if chance is not none %}<span class="drop-tile__track" aria-hidden="true" style="--chance:{{ [0, [100, chance * 100] | min] | max }}%"></span>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% else %}
     <table class="claude-table bounty-rewards">
       <thead><tr>
         <th scope="col">奖励</th><th scope="col" class="number">数量</th>
@@ -28,12 +43,13 @@
           <td><span class="item-label">{{ icon(reward.name, card) }}<span>{{ reward.name }}</span></span></td><td class="number">{{ reward.quantity }}</td>
           {% for stage in range(stage_count) %}
           {% set chance = reward.chances[stage] if stage < reward.chances | length else none %}
-          <td class="number">{{ '%.2f%%' | format(chance * 100) if chance is not none else '—' }}</td>
+          <td class="number">{% if chance is not none %}<span class="bounty-odds" style="--chance:{{ [0, [100, chance * 100] | min] | max }}%">{{ '%.2f%%' | format(chance * 100) }}</span>{% else %}<span class="bounty-no-drop">—</span>{% endif %}</td>
           {% endfor %}
         </tr>
         {% endfor %}
       </tbody>
     </table>
+    {% endif %}
   {% else %}
     <p class="claude-empty">{{ job.message or '暂无奖励信息。' }}</p>
   {% endif %}

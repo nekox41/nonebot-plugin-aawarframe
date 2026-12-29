@@ -17,6 +17,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, Snapshot, utcnow
 from .charts import trend_chart
+from .market_fragments import MarketFragments
 from .viewmodels import paginate
 from .weekly_cache import WeeklyImages, art_fingerprint
 
@@ -61,6 +62,9 @@ class CardRenderer:
     ):
         self.theme = theme
         self.artwork = artwork
+        self.public_market_cache = AsyncTTLCache[Snapshot](
+            300, 0, max_entries=32, clock=cache_clock
+        )
         self.weekly_images = WeeklyImages(weekly_cache_dir)
         self.weekly_cache = AsyncTTLCache[Snapshot](604800, 0, max_entries=12, clock=cache_clock)
         self.environment = Environment(
@@ -68,6 +72,7 @@ class CardRenderer:
             autoescape=select_autoescape(default=True),
             undefined=StrictUndefined,
         )
+        self.market_fragments = MarketFragments(self.environment)
         self.environment.globals["theme"] = DEFAULT_THEME
         self.environment.filters["week_open"] = lambda end: end - timedelta(days=7)
         self.environment.filters["beijing"] = lambda value: value.astimezone(
@@ -214,6 +219,9 @@ class CardRenderer:
 
         return {
             "theme": selected,
+            "market_identity": self.market_fragments.get(selected, card.title, board, card.artwork)
+            if board
+            else None,
             "market_summary": {
                 "sell": price(min(sell)) if sell else None,
                 "buy": price(max(buy)) if buy else None,
@@ -303,7 +311,7 @@ class CardRenderer:
             "page": page,
             "total": total,
             "fetched_at_minute": 0
-            if card.weekly_report
+            if card.weekly_report or card.market_board
             else int(card.fetched_at.timestamp() // 60),
             "time_buckets": buckets,
             "card": data,
@@ -420,6 +428,9 @@ class CardRenderer:
                         self.render_durations.append(perf_counter() - started)
 
             cache = self.page_cache if card.page_number is not None else self.cache
+            if page.market_board:
+                # Only public order visuals; rendered key contains all changing order fields.
+                cache = self.public_market_cache
             loader = load
             if page.weekly_report and page.rotation_expiry:
                 cache = self.weekly_cache
@@ -459,3 +470,4 @@ class CardRenderer:
         await self.cache.close()
         await self.page_cache.close()
         await self.weekly_cache.close()
+        await self.public_market_cache.close()

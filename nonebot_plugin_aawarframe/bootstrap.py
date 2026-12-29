@@ -87,7 +87,7 @@ class Runtime:
         # 普通 HTTP 请求共用网络代理；Wiki 使用独立客户端，可单独配置代理（如本机 WARP）。
         self.world_http = self.http
         self.world_provider = WorldStateProvider(self.http, config.aawarframe_cache_dir)
-        self.images = ItemImages(self.http)
+        self.images = ItemImages(self.http, config.aawarframe_cache_dir / "item-art", revision=getattr(self.grq,"art_revision","art-v1"))
         self.market_provider = MarketProvider(
             self.http, config.aawarframe_cache_dir, images=self.images
         )

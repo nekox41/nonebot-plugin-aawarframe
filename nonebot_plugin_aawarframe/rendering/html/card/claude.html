@@ -1,14 +1,21 @@
 {% extends 'shared/claude_layout.html' %}
 {% from 'shared/claude_sections.html' import section_table with context %}
 {% set subscription = card.source == 'AAWarframe · 订阅提醒' %}
+{% block body_class %} dossier-page{% endblock %}
 {% block styles %}
 {% include 'shared/features/sections-claude.css' %}
 {% endblock %}
 {% block content %}
   {% for section in card.sections %}
   <section class="claude-group{% if subscription and loop.first %} subscription-event{% endif %}">
+    {% if card.source == 'AAWarframe · 订阅清单' and section.columns == ['订阅','订阅','订阅'] %}
+    {% if ' · ' in section.title %}<p class="subscription-list-count">{{ section.title.rsplit(' · ', 1)[1] }}</p>{% endif %}
+    <ul class="subscription-index">{% for row in section.rows %}{% for cell in row if cell %}{% set parts = cell.split(' ',1) %}<li>{% if parts|length == 2 and parts[0].startswith('#') %}<b>{{ parts[0] }}</b><span>{{ parts[1] }}</span>{% else %}{{ cell }}{% endif %}</li>{% endfor %}{% endfor %}</ul>
+    {% for note in section.notes %}<p class="note">{{ note }}</p>{% endfor %}
+    {% else %}
     {% if section.title %}<h2 class="claude-title">{{ section.title }}</h2>{% endif %}
     {{ section_table(section) }}
+    {% endif %}
   </section>
   {% else %}
     {% if not card.notes %}<p class="claude-empty">暂无查询结果。</p>{% endif %}

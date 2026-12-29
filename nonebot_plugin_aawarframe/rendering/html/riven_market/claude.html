@@ -1,5 +1,6 @@
 <!doctype html>
 {% from 'shared/layout.html' import claude_header, card_footer %}
+{% from 'shared/reward_art.html' import icon %}
 <html lang="zh-CN" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
@@ -13,15 +14,15 @@
 </head>
 <body class="claude-page riven-market-page">
 <main class="card">
-  {{ claude_header(card) }}
+  {% set board = card.riven_market_board %}
+  <header class="card__header claude-header"><h1>{{ card.title }}</h1>{% if board %}{{ icon(board.weapon, card) }}{% endif %}</header>
   <div class="card__content">
     {% if card.stale %}<p class="notice notice--warning">暂未更新，当前显示上次记录。</p>{% endif %}
 
-    {% set board = card.riven_market_board %}
     {% if board %}
       <div class="riven-filters">
-        <span>{{ board.positive_filter }}</span>
-        <span>{{ board.negative_filter }}</span>
+        {% for part in board.positive_filter.split(' · ') if part not in ('正面不限', '价格升序') %}<span>{{ part }}</span>{% endfor %}
+        {% if board.negative_filter != '不限制负面' %}<span>{{ board.negative_filter }}</span>{% endif %}
       </div>
     {% endif %}
     {% if board and board.listings %}
@@ -39,7 +40,7 @@
         <p class="riven-listing__meta">
           <span>等级 {{ listing.rank }}</span>
           <span>段位 {{ listing.mastery }}</span>
-          <span>{{ listing.rolls }} 洗</span>
+          {% if listing.rolls or '0 洗' not in board.positive_filter %}<span>{{ listing.rolls }} 洗</span>{% endif %}
         </p>
         <ul class="riven-stats">
           {% for stat in listing.positives %}<li class="riven-stat--positive">{{ stat }}</li>{% endfor %}

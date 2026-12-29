@@ -1,0 +1,18 @@
+{# Item artwork and query context do not depend on market orders or quote data. #}
+{% macro item_mast(title, image, fallback_icon) -%}
+<header class="card__header claude-header"><h1>{{ title }}</h1>
+  {% if image %}<img class="market-item__image" src="{{ image }}" alt="">{% else %}{{ fallback_icon }}{% endif %}
+</header>
+{%- endmacro %}
+
+{% macro item_context(title, name, rank, max_rank, subtype) -%}
+{% if name not in title or rank is not none or subtype %}
+<section class="market-item">
+  <div class="market-item__details">
+    {% if name not in title %}<h2>{{ name }}</h2>{% endif %}
+    {% if rank is not none %}<p class="market-item__rank">等级 {{ rank }} / {{ max_rank if max_rank is not none else '—' }}</p>{% endif %}
+    {% if subtype %}<p class="market-item__subtype">{{ subtype }}</p>{% endif %}
+  </div>
+</section>
+{% endif %}
+{%- endmacro %}

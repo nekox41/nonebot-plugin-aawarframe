@@ -1,26 +1,22 @@
 {% extends 'shared/claude_layout.html' %}
-{% block styles %}
-{% include 'shared/features/challenges-claude.css' %}
-{% endblock %}
+{% block styles %}{% include 'shared/features/challenges-claude.css' %}{% endblock %}
 {% block content %}
-  {% for section in card.sections %}
-  <section class="claude-group nightwave-group nightwave-group--{{ loop.index }}">
-    <h2 class="claude-title challenge-heading">{{ section.title }} <span>{{ section.rows | length }} 项</span></h2>
+{% for section in card.sections %}
+  {% set expiries = section.rows|map(attribute=3)|unique|list %}
+  {% set scores = section.rows|map(attribute=2)|unique|list %}
+  <section class="claude-group nightwave-group">
+    <h2 class="challenge-heading"><i class="signal-bars" aria-hidden="true"></i>{{ section.title }}{% if scores|length == 1 %}<small class="nightwave-reward">{{ scores[0] }} 声望 / 项</small>{% endif %}</h2>
+    {% if expiries|length == 1 and expiries[0] %}<p class="wave-expiry">剩余 {{ expiries[0] }}</p>{% endif %}
+    <div class="wave-board">
     {% for name, description, standing, remaining, tag in section.rows %}
     <article class="nightwave-task">
-      <div>
-        <h3>{{ name }} {% if tag %}<span class="claude-chip">{{ tag }}</span>{% endif %}</h3>
-        {% if description %}<p>{{ description }}</p>{% endif %}
-      </div>
-      <div class="nightwave-score">
-        <strong>{{ standing }}</strong> 声望
-        {% if remaining %}<p>剩余 {{ remaining }}</p>{% endif %}
-      </div>
+      <header><h3>{{ name }}</h3>{% if tag and tag not in section.title %}<span class="wave-tag">{{ tag }}</span>{% endif %}</header>
+      {% if description %}<p>{{ description }}</p>{% endif %}
+      {% if scores|length != 1 or (expiries|length != 1 and remaining) %}<footer>{% if scores|length != 1 %}<b>{{ standing }} 声望</b>{% endif %}{% if expiries|length != 1 and remaining %}<span>剩余 {{ remaining }}</span>{% endif %}</footer>{% endif %}
     </article>
     {% endfor %}
+    </div>
     {% for note in section.notes %}<p class="note">{{ note }}</p>{% endfor %}
   </section>
-  {% else %}
-  <p class="claude-empty">暂无午夜电波挑战。</p>
-  {% endfor %}
+{% else %}{% if not card.notes %}<p class="claude-empty">暂无午夜电波挑战。</p>{% endif %}{% endfor %}
 {% endblock %}

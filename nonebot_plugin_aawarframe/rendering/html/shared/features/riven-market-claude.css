@@ -1,18 +1,28 @@
-.riven-filters{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:33px;padding:5px 0 14px;}
-.riven-listings{display:grid;grid-template-columns:1fr;gap:14px;}
-.riven-listing{padding:16px 0;border-top:2px solid var(--line);}
-.riven-listing__header{display:flex;justify-content:space-between;align-items:baseline;gap:14px;}
-.riven-listing__header h2{font-size:40px;}
-.riven-status{color:var(--muted);font-size:30px;}
-.riven-status--ingame{color:var(--green);font-weight:650;}
-.riven-status--online{color:var(--accent-strong);}
-.riven-listing__offer{display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
-.riven-listing__price{font-size:30px;color:var(--muted);}
-.riven-listing__price strong{font-family:var(--number-font);font-size:64px;color:var(--accent-strong);line-height:1.2;}
-.riven-listing__type{font-size:31px;color:var(--muted);}
-.riven-listing__meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:31px;margin:5px 0;}
-.riven-stats{list-style:none;padding:0;margin:12px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;}
-.riven-stats li{font-size:35px;line-height:1.4;font-weight:650;}
+.riven-market-page .claude-header{display:flex;align-items:center;gap:14px;}
+.riven-market-page .claude-header h1{min-width:0;}
+.riven-market-page .claude-header .item-art{width:92px;height:92px;flex-basis:92px;margin:0;}
+.riven-filters{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:29px;}
+.riven-filters span:not(:empty){padding:3px 12px;border:1.5px solid var(--line);border-radius:var(--radius);background:var(--soft);margin-bottom:12px;}
+.riven-listings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch;}
+.riven-listings--single{grid-template-columns:1fr;}
+.riven-listing{position:relative;padding:15px 17px;border:2px solid var(--line);border-top:5px solid var(--accent);background:linear-gradient(145deg,var(--accent-bg),var(--paper) 50%);border-radius:var(--radius);}
+.riven-listing__header,.riven-listing__offer{display:flex;justify-content:space-between;align-items:baseline;gap:9px;flex-wrap:wrap;}
+.riven-listing__header h2{font-size:36px;line-height:1.15;overflow-wrap:anywhere;}
+.riven-status{color:var(--muted);font-size:26px;display:inline-flex;align-items:center;gap:7px;}
+.riven-status::before{content:"";width:9px;height:9px;border-radius:50%;border:2px solid currentColor;}
+.riven-status--ingame,.riven-status--online{color:var(--green);}
+.riven-status--ingame::before{background:currentColor;}
+.riven-listing__offer{border-bottom:1.5px solid var(--line);padding:7px 0;}
+.riven-listing__price,.riven-listing__type{font-size:27px;color:var(--muted);}
+.riven-listing__price strong{font-family:var(--number-font);font-size:53px;color:var(--accent-strong);line-height:1.1;}
+.riven-listing__meta{display:flex;gap:7px;flex-wrap:wrap;color:var(--muted);font-size:27px;margin:10px 0;}
+.riven-listing__meta span{border:1px solid var(--line);border-radius:var(--radius);padding:1px 7px;}
+.riven-stats{list-style:none;padding:0;margin:9px 0 0;display:grid;gap:5px;}
+.riven-listings--single .riven-stats{grid-template-columns:repeat(2,minmax(0,1fr));}
+.riven-stats li{font-size:32px;line-height:1.32;font-weight:650;border-inline-start:4px solid currentColor;padding-left:9px;}
 .riven-stat--positive{color:var(--green);}
 .riven-stat--negative{color:var(--red);}
-.riven-stat--neutral{color:var(--muted);}
+.riven-stat--neutral{color:var(--muted);font-weight:450!important;}
+:root[data-theme=slice] .riven-listing{border:0;border-top:6px solid var(--accent);background:var(--soft);}
+
+.riven-market-page .claude-header img{order:-1;}

@@ -17,43 +17,33 @@
     {% endif %}
   {% endfor %}
   {% set levels = ['完整', '优良', '无瑕', '辉耀'] %}
-  <div class="relic-table-wrap">
-    <table class="relic-table">
-      <thead>
-        <tr>
-          <th class="relic-table__reward-heading">奖励物品</th>
-          {% for index in range(chance_state.count) %}
-          <th>{{ levels[index] if index < levels | length else '档位 ' ~ (index + 1) }}</th>
-          {% endfor %}
-          <th>价格 / 白金</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for reward in board.rewards %}
-        <tr data-ref="{{ reward.ref }}" data-slug="{{ reward.slug }}">
-          <td class="relic-table__reward">
-            {{ icon(reward.name, card) }}<strong>{{ reward.name }}{% if reward.quantity > 1 %}<span> ×{{ reward.quantity }}</span>{% endif %}</strong>
-          </td>
-          {% for index in range(chance_state.count) %}
-          <td class="relic-table__chance">
-            {% if index < reward.chances | length and reward.chances[index] is not none %}
-              {{ ('%.2f' | format(reward.chances[index])).rstrip('0').rstrip('.') }}%
-            {% else %}
-              —
-            {% endif %}
-          </td>
-          {% endfor %}
-          <td class="relic-table__price">
-            {% if reward.price is not none %}
-              <strong>{{ ('%.2f' | format(reward.price)).rstrip('0').rstrip('.') }}</strong>
-            {% else %}
-              <span class="relic-unavailable">{{ reward.price_status or '不可交易' }}</span>
-            {% endif %}
-          </td>
-        </tr>
+  <div class="relic-loot">
+    {% for reward in board.rewards %}
+    <article class="loot-panel" data-ref="{{ reward.ref }}" data-slug="{{ reward.slug }}">
+      <header class="loot-heading">
+        {{ icon(reward.name, card) }}
+        <h3>{{ reward.name }}{% if reward.quantity > 1 %}<small> ×{{ reward.quantity }}</small>{% endif %}</h3>
+      </header>
+      <div class="loot-price">
+        {% if reward.price is not none %}
+        <strong>{{ ('%.2f' | format(reward.price)).rstrip('0').rstrip('.') }}</strong><span>白金</span>
+        {% else %}
+        <span class="relic-unavailable">{{ reward.price_status or '不可交易' }}</span>
+        {% endif %}
+      </div>
+      {% if chance_state.count %}
+      <dl class="refinements">
+        {% for index in range(chance_state.count) %}
+        {% set pct = reward.chances[index] if index < reward.chances | length else none %}
+        <div><dt>{{ levels[index] if index < levels | length else '档位 ' ~ (index + 1) }}</dt>
+          <dd>{% if pct is not none %}{{ ('%.2f' | format(pct)).rstrip('0').rstrip('.') }}%{% else %}—{% endif %}</dd>
+          {% if pct is not none %}<i aria-hidden="true" style="--chance:{{ [[pct, 0] | max, 100] | min }}%"></i>{% endif %}
+        </div>
         {% endfor %}
-      </tbody>
-    </table>
+      </dl>
+      {% endif %}
+    </article>
+    {% endfor %}
   </div>
 {% else %}
   <div class="relic-empty">

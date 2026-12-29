@@ -40,6 +40,7 @@ class GameResourceQuery:
                 (ASSETS / "grq" / name).read_bytes() for name in ("items.json.gz", "market.json.gz")
             )
         ).hexdigest()
+        self.art_revision = signature
         old = self.db.execute("SELECT value FROM catalog_meta WHERE key='seed'").fetchone()
         has_items = self.db.execute("SELECT EXISTS(SELECT 1 FROM items)").fetchone()[0]
         if not old or old[0] != signature or not has_items:

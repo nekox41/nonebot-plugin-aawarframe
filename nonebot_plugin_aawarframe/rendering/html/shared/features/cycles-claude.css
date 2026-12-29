@@ -1,21 +1,19 @@
-.cycles{display:flex;flex-direction:column;gap:10px;}
-.cycle{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:15px;border-bottom:2px solid var(--line);padding:15px 0;}
-.cycle__top,.cycle__bottom{display:contents;}
-.cycle__identity{grid-column:1;grid-row:1;}
-.cycle__timer{grid-column:2;grid-row:1;text-align:right;}
-.cycle__name{font-size:45px;}
-.cycle__countdown{font-family:var(--number-font);font-weight:750;font-size:62px;color:var(--accent-strong);letter-spacing:-.055em;}
-.cycle__remaining{display:none;}
-.cycle__state{font-size:41px;font-weight:750;color:var(--ink);}
-.cycle__next{text-align:right;}
-.cycle__next-value{font-size:35px;color:var(--muted);}
-.cycle__next-time{font-size:31px;color:var(--muted);}
-.cycle--cetus .cycle__state{color:var(--gold);}
-.cycle--vallis .cycle__state{color:var(--green);}
-.cycle--cambion .cycle__state,.cycle--duviri .cycle__state{color:var(--accent-strong);}
-.cycle--earth .cycle__state{color:var(--chart-secondary);}
-.cycle--unavailable{display:flex;align-items:center;justify-content:space-between;}
-.cycle__unavailable-text{color:var(--muted);font-size:31px;}
-.cycles--single .cycle{background:var(--hero-bg);color:var(--hero-ink);padding:20px 23px;}
-.cycles--single .cycle__countdown{font-size:84px;}
-:root[data-theme=slice] .cycles--single .cycle__countdown,:root[data-theme=slice] .cycles--single .cycle__state,:root[data-theme=slice] .cycles--single .cycle__next-time,:root[data-theme=slice] .cycles--single .cycle__next-value,:root[data-theme=slice] .cycles--single .field-label{color:#fff;}
+/* Observatory tiles. The orb is a phase symbol, not a fabricated progress chart. */
+.cycles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cycle{position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:start;gap:12px;min-width:0;padding:18px 22px;border:2px solid var(--line);border-radius:var(--radius);background:linear-gradient(125deg,var(--paper) 48%,var(--soft))}
+.cycle::after{content:"";position:absolute;z-index:-1;right:-70px;top:-92px;width:205px;height:205px;border:2px solid var(--line);border-radius:50%;box-shadow:0 0 0 14px var(--paper),0 0 0 16px var(--line)}
+.cycle__heading,.cycle__reading,.cycle__transition{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cycle__name{font-size:38px}
+.cycle__state{font-size:39px;line-height:1.2;color:var(--ink)}
+.cycle__reading{justify-content:space-between;align-items:baseline}
+.cycle__countdown{font:750 49px/1.1 var(--number-font);letter-spacing:-.045em;color:var(--accent-strong);overflow-wrap:anywhere}
+.cycle__transition{padding-top:10px;border-top:2px solid var(--line);font-size:29px;color:var(--muted)}
+.phase-next{color:var(--accent-strong);font-weight:700}
+.phase-glyph{--t:var(--accent);width:37px;height:37px;flex:none;border-radius:50%;border:3px solid var(--t);background:radial-gradient(circle,var(--t) 0 36%,transparent 38%);box-shadow:0 0 0 4px var(--paper),0 0 0 5px var(--line)}
+.phase-glyph--day,.phase-glyph--warm{--t:var(--gold);background:radial-gradient(circle,var(--t) 0 43%,transparent 45%),repeating-conic-gradient(var(--t) 0 8deg,transparent 8deg 45deg)}
+.phase-glyph--night{background:radial-gradient(circle at 68% 28%,var(--paper) 0 44%,transparent 46%),var(--t)}
+.phase-glyph--cold{--t:var(--chart-secondary);background:repeating-conic-gradient(from 15deg,var(--t) 0 10deg,transparent 10deg 60deg)}
+.phase-glyph--green{--t:var(--green)}
+.cycle--unavailable{color:var(--muted);background:var(--soft);border-style:dashed}.cycle__unavailable-text{font-size:30px}
+.cycles--single{grid-template-columns:1fr}.cycles--single .cycle{padding:23px 32px}.cycles--single .cycle__countdown{font-size:70px}
+@media(max-width:800px){.cycles{grid-template-columns:1fr}}

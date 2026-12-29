@@ -1,5 +1,7 @@
 <!doctype html>
-{% from 'shared/layout.html' import claude_header, card_footer %}
+{% from 'shared/layout.html' import card_footer %}
+{% from 'market/identity.html' import item_mast, item_context %}
+{% from 'shared/reward_art.html' import icon %}
 <html lang="zh-CN" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
@@ -13,29 +15,14 @@
 </head>
 <body class="claude-page market-page">
 <main class="card">
-  {{ claude_header(card) }}
+  {% set board = card.market_board %}
+  {{ market_identity.mast if market_identity is defined else item_mast(card.title, board.image, icon(board.name, card)) }}
   <div class="card__content">
     {% if card.stale %}
     <p class="market-notice">数据暂未更新，当前显示上次记录。</p>
     {% endif %}
 
-    {% set board = card.market_board %}
-    {% if board.image or board.name != card.title or board.rank is not none or board.subtype %}
-    <section class="market-item">
-      {% if board.image %}
-      <img class="market-item__image" src="{{ board.image }}" alt="{{ board.name }}">
-      {% endif %}
-      <div class="market-item__details">
-        {% if board.name != card.title %}<h2>{{ board.name }}</h2>{% endif %}
-        {% if board.rank is not none %}
-        <p class="market-item__rank">等级 {{ board.rank }} / {{ board.max_rank if board.max_rank is not none else '—' }}</p>
-        {% endif %}
-        {% if board.subtype %}
-        <p class="market-item__subtype">{{ board.subtype }}</p>
-        {% endif %}
-      </div>
-    </section>
-    {% endif %}
+    {{ market_identity.context if market_identity is defined else item_context(card.title, board.name, board.rank, board.max_rank, board.subtype) }}
 
     <div class="market-quote">
       <div><span>最低卖单 · 单价</span><strong>{{ market_summary.sell if market_summary.sell is not none else '—' }}</strong>{% if market_summary.sell is not none %} <small>白金</small>{% endif %}</div>
@@ -47,7 +34,6 @@
         <div>
           <h2>{{ title }}</h2>
         </div>
-
       </header>
 
       {% if orders %}
@@ -67,8 +53,9 @@
           </tr>
         </thead>
         <tbody>
+          {% set peak = [1, orders | map(attribute='quantity') | max] | max %}
           {% for order in orders %}
-          <tr>
+          <tr style="--depth:{{ (100 * order.quantity / peak) | round(2) }}%">
             <td class="market-orders__user">
               <strong>{{ order.user.name if order.user else '—' }}</strong>
               {% if (order.rank is not none and order.rank != board.rank) or (order.subtype and order.subtype != board.subtype) %}
@@ -82,8 +69,10 @@
               {% if order.user %}
                 {% if order.user.status == 'ingame' %}
                 <span class="market-status market-status--ingame">游戏中</span>
-                {% else %}
+                {% elif order.user.status == 'online' %}
                 <span class="market-status market-status--online">在线</span>
+                {% elif order.user.status == 'offline' %}<span class="market-status">离线</span>
+                {% else %}<span class="market-status market-status--unknown">—</span>
                 {% endif %}
               {% else %}
               <span class="market-status market-status--unknown">—</span>

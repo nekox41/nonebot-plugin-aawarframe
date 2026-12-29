@@ -1,7 +1,6 @@
 {% extends 'shared/subscription_layout.html' %}
 {% from 'shared/subscription_details.html' import details, task_details %}
 {% block event %}
-  <h2>匹配的裂缝任务</h2>
   {% set detail = card.subscription_notice.detail %}
   {% set fields = detail.split(' · ', 1) %}
   {% set rest = fields[1].rsplit(' · ', 2) if fields | length == 2 else [] %}

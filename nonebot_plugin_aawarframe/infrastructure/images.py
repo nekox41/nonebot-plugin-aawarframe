@@ -3,7 +3,6 @@
 # Author: Aameow
 
 import asyncio
-import base64
 import re
 from time import monotonic
 from urllib.parse import urlsplit
@@ -12,12 +11,15 @@ import httpx
 
 from ..models.common import Snapshot
 from .cache import AsyncTTLCache
+from .static_art import PublicArtDisk, public_asset, uri
 
 
 class ItemImages:
-    def __init__(self, http):
+    def __init__(self, http, directory=None, *, revision="art-v1"):
         self.http = http
-        self.cache = AsyncTTLCache[Snapshot](86400, 86400, max_entries=256)
+        self.cache = AsyncTTLCache[Snapshot](86400, 86400, max_entries=96)
+        self.disk = PublicArtDisk(directory, revision)
+        self.disk_lock = asyncio.Lock()
         self.limit = asyncio.Semaphore(4)
         self.failed_until = {}
 
@@ -26,10 +28,20 @@ class ItemImages:
         urls = []
         if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", name):
             # WFCD's documented image service first; both origins serve DE public item artwork.
-            urls.extend(["https://cdn.warframestat.us/img/" + name,
-                         "https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/" + name])
+            urls.extend(
+                [
+                    "https://cdn.warframestat.us/img/" + name,
+                    "https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/" + name,
+                ]
+            )
+        ident = str(getattr(resource, "id", "") or name or "")
         for url in [*urls, *extra_urls]:
-            async def load(target=url):
+            key = self.disk.key(ident, url)
+
+            async def load(target=url, cache_key=key):
+                public = self.disk.path is not None and public_asset(target)
+                if public and (old := await asyncio.to_thread(self.disk.read, cache_key)):
+                    return Snapshot(data=old, source=target)
                 async with self.limit:
                     host = urlsplit(target).netloc
                     if self.failed_until.get(host, 0) > monotonic():
@@ -44,11 +56,18 @@ class ItemImages:
                             self.failed_until[host] = monotonic() + 60
                         raise
                 mime = response.headers.get("content-type", "").split(";", 1)[0]
-                if mime not in {"image/png", "image/jpeg", "image/webp"} or len(response.content) > 4_000_000:
+                if (
+                    mime not in {"image/png", "image/jpeg", "image/webp"}
+                    or len(response.content) > 4_000_000
+                ):
                     raise ValueError("无效的物品图片")
-                return Snapshot(data="data:" + mime + ";base64," + base64.b64encode(response.content).decode(), source=target)
+                if public:
+                    async with self.disk_lock:
+                        await asyncio.to_thread(self.disk.save, cache_key, response.content, mime)
+                return Snapshot(data=uri(response.content, mime), source=target)
+
             try:
-                return (await self.cache.get(url, load)).data
+                return (await self.cache.get(key, load)).data
             except Exception:
                 continue
         return ""
