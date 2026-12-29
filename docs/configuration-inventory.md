@@ -10,6 +10,7 @@
 
 - NoneBot 自身的 Driver、HTTP 监听端口、插件加载列表、命令前缀等宿主配置，例如 `DRIVER`、`PORT`、`command_start`。
 - QQ 官方适配器的 AppID、Secret、WebSocket/Webhook 地址及平台凭据。
+- 灰机 Wiki 账号密码（`aawarframe_wiki_username` / `aawarframe_wiki_password`）：由用户在 NoneBot 配置文件中维护，每次启动从 `get_plugin_config(Config)` 读取并直接注入 Wiki 客户端；不写入 SQLite `app_config`，不在 WebUI 返回。未同时配置两项时 Wiki 走匿名模式（不携带会话 Cookie）。
 - Python 解释器、虚拟环境、系统字体、Playwright 浏览器和容器挂载等部署环境。
 - 测试联调专用的 `NAPCAT_*`、`TEST_QQ`、`TEST_GROUP`、`FONTCONFIG_FILE` 和 `PLAYWRIGHT_BROWSERS_PATH`。这些变量只服务于 `tests/napcat`，不应进入生产 WebUI。
 - `AAWARFRAME_WORLDSTATE_PROXY` 是历史版本的插件配置名；升级时只捕获并在迁移报告中提示，不会自动应用为全局代理。

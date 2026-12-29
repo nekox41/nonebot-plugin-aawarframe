@@ -4,11 +4,9 @@
 
 from urllib.parse import urlencode
 
-from ..infrastructure.wiki_http import WikiHttpClient
+from ..infrastructure.wiki_http import WIKI_API, WikiHttpClient
 from ..models.common import Snapshot
 from ..models.wiki import WIKI_RESULT_LIMIT, OpenSearchResponse
-
-WIKI_API = "http://warframe.huijiwiki.com/api.php"
 
 
 class WikiProvider:

@@ -22,7 +22,9 @@ from nonebot_plugin_aawarframe.services.wiki import WikiService
 
 @pytest.fixture
 def wiki_response():
-    return json.loads((Path(__file__).parent / "fixtures/wiki-search.json").read_text())
+    return json.loads(
+        (Path(__file__).parent / "fixtures/wiki-search.json").read_text(encoding="utf-8")
+    )
 
 
 def test_documented_response_format(wiki_response):
@@ -126,6 +128,42 @@ def test_command_and_alias_registration(monkeypatch):
 
     registrations = DEFAULT_COMMANDS
     assert ("wk", set(), "wiki") in registrations
+
+
+def test_wiki_credentials_read_from_nonebot_config_without_leaking_to_sqlite():
+    from nonebot_plugin_aawarframe.config import Config, RuntimeConfig
+
+    cfg = Config(aawarframe_wiki_username="alice", aawarframe_wiki_password="secret-pw")
+    assert cfg.aawarframe_wiki_username == "alice"
+    assert cfg.aawarframe_wiki_password == "secret-pw"
+    assert "secret-pw" not in repr(cfg)
+    runtime_cfg = RuntimeConfig.from_legacy(cfg)
+    assert not hasattr(runtime_cfg, "aawarframe_wiki_password")
+    assert not hasattr(runtime_cfg, "aawarframe_wiki_username")
+
+
+async def test_wiki_auth_failure_message_suggests_nonebot_config(monkeypatch):
+    from nonebot_plugin_aawarframe.models.errors import WikiAuthError
+
+    runtime = SimpleNamespace(
+        wiki=SimpleNamespace(search=AsyncMock(side_effect=WikiAuthError("bad"))),
+    )
+    monkeypatch.setattr(router, "get_runtime", lambda: runtime)
+    text = (await router.dispatch("wiki", "伯斯顿")).extract_plain_text()
+    assert "登录失败" in text and "配置文件" in text
+
+
+async def test_wiki_gate_denied_message_suggests_configuring_credentials(monkeypatch):
+    from nonebot_plugin_aawarframe.models.errors import WikiGateError
+
+    runtime = SimpleNamespace(
+        wiki=SimpleNamespace(
+            search=AsyncMock(side_effect=WikiGateError("huiji-gate-denied", "denied"))
+        ),
+    )
+    monkeypatch.setattr(router, "get_runtime", lambda: runtime)
+    text = (await router.dispatch("wiki", "伯斯顿")).extract_plain_text()
+    assert "配置文件" in text and "账号密码" in text
 
 
 def test_response_is_limited_to_three_even_if_upstream_returns_more(wiki_response):

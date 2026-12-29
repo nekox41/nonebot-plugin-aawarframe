@@ -95,6 +95,7 @@ async def test_runtime_config_api_persists_and_applies(client):
         assert initial.json()["revision"] == 0
         assert initial.json()["values"]["network_proxy_configured"] is False
         assert "network_proxy" not in initial.json()["values"]
+        assert "wiki_password" not in initial.text and "wiki_username" not in initial.text
 
         saved = await http.put(
             "/api/config",

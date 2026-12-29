@@ -41,8 +41,19 @@ from .subscriptions import SubscriptionService
 
 
 class Runtime:
-    def __init__(self, config: Config | RuntimeConfig, grq: GameResourceQuery | None = None):
+    def __init__(
+        self,
+        config: Config | RuntimeConfig,
+        grq: GameResourceQuery | None = None,
+        *,
+        wiki_username: str | None = None,
+        wiki_password: str | None = None,
+    ):
         if isinstance(config, Config):
+            if wiki_username is None:
+                wiki_username = config.aawarframe_wiki_username
+            if wiki_password is None:
+                wiki_password = config.aawarframe_wiki_password
             config = RuntimeConfig.from_legacy(config)
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
@@ -88,7 +99,11 @@ class Runtime:
         self.trend = TrendService(self.market)
         self.riven_market_provider = RivenMarketProvider(self.http)
         self.riven_market = RivenMarketService(self.riven_market_provider)
-        self.wiki_http = WikiHttpClient(30)
+        self.wiki_http = WikiHttpClient(
+            config.aawarframe_http_timeout,
+            username=wiki_username,
+            password=wiki_password,
+        )
         self.wiki_provider = WikiProvider(self.wiki_http)
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
         self.renderer = CardRenderer(
@@ -176,20 +191,26 @@ _runtime: Runtime | None = None
 def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
+        # 业务运行参数仍以 SQLite 为准；灰机 Wiki 账号密码按约定每次启动从 NoneBot 配置读取。
+        host_config = get_plugin_config(Config)
         pointer = Path("data/aawarframe/bootstrap.json")
         if pointer.is_file():
-            # Once the bootstrap pointer exists, do not read plugin environment config.
             data_dir = resolve_data_dir(Path("data/aawarframe"))
             legacy = Config(aawarframe_cache_dir=data_dir)
         else:
-            legacy = get_plugin_config(Config)
+            legacy = host_config
             data_dir = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
             data_dir.mkdir(parents=True, exist_ok=True)
             legacy.aawarframe_cache_dir = data_dir
         ensure_offline(data_dir)
         grq = GameResourceQuery(data_dir / "registry.sqlite3")
         settings = load_runtime_config(grq, legacy)
-        _runtime = Runtime(settings, grq)
+        _runtime = Runtime(
+            settings,
+            grq,
+            wiki_username=host_config.aawarframe_wiki_username,
+            wiki_password=host_config.aawarframe_wiki_password,
+        )
     return _runtime
 
 

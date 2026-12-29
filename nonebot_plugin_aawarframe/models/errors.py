@@ -9,3 +9,16 @@ class UserInputError(ValueError):
 
 class WikiChallengeError(RuntimeError):
     """Wiki 访问被浏览器验证页拦截。"""
+
+
+class WikiAuthError(RuntimeError):
+    """灰机 Wiki 账号登录失败。"""
+
+
+class WikiGateError(RuntimeError):
+    """灰机自有网关拒绝或限流（huiji-gate-* 错误码）。"""
+
+    def __init__(self, code: str, info: str = ""):
+        super().__init__(f"{code}: {info}" if info else code)
+        self.code = code
+        self.info = info

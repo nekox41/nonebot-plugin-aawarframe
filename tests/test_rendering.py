@@ -230,7 +230,7 @@ async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monke
             self.closed = True
 
     class FakeWikiHttp(FakeHttp):
-        def __init__(self, timeout):
+        def __init__(self, timeout, *, username=None, password=None):
             super().__init__(timeout, proxy=None)
 
     monkeypatch.setattr(bootstrap, "HttpClient", FakeHttp)

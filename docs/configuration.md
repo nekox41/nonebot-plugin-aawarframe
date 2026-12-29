@@ -49,4 +49,17 @@ QQ 官方群资料接口可返回群名称等基本资料，但当前接口资�
 - 网络代理对世界状态、Warframe Market、紫卡市场、图片及其他普通 HTTP 请求生效；Wiki API 使用独立直连客户端，不经过代理。
 - 世界状态快照固定缓存 300 秒。裂缝、赏金、周期、奸商和订阅等所有世界状态消费者均通过同一个 Provider 读取；缓存过期后会合并并发请求、获取新快照并更新缓存，再执行对应业务渲染。
 - Warframe Market 订单、成交统计及紫卡市场搜索固定缓存 60 秒；物品目录按上游版本缓存。
-- Wiki 搜索优先查询本地 SQLite 页面索引，命中直接返回；未命中才请求 Wiki API 并保存返回页面。没有关键词级内存 TTL 缓存。Wiki API 请求间隔固定 1 秒，不提供用户配置入口。
+- Wiki 搜索优先查询本地 SQLite 页面索引，命中直接返回；未命中才请求 Wiki API 并保存返回页面。Wiki API 请求间隔固定 1 秒，不提供用户配置入口。
+
+### Wiki 灰机账号配置
+
+灰机 Wiki 对匿名程序化访问启用了网关拦截（`huiji-gate-denied`），匿名查询只能命中少量已缓存的 CDN 响应。建议在 NoneBot 的配置文件（如 `.env` 或 `.env.prod`）中填写灰机 Wiki 账号和密码：
+
+```dotenv
+AAWARFRAME_WIKI_USERNAME=你的灰机用户名
+AAWARFRAME_WIKI_PASSWORD=你的灰机密码
+```
+
+- **填写完整账号和密码**：插件每次启动读取这两项配置，首次查询时通过 MediaWiki `clientlogin` 登录并复用 `huiji_session` 会话；遇到会话失效或网关拒绝时自动重新登录一次。请求使用 Safari TLS 指纹模拟（`safari17_0`）通过 Cloudflare，遇偶发挑战自动退避重试。
+- **未配置或只填了一项**：自动走不登录（纯匿名）模式，请求绝不携带任何 `huiji_session` Cookie，可返回 CDN 已缓存的公开搜索结果；若源站返回 `huiji-gate-denied` 或 `huiji-gate-rate`，机器人会提示在配置文件中配置账号密码或稍后重试。
+- **凭据边界**：账号密码只从 NoneBot 配置文件读取，每次启动生效（修改后需重启 NoneBot），不会写入 SQLite 数据库、迁移报告，也不会在 WebUI 接口中返回。

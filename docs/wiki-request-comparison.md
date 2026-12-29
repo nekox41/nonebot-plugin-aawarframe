@@ -1,5 +1,14 @@
 # Wiki 请求方式对照
 
+> **2026-12 更新**：灰机上线自有网关（`huiji-gate-*`）并调整 Cloudflare 策略后，本文下方的早期 `chrome` 指纹 + HTTP 结论已失效。现行策略如下：
+>
+> 1. **TLS 指纹**：`curl_cffi` 使用 `impersonate="safari17_0"`（备选 `firefox133` / `edge101`），不再使用 `chrome` 指纹（实测返回 403 `Cf-Mitigated: challenge`）。所有请求直连 `https://warframe.huijiwiki.com/api.php`。
+> 2. **网关与 Cookie**：匿名请求必须不携带 `huiji_session`，否则 CDN/Varnish 直接回源触发 `huiji-gate-denied`。匿名查询仅对 CDN 已缓存的少量精确关键词可用，失败响应不缓存。
+> 3. **登录模式**：在 NoneBot 配置文件设置 `AAWARFRAME_WIKI_USERNAME` 与 `AAWARFRAME_WIKI_PASSWORD` 后，客户端先 GET `action=query&meta=tokens&type=login` 取 token 与初始会话，再 POST `action=clientlogin`（body 携带 token、账号密码、`loginreturnurl=https://warframe.huijiwiki.com/wiki/Mainpage`）获取登录后的 `huiji_session`，后续查询携带该会话走源站。会话失效时自动重登一次。
+> 4. **限速与重试**：请求间隔 1 秒；`Cf-Mitigated: challenge` / HTTP 403 按指数退避重试；`huiji-gate-rate` 不缓存并触发冷却退避。
+
+
+
 2026-11-13，在同一目标服务器上对照同一个搜索 URL。请求串行发送，间隔至少一秒；API 请求不携带 Cookie。
 
 ## 实测结果

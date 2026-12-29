@@ -8,7 +8,7 @@ import logging
 from ..bootstrap import get_runtime
 from ..localization.riven_attributes import attributes
 from ..models.common import Card
-from ..models.errors import UserInputError, WikiChallengeError
+from ..models.errors import UserInputError, WikiAuthError, WikiChallengeError, WikiGateError
 from ..protocols.message import Message, MessageSegment
 from ..rendering.viewmodels import fallback_text, wiki_text
 from ..services.bounties import BOUNTY_FEATURES
@@ -136,6 +136,18 @@ async def dispatch(
             card = await runtime.world.query(feature)
     except WikiChallengeError:
         return Message(MessageSegment.text("Wiki 暂时要求浏览器验证，请稍后重试。"))
+    except WikiAuthError:
+        return Message(
+            MessageSegment.text("Wiki 登录失败，请检查 NoneBot 配置文件中的灰机账号和密码。")
+        )
+    except WikiGateError as exc:
+        if exc.code == "huiji-gate-rate":
+            return Message(MessageSegment.text("Wiki 查询过于频繁，请稍后再试。"))
+        return Message(
+            MessageSegment.text(
+                "Wiki 接口拒绝了未登录访问，建议在 NoneBot 配置文件中配置灰机账号密码后重试。"
+            )
+        )
     except UserInputError as exc:
         return Message(MessageSegment.text(str(exc)))
     except Exception:

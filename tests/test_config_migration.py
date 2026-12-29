@@ -256,3 +256,22 @@ def test_schema_one_defaults_theme_without_overwriting_existing_fields(tmp_path,
     stored_revision = registry.values["app_config"][1]
     load_runtime_config(registry, Config())
     assert registry.values["app_config"][1] == stored_revision
+
+
+def test_wiki_credentials_never_migrate_into_persisted_sqlite_config(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    registry = SettingsRegistry()
+    legacy = Config(
+        aawarframe_wiki_username="huiji_user",
+        aawarframe_wiki_password="super-secret-password",
+    )
+
+    settings = load_runtime_config(registry, legacy)
+
+    assert settings.aawarframe_cache_dir.is_dir()
+    stored = json.dumps(registry.values, ensure_ascii=False)
+    assert "huiji_user" not in stored
+    assert "super-secret-password" not in stored
+    report = registry.values["config_migration_report"][0]
+    assert "aawarframe_wiki_username" not in report["ignored_fields"]
+    assert "aawarframe_wiki_password" not in report["ignored_fields"]

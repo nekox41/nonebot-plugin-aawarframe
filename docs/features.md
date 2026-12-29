@@ -46,7 +46,7 @@
 
 ## Wiki
 
-`/wk 关键词` 可以搜索 Warframe Wiki，并返回相关条目。
+`/wk 关键词` 可以搜索 Warframe Wiki，并返回相关条目。优先命中本地页面索引；联网查询在 NoneBot 配置文件中配置了 `AAWARFRAME_WIKI_USERNAME` 与 `AAWARFRAME_WIKI_PASSWORD` 时走灰机登录会话（可查任意关键词），未配置时走匿名模式（不带会话 Cookie，仅部分 CDN 已缓存查询可用）。
 
 ## 订阅提醒
 
