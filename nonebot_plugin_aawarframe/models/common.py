@@ -124,6 +124,7 @@ class Card(BaseModel):
     cycle_items: list[CycleDisplay] = Field(default_factory=list)
     fissure_items: list[FissureDisplay] = Field(default_factory=list)
     fissure_mode: str = ""
+    fissure_filters: list[str] = Field(default_factory=list)
     item_total: int = 0
     weekly_mode: bool = False
     rotation_expiry: datetime | None = None
@@ -217,17 +218,34 @@ class Card(BaseModel):
                 )
         if self.market_board:
             board = self.market_board
-            if board.description:
-                lines.append(board.description)
             if board.rank is not None:
-                lines.append(f"等级：{board.rank} / {board.max_rank}")
+                lines.append(
+                    f"等级：{board.rank} / {board.max_rank if board.max_rank is not None else '—'}"
+                )
+            if board.subtype:
+                lines.append(board.subtype)
             for title, orders in [("卖家", board.sell), ("买家", board.buy)]:
                 lines.append(title)
                 for order in orders:
-                    status = "游戏中" if order.user.status == "ingame" else "在线"
-                    lines.append(
-                        f"{order.user.name} · {status} · 库存 {order.quantity} · 每次 {order.per_trade} · 单价 {order.platinum / order.per_trade:g} 白金"
+                    user = order.user
+                    status = (
+                        "游戏中"
+                        if user and user.status == "ingame"
+                        else "在线"
+                        if user and user.status == "online"
+                        else "—"
                     )
+                    details = [
+                        user.name if user else "—",
+                        status,
+                        f"库存 {order.quantity} / 每次 {order.per_trade}",
+                        f"单价 {order.platinum / order.per_trade:g} / 总价 {order.platinum} 白金",
+                    ]
+                    if order.rank is not None and order.rank != board.rank:
+                        details.append(f"等级 {order.rank}")
+                    if order.subtype and order.subtype != board.subtype:
+                        details.append(order.subtype)
+                    lines.append(" · ".join(details))
                 if not orders:
                     lines.append("暂无符合条件的在线挂单。")
         if self.operation_board:
@@ -257,6 +275,8 @@ class Card(BaseModel):
                 if cycle.available
                 else f"{cycle.name}：暂时无法获取状态"
             )
+        if self.fissure_filters:
+            lines.append(" · ".join(self.fissure_filters))
         if self.fissure_mode and not self.fissure_items:
             lines.append("当前暂无任务。")
         for item in self.fissure_items:

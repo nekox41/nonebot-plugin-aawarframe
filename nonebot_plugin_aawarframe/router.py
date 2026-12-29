@@ -8,6 +8,7 @@ import asyncio
 import importlib.util
 import logging
 import os
+import re
 import shutil
 import sys
 from collections import OrderedDict
@@ -176,25 +177,83 @@ def convert(message: Message, kind: str):
     raise ValueError("不支持的适配器")
 
 
-async def reply(bot: Bot, event: Event, message: Message):
-    bot_id, group_id, _ = session(bot, event)
+def continuation_scope(bot, event):
+    bot_id, group_id, user_id = session(bot, event)
+    # C2C and guild direct messages are different identity spaces.
+    guild_dm = getattr(event, "guild_id", None) if group_id is None else None
+    return (bot_id, group_id, user_id, guild_dm)
+
+
+def _continuation_prefix():
+    starts = sorted(set(get_driver().config.command_start))
+    return "/" if "/" in starts else (starts[0] if starts else "")
+
+
+def continuation_token(text, starts):
+    for start in sorted(set(starts), key=len, reverse=True):
+        if text.startswith(start):
+            result = re.fullmatch(r"续页\s+([A-Za-z0-9_-]{12})", text[len(start) :].strip())
+            if result:
+                return result[1]
+    return None
+
+
+async def reply(bot: Bot, event: Event, message: Message, *, feature=None):
+    await _reply_pages(bot, event, convert(message, protocol(bot)), feature=feature)
+
+
+async def _reply_pages(bot, event, pages, *, feature=None):
+    from .protocols.continuation import cache
+
+    bot_id, group_id, user_id = session(bot, event)
     if not group_allowed(bot_id, group_id):
         return
     budget = 5 if group_id and group_id.startswith("qq-group:") else 4 if group_id is None else 20
-    pages = convert(message, protocol(bot))
     remaining_budget = max(0, budget - getattr(event, "_reply_seq", 0))
+    token = None
     if len(pages) > remaining_budget and remaining_budget:
         from nonebot.adapters.qq import Message as NativeMessage
         from nonebot.adapters.qq import MessageSegment as Segment
 
         sent_count = remaining_budget - 1
-        pages = pages[:sent_count] + [
-            NativeMessage(Segment.text(f"QQ 回复上限：另有 {len(pages) - sent_count} 页未发送。"))
-        ]
-    for page in pages[:remaining_budget]:
-        if not group_allowed(bot_id, group_id):
-            return
-        await bot.send(event, page)
+        omitted = pages[sent_count:]
+        # Unknown/non-ACL-checked callbacks must not keep private result data.
+        if feature and get_runtime().control.permits_feature(feature, user_id, group_id):
+            token = cache.put(continuation_scope(bot, event), feature, omitted)
+        hint = (
+            f"剩余 {len(omitted)} 页：{_continuation_prefix()}续页 {token}"
+            if token
+            else f"QQ 回复上限：另有 {len(omitted)} 页未发送。"
+        )
+        pages = pages[:sent_count] + [NativeMessage(Segment.text(hint))]
+    try:
+        for page in pages[:remaining_budget]:
+            if not group_allowed(bot_id, group_id):
+                if token:
+                    cache.drop(token)
+                return
+            await bot.send(event, page)
+    except BaseException:
+        if token:
+            cache.drop(token)
+        raise
+
+
+async def continue_reply(bot, event, token):
+    from .protocols.continuation import cache
+
+    bot_id, group_id, user_id = session(bot, event)
+    if not group_allowed(bot_id, group_id):
+        return
+    entry = cache.take(
+        token,
+        continuation_scope(bot, event),
+        lambda feature: get_runtime().control.permits_feature(feature, user_id, group_id),
+    )
+    if not entry:
+        await bot.send(event, "续页已失效。")
+        return
+    await _reply_pages(bot, event, entry.pages, feature=entry.feature)
 
 
 def group_allowed(bot_id, group_id):
@@ -358,12 +417,18 @@ def setup():
                 get_runtime().control.observe_group(bot_id, group_id)
             if not group_allowed(bot_id, group_id):
                 return False
-            route = get_runtime().control.route(
-                event.get_plaintext().lstrip(),
-                set(get_driver().config.command_start),
-                user_id,
-                group_id,
-            )
+            starts = set(get_driver().config.command_start)
+            text = event.get_plaintext().lstrip()
+            token = continuation_token(text, starts)
+            if token:
+                route = ("_continuation", token)
+            else:
+                route = get_runtime().control.route(
+                    text,
+                    starts,
+                    user_id,
+                    group_id,
+                )
         except Exception:
             logger.exception("Warframe 命令解析失败")
             return False
@@ -378,6 +443,10 @@ def setup():
     async def handle(bot: Bot, event: Event, state: T_State):
         feature, arguments = state["aawf_route"]
         bot_id, group_id, user_id = session(bot, event)
+        if feature == "_continuation":
+            await continue_reply(bot, event, arguments)
+            await matcher.finish()
+            return
         try:
             image = None
             if feature == "riven_analysis":
@@ -398,7 +467,7 @@ def setup():
                     arguments,
                     subscriber=(bot_id, group_id, user_id) if group_id else None,
                 )
-            await reply(bot, event, message)
+            await reply(bot, event, message, feature=feature)
             from .protocols.interactions import interaction_buttons, send_interaction_buttons
 
             if message["image"]:
@@ -497,7 +566,7 @@ def setup():
                         out.append(MessageSegment.reply(msg_id))
                     out.extend(rendered)
                     try:
-                        await reply(bot, event, out)
+                        await reply(bot, event, out, feature="riven_analysis")
                     except Exception:
                         logger.debug("被动紫卡回复发送失败", exc_info=True)
         except UserInputError:

@@ -86,3 +86,21 @@ def _build_card(
     if not card.fissure_items:
         card.status = DataStatus.EMPTY
     return card
+
+
+def filter_fissure_card(card: Card, rule: dict) -> Card:
+    """Filter actual active tasks without mutating the original query result."""
+    from ..subscriptions.rules import fissure_matches
+
+    filters = [rule[key] for key in ("tier", "mission", "planet") if rule.get(key)]
+    if not filters:
+        return card
+    items = [
+        item
+        for item in card.fissure_items
+        if fissure_matches(rule, item.tier, item.mission, item.planet, card.fissure_mode)
+    ]
+    updates = {"fissure_items": items, "fissure_filters": filters, "item_total": len(items)}
+    if not items and card.status == DataStatus.OK:
+        updates["status"] = DataStatus.EMPTY
+    return card.model_copy(update=updates)

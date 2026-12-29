@@ -166,13 +166,11 @@ def build_bounties(
                     raise ParseError("隔离库完成奖励暂缺")
                 selected.rewards = merge_reward_pools(completion, [0])
                 selected.reward_labels = ["完成奖励"]
-                selected.reward_caption = "完成隔离库的单次奖励概率；不含额外奖励次数。"
             else:
                 count = 3 if job.endless else 5
                 selected.rewards = parse_rewards(pools, count)
                 if job.endless:
                     selected.reward_labels = [f"阶段 {i}" for i in range(1, 4)]
-                    selected.reward_caption = "本轮三阶段奖励概率参考；后续轮次可能不同。"
         except ParseError:
             logger.warning("赏金奖励暂不可用：%s", job.rewards, exc_info=True)
             selected.message = "阶段奖励数据暂缺"

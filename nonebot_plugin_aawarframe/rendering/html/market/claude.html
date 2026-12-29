@@ -71,11 +71,11 @@
           <tr>
             <td class="market-orders__user">
               <strong>{{ order.user.name if order.user else '—' }}</strong>
-              {% if order.rank is not none or order.subtype %}
+              {% if (order.rank is not none and order.rank != board.rank) or (order.subtype and order.subtype != board.subtype) %}
               <span class="market-orders__meta">
-                {% if order.rank is not none %}等级 {{ order.rank }}{% endif %}
-                {% if order.rank is not none and order.subtype %} · {% endif %}
-                {% if order.subtype %}{{ order.subtype }}{% endif %}
+                {% if order.rank is not none and order.rank != board.rank %}等级 {{ order.rank }}{% endif %}
+                {% if order.rank is not none and order.rank != board.rank and order.subtype and order.subtype != board.subtype %} · {% endif %}
+                {% if order.subtype and order.subtype != board.subtype %}{{ order.subtype }}{% endif %}
               </span>
               {% endif %}
               <div class="market-orders__meta">

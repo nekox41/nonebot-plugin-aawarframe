@@ -113,3 +113,45 @@ def test_railjack_has_lith_meso_left_and_neo_axi_right():
     assert "中纪" not in left and "后纪" not in left
     assert right.index("中纪") < right.index("后纪")
     assert "UnknownNode0" in html
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("feature", ["fissures", "steel_fissures", "railjack_fissures"])
+async def test_dispatch_filters_real_fixture_tasks_and_keeps_no_arg(monkeypatch, feature):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from nonebot_plugin_aawarframe.commands import router
+    from nonebot_plugin_aawarframe.services import fissures
+
+    nodes = {
+        "UnknownNode0": {"name": "任务A", "systemName": "地球", "missionName": "捕获"},
+        "UnknownNode1": {"name": "任务B", "systemName": "地球", "missionName": "歼灭"},
+        "UnknownNode6": {"name": "任务C", "systemName": "火星", "missionName": "捕获"},
+    }
+    monkeypatch.setattr(fissures, "node_info", lambda node: nodes[node])
+    monkeypatch.setattr(fissures, "translate", lambda value: value)
+    raw = [mission(i, hard=feature == "steel_fissures") for i in (0, 1, 6)]
+    if feature == "railjack_fissures":
+        nodes["UnknownNode0"]["systemName"] = "地球比邻星"
+        for item in raw:
+            item["ActiveMissionTier"] = item.pop("Modifier")
+        snapshot = Snapshot(source="fixture", data={"VoidStorms": raw})
+        original = fissures.build_void_storms(snapshot, NOW)
+    else:
+        snapshot = Snapshot(source="fixture", data={"ActiveMissions": raw})
+        original = build_fissures(snapshot, NOW, hard=feature == "steel_fissures")
+    world = SimpleNamespace(query=AsyncMock(return_value=original))
+    runtime = SimpleNamespace(world=world)
+    monkeypatch.setattr(router, "get_runtime", lambda: runtime)
+    response = AsyncMock(side_effect=lambda card, runtime: card)
+    monkeypatch.setattr(router, "response", response)
+    filtered = await router.dispatch(feature, "古纪 捕获 地球")
+    assert [row.node for row in filtered.fissure_items] == ["任务A"]
+    assert filtered.item_total == 1 and filtered.fissure_filters == ["古纪", "捕获", "地球"]
+    assert len(original.fissure_items) == 3
+    assert (await router.dispatch(feature)) is original
+    empty = await router.dispatch(feature, "后纪")
+    assert not empty.fissure_items and empty.status == "empty"
+    invalid = await router.dispatch(feature, "古纪 后纪")
+    assert "用法" in invalid[0].data["text"]

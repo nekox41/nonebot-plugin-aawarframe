@@ -42,7 +42,7 @@ def test_opt_in_and_query_actions(monkeypatch):
     params = ("bot", "qq-group:group", "user", "fissures", "")
     assert mod.interaction_buttons(runtime(enabled=False), *params, app_id="app") is None
     result = mod.interaction_buttons(runtime(), *params, app_id="app")
-    assert len(result.content.rows[0].buttons) == 3
+    assert sum(len(row.buttons) for row in result.content.rows) == 6
     first = result.content.rows[0].buttons[0]
     assert first.action.permission.specify_user_ids == ["user"]
     assert first.action.type == 1
@@ -108,3 +108,31 @@ async def test_callback_rechecks_permission(monkeypatch):
     await mod.handle_interaction(bot, event(token), rt, reply)
     bot.put_interaction.assert_awaited_once_with(interaction_id="id", code=4)
     reply.assert_not_awaited()
+
+
+def test_fissure_picker_preserves_scope_filters_and_subscription(monkeypatch):
+    monkeypatch.setattr(mod, "actions", mod.ActionStore())
+    rt = runtime()
+    scope = ("app", "bot", "qq-group:group", "user")
+    keyboard = mod.interaction_buttons(
+        rt, "bot", "qq-group:group", "user", "fissures", "古纪 地球 捕获", app_id="app"
+    )
+    buttons = [button for row in keyboard.content.rows for button in row.buttons]
+    tokens = {button.render_data.label: button.action.data for button in buttons}
+    assert mod.actions.actions[tokens["钢铁裂缝"]].arguments == "古纪 捕获 地球"
+    assert mod.actions.actions[tokens["订阅"]].arguments == "裂缝 古纪 捕获 地球"
+    picker = mod.actions.actions[tokens["筛任务"]]
+    assert picker.kind == "picker"
+    label, menu = mod.fissure_picker(rt, scope, picker.feature, picker.arguments)
+    assert label == "任务"
+    assert len(menu.content.rows) <= 5
+    choices = [button for row in menu.content.rows for button in row.buttons]
+    clear = next(button for button in choices if button.render_data.label == "不限任务")
+    assert mod.actions.actions[clear.action.data].arguments == "古纪 地球"
+    next_page = next(button for button in choices if button.render_data.label == "下一页")
+    action = mod.actions.actions[next_page.action.data]
+    _, menu = mod.fissure_picker(rt, scope, action.feature, action.arguments)
+    assert len(menu.content.rows) <= 5
+    assert any(
+        button.render_data.label == "上一页" for row in menu.content.rows for button in row.buttons
+    )

@@ -161,7 +161,7 @@ async def test_command_rejects_unknown_parameters_and_isolates_upstream(monkeypa
         world=SimpleNamespace(query=AsyncMock(side_effect=OSError("offline")))
     )
     monkeypatch.setattr(router, "get_runtime", lambda: runtime)
-    assert "不接受参数" in (await router.dispatch("fissures", "extra")).extract_plain_text()
+    assert "用法：裂缝" in (await router.dispatch("fissures", "extra")).extract_plain_text()
     runtime.world.query.assert_not_awaited()
     assert "暂时不可用" in (await router.dispatch("fissures")).extract_plain_text()
 

@@ -42,6 +42,7 @@
     {% elif card.fissure_mode == 'railjack' %}九重天 · 虚空风暴
     {% else %}普通任务{% endif %}
   </span>
+  {% if card.fissure_filters %}<span>{{ card.fissure_filters | join(" · ") }}</span>{% endif %}
   <span class="fissure-summary__count">共 {{ card.item_total }} 个进行中任务</span>
 </div>
 

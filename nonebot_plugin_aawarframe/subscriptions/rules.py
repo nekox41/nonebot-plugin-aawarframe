@@ -193,3 +193,24 @@ def next_cetus_occurrence(cycle: CycleState, now: datetime, created_at: datetime
         night_at += CETUS_PERIOD
         due_at = night_at - timedelta(minutes=CETUS_LEAD_MINUTES)
     return Occurrence(key="cetus-night:" + night_at.isoformat(), due_at=due_at, event_at=night_at)
+
+
+FISSURE_FEATURES = {"fissures": "裂缝", "steel_fissures": "钢铁裂缝", "railjack_fissures": "九重天"}
+
+
+def fissure_rule_for_feature(feature: str, arguments: str = "") -> dict:
+    return parse_rule((FISSURE_FEATURES[feature] + " " + arguments).strip()).rule
+
+
+def fissure_arguments(rule: dict) -> str:
+    """Canonical arguments for queries, subscriptions and navigation."""
+    return " ".join(rule[key] for key in ("tier", "mission", "planet") if rule.get(key))
+
+
+def fissure_matches(rule: dict, tier: str, mission: str, planet: str, mode: str) -> bool:
+    wanted = rule.get("planet")
+    return (
+        (not rule.get("tier") or tier == rule["tier"])
+        and (not rule.get("mission") or mission == rule["mission"])
+        and (not wanted or wanted == planet or (mode == "railjack" and planet.startswith(wanted)))
+    )
