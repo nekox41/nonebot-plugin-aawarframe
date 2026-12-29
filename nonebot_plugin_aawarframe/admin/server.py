@@ -194,7 +194,10 @@ def create_app(runtime):
         if origin:
             origin_parts = urlsplit(origin)
             request_parts = urlsplit(str(request.url))
-            if (origin_parts.scheme, origin_parts.netloc) != (request_parts.scheme, request_parts.netloc):
+            if (origin_parts.scheme, origin_parts.netloc) != (
+                request_parts.scheme,
+                request_parts.netloc,
+            ):
                 return JSONResponse({"detail": "不允许跨站请求"}, 403)
         limit = 2_000_000
         length = request.headers.get("content-length")
@@ -209,11 +212,13 @@ def create_app(runtime):
                 chunks.append(chunk)
             request._body = b"".join(chunks)
         response = await call_next(request)
-        response.headers.update({
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "no-referrer",
-        })
+        response.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+            }
+        )
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault(
             "Content-Security-Policy",
@@ -252,10 +257,7 @@ def create_app(runtime):
         selected_theme = theme or runtime.config.aawarframe_render_theme
         html = await asyncio.to_thread(runtime.renderer.html, card, theme=selected_theme)
         if embedded:
-            layout = (
-                "<style>body{max-width:100%;margin-inline:auto;}"
-                "</style>"
-            )
+            layout = "<style>body{max-width:100%;margin-inline:auto;}</style>"
             html = html.replace("</head>", f"{layout}</head>", 1)
         return HTMLResponse(
             html,
@@ -296,11 +298,25 @@ def create_app(runtime):
                 "http_timeout": {"default": 30, "min": 1, "max": 60, "effect": "立即生效"},
                 "network_proxy": {"sensitive": True, "effect": "重启后生效"},
                 "render_concurrency": {"default": 2, "min": 1, "max": 2, "effect": "重启后生效"},
-                "render_theme": {"default": "lacuna", "options": ["relay", "lacuna", "slice"], "effect": "立即生效"},
+                "render_theme": {
+                    "default": "lacuna",
+                    "options": ["relay", "lacuna", "slice"],
+                    "effect": "立即生效",
+                },
                 "qq_native_keyboard": {"default": False, "effect": "立即生效"},
                 "riven_passive": {"default": False, "effect": "立即生效"},
-                "riven_passive_threshold": {"default": 0.72, "min": 0, "max": 1, "effect": "立即生效"},
-                "riven_passive_cooldown": {"default": 60, "min": 0, "max": 3600, "effect": "立即生效"},
+                "riven_passive_threshold": {
+                    "default": 0.72,
+                    "min": 0,
+                    "max": 1,
+                    "effect": "立即生效",
+                },
+                "riven_passive_cooldown": {
+                    "default": 60,
+                    "min": 0,
+                    "max": 3600,
+                    "effect": "立即生效",
+                },
             },
         }
 
@@ -320,7 +336,8 @@ def create_app(runtime):
     def config_restart_requirements(previous, updated):
         changed = {
             "network_proxy": previous.aawarframe_network_proxy != updated.aawarframe_network_proxy,
-            "render_concurrency": previous.aawarframe_render_concurrency != updated.aawarframe_render_concurrency,
+            "render_concurrency": previous.aawarframe_render_concurrency
+            != updated.aawarframe_render_concurrency,
         }
         return sorted(key for key, value in changed.items() if value)
 
@@ -389,14 +406,20 @@ def create_app(runtime):
     @app.get("/api/overview")
     async def overview():
         from importlib.metadata import PackageNotFoundError, version
+
         try:
             installed = version("nonebot-plugin-aawarframe")
         except PackageNotFoundError:
             installed = "开发版本"
         process = getattr(getattr(runtime, "ocr", None), "process", None)
         groups = getattr(getattr(runtime, "control", None), "groups", {})
-        return {"groups": sum(key.split("/", 1)[-1].startswith(("qq-group:", "qq-channel:")) for key in groups), "version": installed,
-                "ocr_running": process is not None and process.returncode is None}
+        return {
+            "groups": sum(
+                key.split("/", 1)[-1].startswith(("qq-group:", "qq-channel:")) for key in groups
+            ),
+            "version": installed,
+            "ocr_running": process is not None and process.returncode is None,
+        }
 
     @app.get("/api/ocr/status")
     async def ocr_status():
@@ -502,13 +525,16 @@ print(json.dumps(data))
             "state": "running" if running else "crashed" if crashed else "stopped",
             "running": running,
             "process_returncode": process.returncode if crashed else None,
-            "ready": diagnostics["python"]["available"] and deps_ready and diagnostics["models_ready"],
+            "ready": diagnostics["python"]["available"]
+            and deps_ready
+            and diagnostics["models_ready"],
             "recent_errors": errors[-5:],
         }
 
     @app.get("/api/updates")
     async def check_updates():
         from importlib.metadata import PackageNotFoundError, version
+
         try:
             installed = version("nonebot-plugin-aawarframe")
         except PackageNotFoundError:
@@ -518,34 +544,60 @@ print(json.dumps(data))
         if cache and now - cache["checked_at"] < 900:
             return {**cache["value"], "installed_version": installed}
         import httpx
+
         try:
-            headers = {"Accept":"application/vnd.github+json","User-Agent":"nonebot-plugin-aawarframe","X-GitHub-Api-Version":"2022-11-28"}
+            headers = {
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "nonebot-plugin-aawarframe",
+                "X-GitHub-Api-Version": "2022-11-28",
+            }
             shared = getattr(getattr(runtime, "http", None), "client", None)
             if shared is not None:
-                response = await shared.get("https://api.github.com/repos/nekox41/nonebot-plugin-aawarframe/releases/latest", headers=headers)
+                response = await shared.get(
+                    "https://api.github.com/repos/nekox41/nonebot-plugin-aawarframe/releases/latest",
+                    headers=headers,
+                )
             else:
                 async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
-                    response = await client.get("https://api.github.com/repos/nekox41/nonebot-plugin-aawarframe/releases/latest")
+                    response = await client.get(
+                        "https://api.github.com/repos/nekox41/nonebot-plugin-aawarframe/releases/latest"
+                    )
             if response.status_code == 404:
-                value = {"installed_version":installed,"latest_version":None,"update_available":None,"release_url":None,"published_at":None,"release_notes":""}
+                value = {
+                    "installed_version": installed,
+                    "latest_version": None,
+                    "update_available": None,
+                    "release_url": None,
+                    "published_at": None,
+                    "release_notes": "",
+                }
             else:
                 response.raise_for_status()
                 release = response.json()
                 if not isinstance(release, dict):
                     raise ValueError("GitHub Release 响应格式无效")
                 latest = str(release.get("tag_name") or "").strip()
+
                 def version_key(value):
                     match = re.match(r"^v?(\d+(?:\.\d+)*)", value)
                     return tuple(int(part) for part in match.group(1).split(".")) if match else None
+
                 current_key, latest_key = version_key(installed), version_key(latest)
                 newer = None
                 if current_key is not None and latest_key is not None:
                     width = max(len(current_key), len(latest_key))
-                    newer = (latest_key + (0,) * (width-len(latest_key))) > (current_key + (0,) * (width-len(current_key)))
-                value = {"installed_version":installed,"latest_version":latest or None,"update_available":newer,
-                         "release_url":release.get("html_url"),"published_at":release.get("published_at"),
-                         "release_notes":str(release.get("body") or "")[:3000]}
-            app.state.release_cache = {"checked_at":now,"value":value}
+                    newer = (latest_key + (0,) * (width - len(latest_key))) > (
+                        current_key + (0,) * (width - len(current_key))
+                    )
+                value = {
+                    "installed_version": installed,
+                    "latest_version": latest or None,
+                    "update_available": newer,
+                    "release_url": release.get("html_url"),
+                    "published_at": release.get("published_at"),
+                    "release_notes": str(release.get("body") or "")[:3000],
+                }
+            app.state.release_cache = {"checked_at": now, "value": value}
             return value
         except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
             logger.warning("检查 GitHub Release 失败：%s", exc)
@@ -554,6 +606,7 @@ print(json.dumps(data))
     @app.get("/api/groups")
     async def groups():
         from nonebot import get_bots
+
         now = monotonic()
         cache = getattr(app.state, "group_info_cache", {})
         subscription_store = getattr(getattr(runtime, "subscriptions", None), "store", None)
@@ -567,26 +620,52 @@ print(json.dumps(data))
             cached = cache.get(key)
             if not cached or now - cached["checked_at"] >= 900:
                 info, bot = {}, bots.get(bot_id)
-                if bot is not None and getattr(bot, "type", None) == "QQ" and group_id.startswith("qq-group:"):
+                if (
+                    bot is not None
+                    and getattr(bot, "type", None) == "QQ"
+                    and group_id.startswith("qq-group:")
+                ):
                     try:
                         getter = getattr(bot, "get_group_info", None)
                         if callable(getter):
-                            value = await getter(group_id=group_id.removeprefix("qq-group:") if group_id.startswith("qq-group:") else group_id)
-                            info = value.model_dump() if hasattr(value, "model_dump") else value if isinstance(value, dict) else {}
+                            value = await getter(
+                                group_id=group_id.removeprefix("qq-group:")
+                                if group_id.startswith("qq-group:")
+                                else group_id
+                            )
+                            info = (
+                                value.model_dump()
+                                if hasattr(value, "model_dump")
+                                else value
+                                if isinstance(value, dict)
+                                else {}
+                            )
                     except Exception as exc:
                         logger.debug("获取群资料失败（%s）：%s", group_id, exc)
                 name = str(info.get("group_name") or info.get("groupName") or "").strip()
                 number = None
                 avatar = info.get("group_avatar") or info.get("avatar_url") or info.get("avatar")
                 avatar = safe_group_avatar(avatar)
-                cached = {"name":name or (f"QQ群 {number}" if number else ""),"number":number,
-                          "avatar":avatar,"checked_at":now}
+                cached = {
+                    "name": name or (f"QQ群 {number}" if number else ""),
+                    "number": number,
+                    "avatar": avatar,
+                    "checked_at": now,
+                }
                 cache[key] = cached
-            items.append({"bot_id":bot_id,"group_id":group_id,"name":cached["name"],
-                          "number":cached["number"],"avatar":cached["avatar"],"enabled":enabled,
-                          "subscription_count":subscription_counts.get(key, 0)})
+            items.append(
+                {
+                    "bot_id": bot_id,
+                    "group_id": group_id,
+                    "name": cached["name"],
+                    "number": cached["number"],
+                    "avatar": cached["avatar"],
+                    "enabled": enabled,
+                    "subscription_count": subscription_counts.get(key, 0),
+                }
+            )
         app.state.group_info_cache = cache
-        return {"items":items}
+        return {"items": items}
 
     @app.put("/api/groups/batch")
     async def update_groups(payload: GroupBatchInput):
@@ -595,7 +674,10 @@ print(json.dumps(data))
             key = f"{item.bot_id}/{item.group_id}"
             if key in updates:
                 raise HTTPException(422, "批量操作中包含重复群组")
-            if not item.group_id.startswith(("qq-group:", "qq-channel:")) or key not in runtime.control.groups:
+            if (
+                not item.group_id.startswith(("qq-group:", "qq-channel:"))
+                or key not in runtime.control.groups
+            ):
                 raise HTTPException(404, "批量操作包含未知群组")
             updates[(item.bot_id, item.group_id)] = item.enabled
         runtime.control.set_groups(updates)
@@ -603,7 +685,10 @@ print(json.dumps(data))
 
     @app.put("/api/groups")
     async def update_group(payload: GroupInput):
-        if not payload.group_id.startswith(("qq-group:", "qq-channel:")) or f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
+        if (
+            not payload.group_id.startswith(("qq-group:", "qq-channel:"))
+            or f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups
+        ):
             raise HTTPException(404, "未知群组")
         runtime.control.set_group(payload.bot_id, payload.group_id, payload.enabled)
         return {"ok": True}
@@ -633,23 +718,23 @@ print(json.dumps(data))
             key = f"{subscription.bot_id}/{subscription.group_id}"
             group = group_cache.get(key, {})
             fallback_name = (
-                f"QQ群 {subscription.group_id}"
-                if subscription.group_id.isdigit()
-                else "QQ群"
+                f"QQ群 {subscription.group_id}" if subscription.group_id.isdigit() else "QQ群"
             )
-            items.append({
-                "id": subscription.id,
-                "number": subscription.number,
-                "bot_id": subscription.bot_id,
-                "group_id": subscription.group_id,
-                "group_name": group.get("name") or fallback_name,
-                "user_hint": mask_user_id(subscription.user_id),
-                "kind": subscription.kind,
-                "label": subscription.label,
-                "status": status,
-                "read_only": not subscription.group_id.startswith(("qq-group:", "qq-channel:")),
-                "created_at": subscription.created_at.isoformat(timespec="seconds"),
-            })
+            items.append(
+                {
+                    "id": subscription.id,
+                    "number": subscription.number,
+                    "bot_id": subscription.bot_id,
+                    "group_id": subscription.group_id,
+                    "group_name": group.get("name") or fallback_name,
+                    "user_hint": mask_user_id(subscription.user_id),
+                    "kind": subscription.kind,
+                    "label": subscription.label,
+                    "status": status,
+                    "read_only": not subscription.group_id.startswith(("qq-group:", "qq-channel:")),
+                    "created_at": subscription.created_at.isoformat(timespec="seconds"),
+                }
+            )
         return {"items": items, "total": sum(not item["read_only"] for item in items)}
 
     @app.post("/api/subscriptions")
@@ -657,7 +742,10 @@ print(json.dumps(data))
         service = getattr(runtime, "subscriptions", None)
         if service is None:
             raise HTTPException(503, "订阅服务暂不可用")
-        if not payload.group_id.startswith(("qq-group:", "qq-channel:")) or f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
+        if (
+            not payload.group_id.startswith(("qq-group:", "qq-channel:"))
+            or f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups
+        ):
             raise HTTPException(404, "未知群组")
         if any(char.isspace() or ord(char) < 32 for char in payload.user_id):
             raise HTTPException(400, "用户 ID 不能包含空白或控制字符")
@@ -689,37 +777,52 @@ print(json.dumps(data))
             count = len(resources)
             enabled = sum(1 for item in resources.values() if getattr(item, "enabled", True))
             total += count
-            domains.append({"name":name,"title":getattr(domain,"title",name),"count":count,"enabled":enabled})
+            domains.append(
+                {
+                    "name": name,
+                    "title": getattr(domain, "title", name),
+                    "count": count,
+                    "enabled": enabled,
+                }
+            )
         market = getattr(grq, "market_index", None)
         if market is not None:
             resources = getattr(market, "resources", {})
             count = len(resources)
             enabled = sum(1 for item in resources.values() if getattr(item, "enabled", True))
             total += count
-            domains.append({"name":"Market","title":"可交易物品","count":count,"enabled":enabled})
+            domains.append(
+                {"name": "Market", "title": "可交易物品", "count": count, "enabled": enabled}
+            )
         protocols, bot_count = {}, 0
         try:
             from nonebot import get_bots, get_driver
+
             driver = get_driver()
             adapters = getattr(driver, "_adapters", {})
-            for adapter in (adapters.values() if isinstance(adapters, dict) else adapters):
+            for adapter in adapters.values() if isinstance(adapters, dict) else adapters:
                 getter = getattr(adapter, "get_name", None)
                 label = getter() if callable(getter) else type(adapter).__name__
-                protocols[str(label)] = {"name":str(label),"enabled":True,"bots":0}
+                protocols[str(label)] = {"name": str(label), "enabled": True, "bots": 0}
             bots = get_bots()
             bot_count = len(bots)
             for bot in bots.values():
                 adapter = getattr(bot, "adapter", None)
                 getter = getattr(adapter, "get_name", None)
                 label = getter() if callable(getter) else str(getattr(bot, "type", "未知协议"))
-                protocols.setdefault(label, {"name":label,"enabled":True,"bots":0})
+                protocols.setdefault(label, {"name": label, "enabled": True, "bots": 0})
                 protocols[label]["bots"] += 1
         except Exception:
             logger.debug("读取 NoneBot 协议信息失败", exc_info=True)
         renderer = getattr(runtime, "renderer", None)
-        return {"ok":True,"protocols":list(protocols.values()),"bot_count":bot_count,
-                "resources":domains,"resource_count":total,
-                "renderer":dict(getattr(renderer,"metrics",{})) if renderer else {}}
+        return {
+            "ok": True,
+            "protocols": list(protocols.values()),
+            "bot_count": bot_count,
+            "resources": domains,
+            "resource_count": total,
+            "renderer": dict(getattr(renderer, "metrics", {})) if renderer else {},
+        }
 
     return app
 
@@ -737,10 +840,14 @@ def register_webui(driver, runtime) -> None:
         )
     server_app = getattr(driver, "server_app", None)
     if not isinstance(server_app, FastAPI):
-        raise RuntimeError("当前 FastAPI Driver 未提供可用的 server_app，无法注册 AaWarframe WebUI。")
+        raise RuntimeError(
+            "当前 FastAPI Driver 未提供可用的 server_app，无法注册 AaWarframe WebUI。"
+        )
     if any(getattr(route, "name", None) == "aawarframe-webui" for route in server_app.routes):
         return
     server_app.mount(WEBUI_MOUNT_PATH, create_app(runtime), name="aawarframe-webui")
     config = getattr(driver, "config", None)
     host, port = getattr(config, "host", "127.0.0.1"), getattr(config, "port", 8080)
-    logger.info("WebUI 已注册到 NoneBot FastAPI Driver：http://%s:%s%s/", host, port, WEBUI_MOUNT_PATH)
+    logger.info(
+        "WebUI 已注册到 NoneBot FastAPI Driver：http://%s:%s%s/", host, port, WEBUI_MOUNT_PATH
+    )

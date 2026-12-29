@@ -143,10 +143,7 @@ class SubscriptionService:
             if not subscriptions:
                 return "你在本群暂无订阅。"
             rows = self._grid_rows(subscriptions)
-            return "\n".join(
-                ["你在本群的订阅："]
-                + ["  |  ".join(row) for row in rows]
-            )
+            return "\n".join(["你在本群的订阅："] + ["  |  ".join(row) for row in rows])
         if feature == "unsubscribe":
             if not arguments.strip().isascii() or not arguments.strip().isdecimal():
                 raise UserInputError("用法：取消订阅 <编号>")

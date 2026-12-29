@@ -32,7 +32,14 @@ def text_rows(rows):
         y = sum(p[1] for p in box) / 4
         height = max(p[1] for p in box) - min(p[1] for p in box)
         x = min(p[0] for p in box)
-        group = next((line for line in reversed(lines) if abs(line["y"] - y) < max(5, min(line["height"], height) * 0.45)), None)
+        group = next(
+            (
+                line
+                for line in reversed(lines)
+                if abs(line["y"] - y) < max(5, min(line["height"], height) * 0.45)
+            ),
+            None,
+        )
         if group is None:
             group = {"y": y, "height": height, "parts": []}
             lines.append(group)
@@ -57,7 +64,7 @@ def parse_stats(lines):
         match = NUMBER.search(text)
         # 避免将折行尾部“（重击时 x2）”误识别为派系伤害倍率。
         if match and match["sign"] in {"×", "x", "X"}:
-            tail = text[match.end():].strip()
+            tail = text[match.end() :].strip()
             if not tail or tail.startswith((")", "）")):
                 match = None
         # 容量、段位、循环次数均无正负号，已在上方过滤或仅归入头部。
@@ -73,7 +80,7 @@ def parse_stats(lines):
                     "value": value,
                     "factor": match["sign"] in {"×", "x", "X"},
                     "digits": len(value_text.split(".")[1]) if "." in value_text else 0,
-                    "text": text[match.end():].strip(),
+                    "text": text[match.end() :].strip(),
                 }
             )
             continue
@@ -206,7 +213,9 @@ def weapon_from_header(header, allowed_kinds: set[str] | None = None):
         key = normalize_name(cand)
         if len(key) < 2:
             continue
-        for matched_name, score, _ in process.extract(key, all_names, scorer=fuzz.ratio, score_cutoff=70, limit=15):
+        for matched_name, score, _ in process.extract(
+            key, all_names, scorer=fuzz.ratio, score_cutoff=70, limit=15
+        ):
             for resource_id in domain.names[matched_name]:
                 if kind_ok(resource_id):
                     scores[resource_id] = max(scores.get(resource_id, 0.0), float(score))
@@ -215,7 +224,9 @@ def weapon_from_header(header, allowed_kinds: set[str] | None = None):
         ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
         best_id, best_score = ranked[0]
         second_score = ranked[1][1] if len(ranked) > 1 else 0.0
-        if best_score >= 75 and (len(ranked) == 1 or best_score - second_score >= 8 or best_score >= 88):
+        if best_score >= 75 and (
+            len(ranked) == 1 or best_score - second_score >= 8 or best_score >= 88
+        ):
             return grq.get("Riven", best_id)
 
     raise UserInputError("无法确定武器名称，请保留武器名称并重新截图。")
@@ -274,7 +285,9 @@ class RivenAnalysisService:
                 raise UserInputError("识别到不符合武器类型的词条，请重新截图。")
             direction = coefficient * (-1 if attribute["inverse"] else 1)
             record["positive"] = record["value"] * direction > 0
-            if not attribute["positive" if record["positive"] else "negative"] or (kind == "melee" and attribute["id"] == "Visi" and not record["positive"]):
+            if not attribute["positive" if record["positive"] else "negative"] or (
+                kind == "melee" and attribute["id"] == "Visi" and not record["positive"]
+            ):
                 raise UserInputError("识别到不符合武器类型的词条，请重新截图。")
         positives = sum(r["positive"] for r in records)
         layout = f"{positives}+{len(records) - positives}"
@@ -284,19 +297,33 @@ class RivenAnalysisService:
         available = {a.name.split("（")[0] for a in [*ordinary, *spliced]}
         for record in records:
             name = record["attribute"]["name"]
-            if name not in available and not (kind == "melee" and record["attribute"]["id"] in {"Croni", "Crita"}):
+            if name not in available and not (
+                kind == "melee" and record["attribute"]["id"] in {"Croni", "Crita"}
+            ):
                 raise UserInputError("词条与武器不符，请重新截图。")
         multipliers = self.values.rules["layouts"][layout]
         disposition = self.values.rules["disposition"]
         candidates = []
-        for rank in ([forced_rank] if forced_rank is not None else range(9)):
-            means = [numerical_value(r["attribute"], kind, multipliers[0 if r["positive"] else 1], disposition, rank) for r in records]
-            if all(abs(r["value"] - mean) <= abs(mean) * 0.1 + 0.5 * 10 ** -r["digits"] + 0.00001 for r, mean in zip(records, means)):
+        for rank in [forced_rank] if forced_rank is not None else range(9):
+            means = [
+                numerical_value(
+                    r["attribute"], kind, multipliers[0 if r["positive"] else 1], disposition, rank
+                )
+                for r in records
+            ]
+            if all(
+                abs(r["value"] - mean) <= abs(mean) * 0.1 + 0.5 * 10 ** -r["digits"] + 0.00001
+                for r, mean in zip(records, means)
+            ):
                 candidates.append((rank, means))
         if not candidates:
-            raise UserInputError("数值超出正常范围，请确认截图清晰、词条完整，且不是已装备后的面板。")
+            raise UserInputError(
+                "数值超出正常范围，请确认截图清晰、词条完整，且不是已装备后的面板。"
+            )
         if len(candidates) != 1:
-            raise UserInputError("仅凭图片无法确定强化等级，请发送“分析 满级”或“分析 0级”等并附上图片。")
+            raise UserInputError(
+                "仅凭图片无法确定强化等级，请发送“分析 满级”或“分析 0级”等并附上图片。"
+            )
         rank, means = candidates[0]
         output = []
         entries = []

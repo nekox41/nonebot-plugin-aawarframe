@@ -11,11 +11,13 @@ def paginate(card: Card, *, max_rows: int = 12, max_characters: int = 1000) -> l
         pages, parts, cost = [], [], 0
 
         def flush():
-            page = card.model_copy(update={"parts_board": card.parts_board.model_copy(update={"parts": list(parts)})})
+            page = card.model_copy(
+                update={"parts_board": card.parts_board.model_copy(update={"parts": list(parts)})}
+            )
             pages.append(page)
 
         for part in card.parts_board.parts:
-            chunks = [part.relics[i:i + 48] for i in range(0, len(part.relics), 48)] or [[]]
+            chunks = [part.relics[i : i + 48] for i in range(0, len(part.relics), 48)] or [[]]
             for chunk in chunks:
                 size = len(chunk) + 6
                 if parts and cost + size > 64:
@@ -28,7 +30,13 @@ def paginate(card: Card, *, max_rows: int = 12, max_characters: int = 1000) -> l
         return pages or [card]
     if card.relic_board:
         return [card]
-    if card.trend_board or card.attribute_rows or card.command_names or card.riven_market_board or card.riven_values_board:
+    if (
+        card.trend_board
+        or card.attribute_rows
+        or card.command_names
+        or card.riven_market_board
+        or card.riven_values_board
+    ):
         return [card]
     if card.trader_board:
         return [card]

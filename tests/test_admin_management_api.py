@@ -152,7 +152,9 @@ async def test_subscription_overview_masks_user_ids_and_admin_cancel_is_scoped_t
 ):
     store = SubscriptionStore(tmp_path / "subscriptions.sqlite3")
     first, _ = store.subscribe("bot-1", "qq-group:group1", "1234567890")
-    second, _ = store.subscribe("bot-1", "qq-group:group1", "9876543210", "fissure", {"mode": "normal"})
+    second, _ = store.subscribe(
+        "bot-1", "qq-group:group1", "9876543210", "fissure", {"mode": "normal"}
+    )
     store.set_status(first.id, "目前白天 · 下次黑夜 12-09 02:00")
     runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=store))
     app = create_app(runtime)
@@ -263,18 +265,38 @@ async def test_subscription_create_rejects_whitespace_in_user_id(tmp_path):
 @pytest.mark.asyncio
 async def test_legacy_group_cannot_be_enabled_or_used_for_new_subscriptions(tmp_path):
     handler = AsyncMock(return_value="订阅成功")
-    runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=SimpleNamespace(group_counts=lambda: {}), handle=handler))
+    runtime = make_runtime(
+        tmp_path,
+        subscriptions=SimpleNamespace(
+            store=SimpleNamespace(group_counts=lambda: {}), handle=handler
+        ),
+    )
     runtime.control.set_group("bot-1", "123456789", True)
     app = create_app(runtime)
     listed = await request_json(app, "GET", "/api/groups")
     assert listed.json()["items"] == []
-    changed = await request_json(app, "PUT", "/api/groups", {
-        "bot_id": "bot-1", "group_id": "123456789", "enabled": True,
-    })
+    changed = await request_json(
+        app,
+        "PUT",
+        "/api/groups",
+        {
+            "bot_id": "bot-1",
+            "group_id": "123456789",
+            "enabled": True,
+        },
+    )
     assert changed.status_code == 404
-    created = await request_json(app, "POST", "/api/subscriptions", {
-        "bot_id": "bot-1", "group_id": "123456789", "user_id": "10001", "rule": "夜灵",
-    })
+    created = await request_json(
+        app,
+        "POST",
+        "/api/subscriptions",
+        {
+            "bot_id": "bot-1",
+            "group_id": "123456789",
+            "user_id": "10001",
+            "rule": "夜灵",
+        },
+    )
     assert created.status_code == 404
     handler.assert_not_awaited()
 

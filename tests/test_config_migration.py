@@ -47,9 +47,9 @@ def test_legacy_config_is_imported_once_without_authentication_secrets(tmp_path,
     assert migrated.aawarframe_http_timeout == 21
     assert migrated.aawarframe_riven_passive is True
     stored_path = json.loads(Path("data/aawarframe/bootstrap.json").read_text())["data_dir"]
-    assert (Path(stored_path) if Path(stored_path).is_absolute() else Path.cwd() / stored_path).resolve() == (
-        tmp_path / "custom-data"
-    ).resolve()
+    assert (
+        Path(stored_path) if Path(stored_path).is_absolute() else Path.cwd() / stored_path
+    ).resolve() == (tmp_path / "custom-data").resolve()
 
     assert not (tmp_path / "custom-data" / "admin" / "password").exists()
     report = registry.values["config_migration_report"][0]
@@ -178,6 +178,7 @@ def test_future_config_schema_is_rejected_without_mutating_existing_data(tmp_pat
 
     assert registry.values["app_config"] == (original, 4)
 
+
 @pytest.mark.parametrize(
     "version",
     [True, -1, 1.5, "1.5"],
@@ -198,6 +199,7 @@ def test_malformed_config_schema_version_is_rejected_without_mutation(
         load_runtime_config(registry, Config())
 
     assert registry.values["app_config"] == (original, 3)
+
 
 def test_first_import_reports_ignored_legacy_environment_fields(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -221,6 +223,7 @@ def test_first_import_reports_ignored_legacy_environment_fields(tmp_path, monkey
     assert "alice" not in serialized_report
     assert "secret" not in serialized_report
 
+
 def test_runtime_config_from_legacy_discards_deprecated_cache_and_proxy_fields():
     legacy = Config(
         aawarframe_http_timeout=17,
@@ -235,7 +238,6 @@ def test_runtime_config_from_legacy_discards_deprecated_cache_and_proxy_fields()
     assert current.aawarframe_network_proxy is None
     assert current.aawarframe_worldstate_ttl == 300
     assert current.aawarframe_market_ttl == 60
-
 
 
 def test_schema_one_defaults_theme_without_overwriting_existing_fields(tmp_path, monkeypatch):

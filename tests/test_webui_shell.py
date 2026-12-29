@@ -1,4 +1,5 @@
 """Structural checks for the WebUI shell."""
+
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -54,7 +55,6 @@ def test_controls_have_real_form_and_status_elements():
     for name in ("settings-form", "subscription-form"):
         assert shell.elements[name][0] == "form"
     assert shell.elements["status-message"][1]["role"] == "status"
-
 
 
 def test_preview_theme_is_a_real_select():

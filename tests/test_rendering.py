@@ -1772,7 +1772,11 @@ async def test_theme_switch_keeps_cache_and_inflight_pages_isolated(monkeypatch)
     calls = []
 
     async def render(document, **kwargs):
-        theme = next(name for name in ("relay", "lacuna", "slice") if f'<html lang="zh-CN" data-theme="{name}">' in document)
+        theme = next(
+            name
+            for name in ("relay", "lacuna", "slice")
+            if f'<html lang="zh-CN" data-theme="{name}">' in document
+        )
         calls.append(theme)
         if len(calls) == 1:
             started.set()
@@ -1781,7 +1785,11 @@ async def test_theme_switch_keeps_cache_and_inflight_pages_isolated(monkeypatch)
 
     monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
     renderer = CardRenderer()
-    card = Card(title="长列表", source="fixture", sections=[Section(title="任务", rows=[[str(i)] for i in range(40)])])
+    card = Card(
+        title="长列表",
+        source="fixture",
+        sections=[Section(title="任务", rows=[[str(i)] for i in range(40)])],
+    )
     pages = len(paginate(card))
     assert pages > 1
     task = asyncio.create_task(renderer.render(card))

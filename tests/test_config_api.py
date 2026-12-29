@@ -56,6 +56,7 @@ async def test_card_preview_renders_known_features_and_rejects_unknown_ones(clie
         unknown = await http.get("/api/config/render-preview", params={"feature": "../shared"})
         assert unknown.status_code == 404
 
+
 async def test_runtime_config_api_exposes_safe_migration_report(client):
     runtime, http = client
     runtime.grq.values["config_migration_report"] = (
@@ -95,13 +96,16 @@ async def test_runtime_config_api_persists_and_applies(client):
         assert initial.json()["values"]["network_proxy_configured"] is False
         assert "network_proxy" not in initial.json()["values"]
 
-        saved = await http.put("/api/config", json={
-            "revision": initial.json()["revision"],
-            "http_timeout": 24,
-            "network_proxy": "",
-            "riven_passive": True,
-            "riven_passive_threshold": 0.8,
-        })
+        saved = await http.put(
+            "/api/config",
+            json={
+                "revision": initial.json()["revision"],
+                "http_timeout": 24,
+                "network_proxy": "",
+                "riven_passive": True,
+                "riven_passive_threshold": 0.8,
+            },
+        )
         assert saved.status_code == 200
         assert saved.json()["restart_required"] == []
         assert runtime.config.aawarframe_http_timeout == 24
@@ -118,11 +122,14 @@ async def test_runtime_config_api_persists_and_applies(client):
 async def test_runtime_config_api_marks_restart_required(client):
     runtime, http = client
     async with http:
-        response = await http.put("/api/config", json={
-            "revision": 0,
-            "network_proxy": "http://proxy.example:8080",
-            "render_concurrency": 1,
-        })
+        response = await http.put(
+            "/api/config",
+            json={
+                "revision": 0,
+                "network_proxy": "http://proxy.example:8080",
+                "render_concurrency": 1,
+            },
+        )
         assert response.status_code == 200
         assert set(response.json()["restart_required"]) == {"network_proxy", "render_concurrency"}
 
@@ -175,15 +182,25 @@ async def test_qq_group_switch_api_persists_only_known_groups():
         assert item["number"] is None
         assert item["avatar"] is None
 
-        saved = await client.put("/api/groups", json={
-            "bot_id": "bot-1", "group_id": "qq-group:group-1", "enabled": False,
-        })
+        saved = await client.put(
+            "/api/groups",
+            json={
+                "bot_id": "bot-1",
+                "group_id": "qq-group:group-1",
+                "enabled": False,
+            },
+        )
         assert saved.status_code == 200
         assert runtime.control.groups["bot-1/qq-group:group-1"] is False
 
-        unknown = await client.put("/api/groups", json={
-            "bot_id": "bot-1", "group_id": "qq-group:unknown", "enabled": True,
-        })
+        unknown = await client.put(
+            "/api/groups",
+            json={
+                "bot_id": "bot-1",
+                "group_id": "qq-group:unknown",
+                "enabled": True,
+            },
+        )
         assert unknown.status_code == 404
 
 
@@ -219,9 +236,7 @@ async def test_latest_release_api_compares_versions_and_caches(monkeypatch):
             return FakeResponse()
 
     real_client = httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(
-            SimpleNamespace(grq=SimpleNamespace())
-        )),
+        transport=httpx.ASGITransport(app=create_app(SimpleNamespace(grq=SimpleNamespace()))),
         base_url="http://127.0.0.1",
     )
     monkeypatch.setattr(httpx, "AsyncClient", FakeGithubClient)
@@ -250,15 +265,12 @@ async def test_webui_rejects_dns_rebinding_and_cross_origin_requests():
         )
         assert cross_origin.status_code == 403
 
+
 async def test_runtime_config_api_rejects_stale_revisions(client):
     runtime, http = client
     async with http:
-        first = await http.put(
-            "/api/config", json={"revision": 0, "http_timeout": 25}
-        )
-        stale = await http.put(
-            "/api/config", json={"revision": 0, "http_timeout": 40}
-        )
+        first = await http.put("/api/config", json={"revision": 0, "http_timeout": 25})
+        stale = await http.put("/api/config", json={"revision": 0, "http_timeout": 40})
 
         assert first.status_code == 200
         assert first.json()["revision"] == 1
@@ -288,9 +300,7 @@ async def test_omitting_proxy_from_config_update_preserves_existing_secret(clien
     proxy = "http://alice:secret@proxy.example:8080"
     runtime.config = RuntimeConfig(aawarframe_network_proxy=proxy)
     async with http:
-        response = await http.put(
-            "/api/config", json={"revision": 0, "http_timeout": 22}
-        )
+        response = await http.put("/api/config", json={"revision": 0, "http_timeout": 22})
 
         assert response.status_code == 200
         assert str(runtime.config.aawarframe_network_proxy).startswith(proxy)
@@ -307,9 +317,7 @@ async def test_config_reset_restores_one_group_without_touching_other_groups(cli
         aawarframe_riven_passive_cooldown=120,
     )
     async with http:
-        reset = await http.post(
-            "/api/config/reset", json={"revision": 0, "group": "riven"}
-        )
+        reset = await http.post("/api/config/reset", json={"revision": 0, "group": "riven"})
 
         assert reset.status_code == 200
         assert reset.json()["restart_required"] == []
@@ -329,7 +337,6 @@ async def test_config_reset_restores_one_group_without_touching_other_groups(cli
         assert runtime.config.aawarframe_network_proxy is None
 
 
-
 async def test_theme_preview_save_and_reset_are_independent(client):
     runtime, http = client
     async with http:
@@ -341,9 +348,14 @@ async def test_theme_preview_save_and_reset_are_independent(client):
         assert runtime.renderer.theme == "lacuna"
         invalid = await http.get("/api/config/render-preview", params={"theme": "../private"})
         assert invalid.status_code == 422
-        saved = await http.put("/api/config", json={
-            "revision": 0, "render_theme": "slice", "qq_native_keyboard": True,
-        })
+        saved = await http.put(
+            "/api/config",
+            json={
+                "revision": 0,
+                "render_theme": "slice",
+                "qq_native_keyboard": True,
+            },
+        )
         assert saved.status_code == 200
         assert saved.json()["restart_required"] == []
         assert runtime.renderer.theme == "slice"
