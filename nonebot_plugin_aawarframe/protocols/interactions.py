@@ -112,7 +112,7 @@ def _keyboard(runtime, scope: Scope, options):
         rows.append(
             {
                 "id": token,
-                "render_data": {"label": label[:10], "style": 1},
+                "render_data": {"label": label[:10], "visited_label": label[:10], "style": 1},
                 "action": {
                     "type": 1,
                     "data": token,
@@ -279,9 +279,13 @@ def _event_scope(bot, event):
     app = str(bot.bot_info.id)
     if event.application_id != app or event.version != 1 or not event.event_id:
         return None
+    # Bot.send routes InteractionCreateEvent using the target ID fields, rather
+    # than chat_type. Reject any conflicting target before a scoped action.
+    if event.channel_id or event.guild_id:
+        return None
     if event.chat_type == 1 and event.group_openid and event.group_member_openid:
         return app, str(bot.self_id), "qq-group:" + event.group_openid, event.group_member_openid
-    if event.chat_type == 2 and event.user_openid:
+    if event.chat_type == 2 and event.user_openid and not event.group_openid:
         return app, str(bot.self_id), None, event.user_openid
     return None
 

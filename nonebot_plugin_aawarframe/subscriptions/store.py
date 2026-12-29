@@ -665,7 +665,9 @@ class SubscriptionStore:
                 )
             }
 
-    def finish_group(self, items: list[Delivery], now: datetime, *, error="", skipped=False):
+    def finish_group(
+        self, items: list[Delivery], now: datetime, *, error="", skipped=False, delivery_note=""
+    ):
         """同一次群发送在一个事务中回执，已取消或重新领取的行不受影响。"""
         with self.lock, self.db:
             for item in self.live_claims(items, now):
@@ -673,11 +675,12 @@ class SubscriptionStore:
                     self._fail(item.id, item.attempts, now, error)
                 else:
                     self.db.execute(
-                        "UPDATE subscription_deliveries SET status=?,sent_at=?,last_error=NULL "
+                        "UPDATE subscription_deliveries SET status=?,sent_at=?,last_error=? "
                         "WHERE id=?",
                         (
                             "skipped" if skipped else "sent",
                             None if skipped else now.timestamp(),
+                            None if skipped else (delivery_note[:200] or None),
                             item.id,
                         ),
                     )

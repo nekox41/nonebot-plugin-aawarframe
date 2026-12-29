@@ -21,7 +21,7 @@ jobs:
       - name: Prepare verified offline resource snapshot
         run: python scripts/build_resources.py --build
       - name: Ruff lint
-        run: ruff check nonebot_plugin_aawarframe scripts tests
+        run: ruff check aawarframe_browser_cli.py nonebot_plugin_aawarframe scripts tests
       - name: Check formatting of changed Python files
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -44,7 +44,7 @@ jobs:
           else
             echo "No changed Python files to format-check."
           fi
-      - run: python -m compileall -q nonebot_plugin_aawarframe scripts tests
+      - run: python -m compileall -q aawarframe_browser_cli.py nonebot_plugin_aawarframe scripts tests
       - name: Check WebUI JavaScript syntax
         run: node --check nonebot_plugin_aawarframe/admin/static/app.js
       - run: python -m pytest -n 2 --dist loadfile --durations=10 -q
@@ -53,3 +53,16 @@ jobs:
           mkdir -p dist/ci
           python -m build --sdist --wheel --outdir dist/ci
           python -m twine check dist/ci/*
+      - name: Smoke test standalone installer from built wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/aawf-cli-smoke"
+          "$RUNNER_TEMP/aawf-cli-smoke/bin/python" -m pip install --no-deps dist/ci/*.whl
+          "$RUNNER_TEMP/aawf-cli-smoke/bin/aawarframe-install-browser" --help
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile
+
+          archive, = Path("dist/ci").glob("*.tar.gz")
+          with tarfile.open(archive) as source:
+              assert any(name.endswith("/aawarframe_browser_cli.py") for name in source.getnames())
+          PY

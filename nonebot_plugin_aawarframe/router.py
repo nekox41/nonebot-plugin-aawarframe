@@ -14,6 +14,7 @@ import sys
 from collections import OrderedDict
 from dataclasses import replace
 from datetime import datetime, timezone
+from enum import IntEnum
 from pathlib import Path
 from time import monotonic
 
@@ -266,6 +267,13 @@ SEND_SLOTS = 8
 SEND_TIMEOUT = 20
 
 
+class DeliveryOutcome(IntEnum):
+    SKIPPED = 0
+    SENT = 1
+    TEXT_WITHOUT_MENTIONS = 2
+    PARTIAL_MENTIONS = 3
+
+
 def _now():
     return datetime.now(timezone.utc)
 
@@ -278,7 +286,7 @@ def _mentions(members, kind):
         yield MessageSegment.at(user)
 
 
-async def deliver(bot: Bot, item, *, group=None, bodies=None) -> bool:
+async def deliver(bot: Bot, item, *, group=None, bodies=None) -> DeliveryOutcome:
     """仅在同一个事件内共享正文；提及和原生消息始终独立构造。"""
     service = get_runtime().subscriptions
     members = group if group is not None else [item]
@@ -288,18 +296,18 @@ async def deliver(bot: Bot, item, *, group=None, bodies=None) -> bool:
         or not group_allowed(bot_id, target)
         or not service.store.live_claims(members, _now())
     ):
-        return False
+        return DeliveryOutcome.SKIPPED
 
     if target.startswith("qq-group:"):
         from nonebot.adapters.qq.exception import ActionFailed
 
-        from .protocols.qq import group_notice, reserve_active
+        from .protocols.qq import group_notice, has_valid_member_id, plain_notice, reserve_active
 
         # Group subscriptions use one atomic native Markdown message, containing
         # exact member mentions. No material upload or duplicate image message.
         live = service.store.live_claims(members, _now())
         if not live or not group_allowed(bot_id, target):
-            return False
+            return DeliveryOutcome.SKIPPED
         reserve_active(str(bot_id), target)
         safe = item
         if item.kind == "market_user" and " · 新卖单价格 " not in item.detail:
@@ -322,13 +330,16 @@ async def deliver(bot: Bot, item, *, group=None, bodies=None) -> bool:
                 if exc.code not in (304036, 40034127):
                     raise
                 if not service.store.live_claims(live, _now()) or not group_allowed(bot_id, target):
-                    return False
+                    return DeliveryOutcome.SKIPPED
                 reserve_active(str(bot_id), target)
                 await bot.send_to_group(
                     group_openid=target.removeprefix("qq-group:"),
-                    message=notice.title + "\n" + notice.detail,
+                    message=plain_notice(notice),
                 )
-        return True
+                return DeliveryOutcome.TEXT_WITHOUT_MENTIONS
+        if not all(has_valid_member_id(member.user_id) for member in live):
+            return DeliveryOutcome.PARTIAL_MENTIONS
+        return DeliveryOutcome.SENT
 
     if bodies is None:
         body = await service.event_body(item, _now())
@@ -341,13 +352,13 @@ async def deliver(bot: Bot, item, *, group=None, bodies=None) -> bool:
         for number, page in enumerate(convert(body, kind)):
             live = service.store.live_claims(members, _now())
             if not live or not group_allowed(bot_id, target):
-                return False
+                return DeliveryOutcome.SKIPPED
             if number == 0:
                 mentions = Message(_mentions(live, kind))
                 if mentions:
                     page = convert(mentions, kind)[0] + page
             await bot.send_to_channel(channel_id=target.removeprefix("qq-channel:"), message=page)
-    return True
+    return DeliveryOutcome.SENT
 
 
 async def _send_group(bot, group, store, bodies):
@@ -357,7 +368,13 @@ async def _send_group(bot, group, store, bodies):
         logger.warning("订阅通知发送失败：%s", type(exc).__name__)
         store.finish_group(group, _now(), error=type(exc).__name__)
     else:
-        store.finish_group(group, _now(), skipped=not sent)
+        delivery_note = {
+            DeliveryOutcome.TEXT_WITHOUT_MENTIONS: "QQ Markdown 被拒绝：普通文本已发送，未提及订阅成员",
+            DeliveryOutcome.PARTIAL_MENTIONS: "部分订阅成员 OpenID 无效，未能完整提及",
+        }.get(sent, "")
+        if delivery_note:
+            logger.warning("订阅通知降级：%s", delivery_note)
+        store.finish_group(group, _now(), skipped=not sent, delivery_note=delivery_note)
 
 
 async def notifications():

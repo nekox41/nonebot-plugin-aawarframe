@@ -28,7 +28,6 @@ QQ 原生发送、消息计数和互动集中在适配器边界；查询逻辑�
 nonebot_plugin_aawarframe/
 ├── __init__.py       插件入口和元数据
 ├── router.py         消息入口、命令分发和平台转换
-├── media_qq.py       QQ 图片读取
 ├── media_qq.py       QQ 官方图片读取
 ├── admin/            管理台和访问控制
 ├── commands/         命令解析与分发
