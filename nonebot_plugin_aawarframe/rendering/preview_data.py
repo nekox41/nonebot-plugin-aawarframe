@@ -205,12 +205,12 @@ PREVIEW_CARDS: dict[str, Card] = {
         ),
     ),
     "market": _card(
-        "Warframe Market · Prime 战甲",
+        "压迫点 Prime",
         market_board=MarketBoard(
-            name="Saryn Prime",
+            name="压迫点 Prime",
             image="",
-            rank=30,
-            max_rank=30,
+            rank=8,
+            max_rank=10,
             sell=[
                 Order(
                     id="sell-1",
@@ -343,12 +343,12 @@ PREVIEW_CARDS: dict[str, Card] = {
         ),
     ),
     "trend": _card(
-        "Saryn Prime 成交趋势",
+        "压迫点 Prime 成交趋势",
         trend_board=TrendBoard(
-            name="Saryn Prime",
-            rank=30,
-            max_rank=30,
-            subtype="Prime 战甲",
+            name="压迫点 Prime",
+            rank=8,
+            max_rank=10,
+            subtype="",
             periods=[
                 TrendPeriod(
                     title="近 7 天",
@@ -482,7 +482,8 @@ PREVIEW_CARDS: dict[str, Card] = {
             message="",
             groups=[
                 TraderGroup(
-                    name="武器", items=[TraderItem(name="棱晶布拉顿", ducats=500, credits=300000)]
+                    name="武器",
+                    items=[TraderItem(name="棱晶·葛拉卡达", ducats=500, credits=300000)],
                 ),
                 TraderGroup(
                     name="Mod", items=[TraderItem(name="压迫点 Prime", ducats=350, credits=150000)]

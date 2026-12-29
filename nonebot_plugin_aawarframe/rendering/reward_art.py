@@ -16,6 +16,8 @@ from time import time
 from PIL import Image
 
 from ..grq.normalizer import normalize_name
+from ..infrastructure.cache import AsyncTTLCache
+from ..models.common import Snapshot
 
 ART_COLUMNS = frozenset(
     (
@@ -141,9 +143,9 @@ def exact_item(grq, key):
         resource = grq.get("Items", preferred[key], "game.ref")
         if resource:
             return resource
-    index = grq.domains["Items"]
     if key.startswith("/Lotus/"):
         return grq.get("Items", key, "game.ref")
+    index = grq.domains["Items"]
     # "3 × Fieldron" and "Fieldron ×3" are count decoration, not item names.
     key = re.sub(r"^\s*\d+[\d,]*\s*[×x]\s*|\s*[×x]\s*\d+[\d,]*\s*$", "", key)
     ids = index.names.get(normalize_name(key), ())
@@ -174,11 +176,22 @@ def thumbnail(uri):
     return buf.getvalue() if buf.tell() <= MAX_FILE else b""
 
 
+class Artwork(dict):
+    """A render may use available images while other known assets are being prepared."""
+
+    incomplete = False
+
+
 class RewardArtwork:
-    def __init__(self, grq, images, directory: Path):
+    def __init__(self, grq, images, directory: Path, *, wait_seconds: float | None = None):
         self.grq, self.images, self.directory = grq, images, directory
         self.limit = asyncio.Semaphore(4)
         self.io_lock = asyncio.Lock()
+        self.wait_seconds = wait_seconds
+        # Preserve a slow fetch+resize+atomic write when an individual page
+        # stops waiting. Independent cards requesting the same file join it.
+        self.assets = AsyncTTLCache[Snapshot](86400, 0, max_entries=128)
+        self.max_pending = 128
 
     def localize(self, name):
         item = exact_item(self.grq, name)
@@ -222,6 +235,19 @@ class RewardArtwork:
                 result[label] = "data:image/webp;base64," + direct
                 return
             resource = await asyncio.to_thread(exact_item, self.grq, key)
+            if (
+                key.startswith("/Lotus/")
+                and key.casefold().endswith("blueprint")
+                and (
+                    not resource
+                    or resource.metadata.get("imageName", "").lower() in ("", "blueprint.png")
+                )
+            ):
+                from ..localization.relics import blueprint_product
+
+                product = await asyncio.to_thread(blueprint_product, self.grq, key, recipe=resource)
+                if product:
+                    resource = product
             if not resource and key.endswith("蓝图"):
                 # Show the exact underlying part as artwork, never change the blueprint label.
                 resource = await asyncio.to_thread(
@@ -249,26 +275,54 @@ class RewardArtwork:
                 ).hexdigest()
                 + ".webp"
             )
-            data = await asyncio.to_thread(self._read, path)
-            if not data:
-                async with self.limit:
-                    data = await asyncio.to_thread(thumbnail, await self.images.get(resource))
+            if path not in self.assets.pending and len(self.assets.pending) >= self.max_pending:
+                result.incomplete = True
+                return
+            retry = [86400]
+
+            async def prepare():
+                data = await asyncio.to_thread(self._read, path)
                 if not data:
-                    return
-                try:
-                    async with self.io_lock:
-                        await asyncio.to_thread(self._save, path, data)
-                except OSError:
-                    pass
-            result[label] = "data:image/webp;base64," + base64.b64encode(data).decode("ascii")
+                    try:
+                        async with self.limit:
+                            original = await self.images.get(resource)
+                            data = await asyncio.to_thread(thumbnail, original) if original else b""
+                    except (OSError, ValueError, TimeoutError, Image.DecompressionBombError):
+                        data = b""
+                    if data:
+                        try:
+                            async with self.io_lock:
+                                await asyncio.to_thread(self._save, path, data)
+                        except OSError:
+                            pass
+                if not data:
+                    # Transport/malformed response: retry shortly, not every
+                    # render. Per-origin 404 is separately cached by ItemImages.
+                    retry[0] = 45
+                return Snapshot(data=bytes(data or b""), source="item-thumbnail")
+
+            raw = (await self.assets.get(path, prepare, ttl=lambda: retry[0])).data
+            if raw:
+                result[label] = "data:image/webp;base64," + base64.b64encode(raw).decode("ascii")
+            else:
+                result.incomplete = True
         except (OSError, ValueError, Image.DecompressionBombError):
             return
 
     async def collect(self, card):
-        result = {}
+        result = Artwork()
+        keys = item_keys(card)
+        # Allow an uncached single-item query to finish a normal remote read.
+        # Large boards degrade promptly; their in-flight downloads keep warming disk.
+        budget = (
+            self.wait_seconds if self.wait_seconds is not None else 15.0 if len(keys) <= 4 else 6.0
+        )
         try:
-            async with asyncio.timeout(3.5):
-                await asyncio.gather(*(self._one(k, v, result) for k, v in item_keys(card)))
+            async with asyncio.timeout(budget):
+                await asyncio.gather(*(self._one(k, v, result) for k, v in keys))
         except TimeoutError:
-            pass
+            result.incomplete = True
         return result
+
+    async def close(self):
+        await self.assets.close()

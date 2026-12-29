@@ -101,7 +101,6 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
     if hasattr(runtime, "weekly_report"):
         add("weekly_report", runtime.weekly_report.query)
 
-
     # Resolve one actual tradable Market catalog entry, then reuse it for
     # orders and sales statistics so the generated files are reproducible.
     market_query = None

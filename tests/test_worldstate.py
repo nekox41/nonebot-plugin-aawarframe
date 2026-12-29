@@ -56,10 +56,14 @@ def test_invalid_record_does_not_discard_other_records(worldstate):
 
 
 def test_clan_rewards_are_immutable(worldstate):
+    start = NOW.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=NOW.weekday())
+    week = (start - datetime(2014, 2, 10, tzinfo=timezone.utc)).days // 7
+    for index, record in enumerate(worldstate["WeeklyVaultBonusRewards"]):
+        record["WeekCount"] = week + index
     original = deepcopy(worldstate)
     snapshot = Snapshot(data=worldstate, source="fixture")
-    assert build_clan(snapshot).sections[0].rows[0][:2] == ["Endo", "100"]
-    assert build_clan(snapshot).sections[0].rows[0][:2] == ["Endo", "100"]
+    assert build_clan(snapshot, NOW).sections[0].rows[0][:2] == ["Endo", "100"]
+    assert build_clan(snapshot, NOW).sections[0].rows[0][:2] == ["Endo", "100"]
     assert worldstate == original
 
 

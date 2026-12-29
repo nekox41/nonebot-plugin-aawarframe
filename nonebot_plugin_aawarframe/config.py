@@ -3,11 +3,20 @@
 import json
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import AfterValidator, BaseModel, Field, HttpUrl
 
 RenderTheme = Literal["relay", "lacuna", "slice"]
+
+
+def unique_prewarm_themes(themes: list[RenderTheme]) -> list[RenderTheme]:
+    return list(dict.fromkeys(themes))
+
+
+PrewarmThemes = Annotated[
+    list[RenderTheme], Field(max_length=12), AfterValidator(unique_prewarm_themes)
+]
 
 
 class Config(BaseModel):
@@ -22,6 +31,8 @@ class Config(BaseModel):
     aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_render_theme: RenderTheme = "lacuna"
+    aawarframe_weekly_prewarm_enabled: bool = True
+    aawarframe_weekly_prewarm_themes: PrewarmThemes = Field(default_factory=list)
     aawarframe_qq_native_keyboard: bool = False
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
@@ -48,6 +59,8 @@ class RuntimeConfig(BaseModel):
     aawarframe_config_schema_version: int = 2
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
     aawarframe_render_theme: RenderTheme = "lacuna"
+    aawarframe_weekly_prewarm_enabled: bool = True
+    aawarframe_weekly_prewarm_themes: PrewarmThemes = Field(default_factory=list)
     aawarframe_qq_native_keyboard: bool = False
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False

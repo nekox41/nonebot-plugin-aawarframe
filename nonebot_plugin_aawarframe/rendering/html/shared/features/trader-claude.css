@@ -15,3 +15,6 @@
 .trader-cost>div:first-child dd{color:var(--gold);}
 :root[data-theme=slice] .trader-stall{border:0;border-bottom:5px solid var(--accent);background:var(--soft);}
 :root[data-theme=relay] .trader-cost{border-top-style:dashed;}
+/* A lone offer is a horizontal price ticket rather than half an empty shelf. */
+.trader-stall:only-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);align-items:center;gap:18px;}
+.trader-stall:only-child .trader-cost{border:0;border-inline-start:2px solid var(--line);padding:0 0 0 18px;margin:0;}

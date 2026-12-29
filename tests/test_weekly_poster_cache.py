@@ -143,3 +143,29 @@ async def test_partial_art_is_not_pinned(monkeypatch, tmp_path):
     await r.render(c)
     assert not list(tmp_path.glob("*.jpg"))
     await r.close()
+
+
+async def test_dispatch_crosses_reset_while_chromium_was_rendering(monkeypatch):
+    from types import SimpleNamespace
+
+    from nonebot_plugin_aawarframe.commands import router
+
+    seen = []
+    clock = [datetime(2027, 1, 3, 23, 59, 59, tzinfo=UTC)]
+
+    class Service:
+        def now(self):
+            return clock[0]
+
+        async def query(self):
+            seen.append(clock[0])
+            return sample(clock[0])
+
+    async def response(card, runtime):
+        clock[0] = datetime(2027, 1, 4, 0, 0, 2, tzinfo=UTC)
+        return card.rotation_expiry
+
+    monkeypatch.setattr(router, "get_runtime", lambda: SimpleNamespace(weekly_report=Service()))
+    monkeypatch.setattr(router, "response", response)
+    assert await router.dispatch("weekly_report") == datetime(2027, 1, 11, tzinfo=UTC)
+    assert len(seen) == 2

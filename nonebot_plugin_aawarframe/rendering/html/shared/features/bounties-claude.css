@@ -9,8 +9,8 @@
 .bounty-rewards{width:100%;table-layout:fixed}.bounty-rewards th:first-child{width:31%}.bounty-rewards th:nth-child(2){width:10%}
 .bounty-rewards td:first-child{font-weight:700}.bounty-rewards .item-art{width:65px;height:65px;flex:0 0 65px;object-fit:contain}
 .bounty-rewards th,.bounty-rewards td{padding:10px 6px}.bounty-rewards tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 38%,var(--paper))}
-.bounty-odds{position:relative;display:inline-block;padding-bottom:8px;width:100%;font-weight:650;color:var(--green);font-variant-numeric:tabular-nums}
-.bounty-odds::after{content:"";position:absolute;inset:auto 0 0;height:4px;background:linear-gradient(to right,var(--green) var(--chance),var(--line) var(--chance));border-radius:3px}
+.bounty-rewards td.bounty-odds{position:relative;padding-bottom:12px;font-weight:650;color:var(--green);font-variant-numeric:tabular-nums}
+.bounty-odds::after{content:"";position:absolute;inset:auto 6px 4px;height:4px;background:linear-gradient(to right,var(--green) var(--chance),var(--line) var(--chance));border-radius:3px}
 .bounty-no-drop{color:var(--muted)}
 .bounty-locations{margin-top:22px}.bounty-location{display:grid;grid-template-columns:185px minmax(0,1fr);gap:12px;align-items:baseline;padding:12px 0;border-top:2px solid var(--line)}
 .bounty-location>strong{font-size:33px;color:var(--accent-strong)}

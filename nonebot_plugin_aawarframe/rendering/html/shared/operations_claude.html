@@ -5,8 +5,12 @@
   {% if board.remaining or board.expiry %}
   <div class="operation-hero__top">
     <div class="operation-countdown">
+      {% if board.kind == 'archon' and board.expiry %}
+      <strong>{{ (board.expiry | beijing).strftime('%m-%d %H:%M') }}</strong><span>刷新</span>
+      {% else %}
       {% if board.remaining %}<strong>{{ board.remaining }}</strong>{% else %}<strong>—</strong>{% endif %}
       {% if board.expiry %}<span>{{ (board.expiry | beijing).strftime('%m-%d %H:%M') }} 刷新</span>{% endif %}
+      {% endif %}
     </div>
   </div>
   {% endif %}

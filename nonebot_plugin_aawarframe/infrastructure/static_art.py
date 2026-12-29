@@ -29,8 +29,8 @@ def public_asset(url):
     if u.scheme != "https" or u.query or u.fragment or u.username or u.password:
         return False
     return (
-        (u.netloc, u.path.split("/", 2)[1] if u.path.startswith("/") else "")
-        in {("cdn.warframestat.us", "img"), ("warframe.market", "static")}
+        (u.netloc == "cdn.warframestat.us" and u.path.startswith("/img/"))
+        or (u.netloc == "warframe.market" and u.path.startswith("/static/assets/"))
         or u.netloc == "raw.githubusercontent.com"
         and u.path.startswith("/WFCD/warframe-items/")
     )

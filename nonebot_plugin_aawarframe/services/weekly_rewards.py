@@ -112,13 +112,17 @@ def circuit_rows(snapshot, now):
     return rows, art
 
 
-def clan_rows(data):
-    path = data.get("BonusRegion", "")
-    place = (
+def clan_region_name(path: str) -> str:
+    # DeepSpace is the public export identifier for Veil Proxima.
+    return (
         "面纱比邻星"
         if path.endswith("/DeepSpace")
         else node_info(path).get("systemName") or item_name(path)
     )
+
+
+def clan_rows(data):
+    place = clan_region_name(data.get("BonusRegion", ""))
     rows, art = ([[place]] if place and (re.search(r"[\u3400-\u9fff]", place)) else []), {}
     for r in data.get("Rewards", []):
         ref = r["Reward"]
@@ -172,15 +176,18 @@ DESCENDIA_REPORTS = {
 }
 
 
-def descent_rows(start, dated_floors, localize):
+def descent_rows(start, dated_floors, localize, *, complete=False):
     groups = [[], []]
     for _, pair in sorted(dated_floors.items()):
         for idx, entry in enumerate(pair):
             if entry:
                 groups[idx].append(entry)
     evidence = DESCENDIA_REPORTS.get(start.date().isoformat())
-    if evidence:
-        groups = [v or evidence[key] for v, key in zip(groups, ("normal", "steel"))]
+    if evidence and not complete and evidence.get("normal") and evidence.get("steel"):
+        # A partial floor table and a community aggregate are differently scoped
+        # observations of the same rewards. Never add them together or silently
+        # replace only one complete route with a known-incomplete total.
+        groups = [evidence["normal"], evidence["steel"]]
     rows, art = [], {}
     for mode, entries in zip(("普通", "钢铁"), groups):
         sums = {}

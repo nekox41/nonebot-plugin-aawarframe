@@ -26,3 +26,11 @@
 .grade-D,.grade-E,.grade-F{color:var(--red);}
 :root[data-theme=slice] .analysis-plate{border:0;border-top:5px solid var(--accent);background:var(--soft);}
 :root[data-theme=slice] .analysis-plate--negative{border-color:var(--red);}
+
+/* Endpoint brackets show a closed interval without implying a common scale for different stats. */
+.range-bracket{display:inline-grid;grid-template-columns:auto auto auto;align-items:baseline;justify-content:end;max-width:100%;gap:4px;border-bottom:2px solid currentColor;padding:0 4px 3px;position:relative;}
+.range-bracket::before,.range-bracket::after{content:"";width:2px;height:6px;position:absolute;bottom:-1px;background:currentColor;}
+.range-bracket::before{left:0;}.range-bracket::after{right:0;}
+.range-bracket i{font-style:normal;color:var(--muted);font-size:.76em;}
+.range-bracket span{min-width:0;overflow-wrap:anywhere;}
+.range-unknown{color:var(--muted);font-weight:450;}

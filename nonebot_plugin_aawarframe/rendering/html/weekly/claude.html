@@ -24,7 +24,7 @@
         <article class="almanac-day">{% if day|length == 5 and day[2] == '-' and day[:2].isdigit() and day[3:].isdigit() %}<time datetime="1999-{{ day }}">{{ day[3:] }}</time>{% else %}<time>{{ day }}</time>{% endif %}<div>
         {% for _, kind, value in events %}
         {% if kind.startswith('奖励') %}<div class="calendar-event"><small>{{ kind.split(' · ')[-1] }}</small><ul class="calendar-loot">{% for name in value.splitlines() %}{{ reward(name) }}{% endfor %}</ul></div>
-        {% else %}<div class="calendar-event"><small>{{ kind }}</small><strong>{{ value }}</strong></div>{% endif %}
+        {% else %}<div class="calendar-event"><small>{{ kind }}</small><strong>{{ '任务说明暂缺' if value.startswith('任务说明暂缺：') else value }}</strong></div>{% endif %}
         {% endfor %}</div></article>
       {% endfor %}</div>
     {% elif clan or steel %}

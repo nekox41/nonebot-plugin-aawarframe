@@ -43,7 +43,7 @@
           <td><span class="item-label">{{ icon(reward.name, card) }}<span>{{ reward.name }}</span></span></td><td class="number">{{ reward.quantity }}</td>
           {% for stage in range(stage_count) %}
           {% set chance = reward.chances[stage] if stage < reward.chances | length else none %}
-          <td class="number">{% if chance is not none %}<span class="bounty-odds" style="--chance:{{ [0, [100, chance * 100] | min] | max }}%">{{ '%.2f%%' | format(chance * 100) }}</span>{% else %}<span class="bounty-no-drop">—</span>{% endif %}</td>
+          {% if chance is not none %}<td class="number bounty-odds" style="--chance:{{ [0, [100, chance * 100] | min] | max }}%">{{ '%.2f%%' | format(chance * 100) }}</td>{% else %}<td class="number">—</td>{% endif %}
           {% endfor %}
         </tr>
         {% endfor %}

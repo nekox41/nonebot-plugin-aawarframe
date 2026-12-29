@@ -6,7 +6,7 @@
   {% if card.attribute_rows %}
   <dl class="attribute-codex">
     {% for short, name in card.attribute_rows %}
-    <div><dt>{{ short }}</dt><dd>{{ name }}</dd></div>
+    <div><dt>{% for alias in short.split(' / ') %}<span>{{ alias }}</span>{% endfor %}</dt><dd>{{ name }}</dd></div>
     {% endfor %}
   </dl>
   {% else %}

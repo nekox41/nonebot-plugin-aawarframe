@@ -17,6 +17,17 @@ PREFIX = "/Lotus/Language/Conquest/"
 
 def modifier_row(category: str, key: str, identifier: str) -> list[str]:
     name, description = translate(key), translate(key + "_Desc")
+    # Update 44 official Chinese patch defines 咫尺之限 (-50% ability range).
+    # The 2026-12-28 official WorldState RangeDebuff identifier matches the
+    # four modifiers in the same week's public tracker. Keep the normal
+    # resource lookup preferred once updated local language data arrives.
+    # https://forums.warframe.com/topic/1524187-更新-44：《narin-的冰刃》/
+    # https://warframe.today/deep-archimedea-guide/
+    if key == PREFIX + "PersonalMod_RangeDebuff":
+        if name == key:
+            name = "咫尺之限"
+        if description == key + "_Desc":
+            description = "技能范围降低 50%。"
     # 语言字典中的伤害图标为游戏标记，不是 HTML，也不应直接显示给用户。
     description = re.sub(r"<DT_[A-Z_]+>|\|(?:OPEN|CLOSE)_COLOR\|", "", description)
     if description == key + "_Desc":
@@ -107,9 +118,17 @@ def build_archimedea(snapshot: Snapshot, kind: str, now: datetime | None = None)
             notes = ["此任务难度配置暂缺。"]
         else:
             notes = [] if rows else ["无额外条件。"]
+        # The lab Defense variant is Mirror Defense, not Höllvania Defense.
+        # Official Deep Archimedea notes list its mirror-defense deviations:
+        # https://www.warframe.com/en/patch-notes/pc/35-5-3
+        mission_name = (
+            "镜像防御"
+            if kind == "CT_LAB" and mission.mission_type == "MT_DEFENSE"
+            else translate(mission.mission_type)
+        )
         card.sections.append(
             Section(
-                title=f"{number}. {translate(mission.mission_type)} · {translate(mission.faction)}",
+                title=f"{number}. {mission_name} · {translate(mission.faction)}",
                 columns=["类型", "条件", "说明"],
                 rows=rows,
                 notes=notes,

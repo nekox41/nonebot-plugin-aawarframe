@@ -3,15 +3,22 @@
 import asyncio
 import json
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from ..infrastructure.atomic_file import write_atomic
 from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, DataStatus, Section, Snapshot, utcnow
-from ..models.worldstate import parse_date
+from ..models.worldstate import (
+    CalendarDay,
+    ConquestMission,
+    NightwaveChallenge,
+    VaultReward,
+    parse_date,
+)
 from .archimedea import build_archimedea
-from .nightwave import build_nightwave
+from .nightwave import build_nightwave, challenge_group
 from .operations import build_sortie
 from .steel_path import build_steel_path
 from .weekly import week_bounds
@@ -41,16 +48,16 @@ def summarize(title, source):
     if title == "执刑官猎杀":
         b = source.operation_board
         if b:
-            if b.reward:
-                rows.append([b.reward])
+            rows.append([b.reward or "源力石类型暂缺"])
+            if b.reward and "暂缺" not in b.reward:
                 art[b.reward] = {
                     "琥珀执刑官源力石": "Amber Archon Shard",
                     "深红执刑官源力石": "Crimson Archon Shard",
                     "蔚蓝执刑官源力石": "Azure Archon Shard",
                 }.get(b.reward, b.reward)
-            missions = [t.mission for t in b.tasks if t.number in (1, 2)]
-            if missions:
-                rows.append([" → ".join(missions)])
+            missions = {t.number: t.mission for t in b.tasks if t.number in (1, 2)}
+            # Preserve the real ordinal even if the first mission failed to parse.
+            rows.append([" → ".join(missions.get(i) or "任务暂缺" for i in (1, 2))])
     elif title in {"时光科研", "深层科研"}:
         for sec in source.sections:
             # Global risks/deviations; the player's gear and individual loadout do not belong here.
@@ -58,15 +65,31 @@ def summarize(title, source):
                 continue
             # Each condition is a typed chip. Keep hierarchy and a human-sized display line.
             mission = sec.title.partition(" · ")[0]
-            if title == "深层科研" and mission.endswith(". 防御"):
-                mission = mission.removesuffix("防御") + "镜像防御"
-            rows.append([mission, *(category + "：" + name for category, name, *_ in sec.rows)])
+            if re.search(r"(?:^|\s)MT_[A-Z_]+$", mission):
+                mission = mission.rsplit(" ", 1)[0] + " 任务类型暂缺"
+            rows.append(
+                [
+                    mission,
+                    *(
+                        category
+                        + "："
+                        + (name if re.search(r"[\u3400-\u9fff]", name) else "条件名称暂缺")
+                        for category, name, *_ in sec.rows
+                    ),
+                ]
+            )
     elif title == "午夜电波":
         for sec in source.sections:
             if sec.title in {"每周任务", "精英每周任务"}:
                 for r in sec.rows:
                     if r[-1] != "常驻":
-                        rows.append([r[0], r[1], r[2] + " 声望"])
+                        rows.append(
+                            [
+                                "任务名称暂缺" if r[1] == "任务说明暂缺" else r[0],
+                                r[1],
+                                r[2] + " 声望",
+                            ]
+                        )
     elif title == "钢铁之路商店":
         for sec in source.sections:
             if sec.title == "本周":
@@ -79,6 +102,146 @@ def summarize(title, source):
                 rows.append([item, "×" + count, cost + " 苦栓"])
         art = source.art_keys
     return rows, art
+
+
+def in_week(row, start, end):
+    """Require matching UTC week, not just a record whose intervals overlap now."""
+    try:
+        return parse_date(row["Activation"]) == start and parse_date(row["Expiry"]) == end
+    except (ValueError, TypeError, KeyError, OverflowError, OSError):
+        return False
+
+
+def weekly_record(snapshot, field, start, end, kind=None):
+    records = snapshot.data.get(field, [])
+    matches = [
+        row
+        for row in records
+        if isinstance(row, dict)
+        and (kind is None or row.get("Type") == kind)
+        and in_week(row, start, end)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def with_field(snapshot, field, data):
+    return snapshot.model_copy(update={"data": {**snapshot.data, field: data}})
+
+
+def public_calendar(snapshot, record, now):
+    days, seen, incomplete = [], set(), False
+    for raw in record.get("Days", []):
+        try:
+            day = CalendarDay.model_validate(raw)
+            if day.day in seen:
+                incomplete = True
+                continue
+            seen.add(day.day)
+            days.append(day.model_dump())
+        except (TypeError, ValueError):
+            incomplete = True
+    source = with_field(snapshot, "KnownCalendarSeasons", [{**record, "Days": days}])
+    rows, art = calendar_rows(source, now)
+    complete = not incomplete and len(rows) == 6 and all(len(row) == 3 for row in rows)
+    return rows, art, complete
+
+
+def public_circuit(snapshot, record, now):
+    cats, complete = [], True
+    for category, expected in (("EXC_NORMAL", 3), ("EXC_HARD", 5)):
+        candidates = [
+            item
+            for item in record.get("CategoryChoices", [])
+            if isinstance(item, dict) and item.get("Category") == category
+        ]
+        if len(candidates) != 1:
+            complete = False
+            continue
+        choices = candidates[0].get("Choices", [])
+        if not isinstance(choices, list):
+            complete = False
+            continue
+        # Retain only unambiguously named actual choices, not fabricated options.
+        valid = list(dict.fromkeys(item for item in choices if isinstance(item, str) and item))
+        complete &= len(valid) == len(choices) == expected
+        cats.append({"Category": category, "Choices": valid})
+    rows, art = circuit_rows(
+        with_field(snapshot, "EndlessXpSchedule", [{**record, "CategoryChoices": cats}]), now
+    )
+    return rows, art, complete
+
+
+def public_nightwave(snapshot, start, end, now):
+    """Filter before translation, so daily/constant/last-week jobs can't enter the poster."""
+    season = snapshot.data.get("SeasonInfo") or {}
+    eligible, seen, complete = [], set(), True
+    counts = {"weekly": 0, "elite": 0}
+    for raw in season.get("ActiveChallenges", []):
+        try:
+            item = NightwaveChallenge.model_validate(raw)
+        except (ValueError, TypeError):
+            complete = False
+            continue
+        kind = challenge_group(item)
+        key = item.challenge.lower()
+        if kind == "daily" or "/seasonweeklypermanent" in key or not in_week(raw, start, end):
+            continue
+        if key in seen:
+            complete = False
+            continue
+        seen.add(key)
+        eligible.append(raw)
+        counts[kind] += 1
+    source = build_nightwave(
+        with_field(snapshot, "SeasonInfo", {**season, "ActiveChallenges": eligible}), now
+    )
+    # Normal schedules contain two variable weekly and two elite acts.
+    # Preserve real items even if this count changes, but don't persist an uncertain edition.
+    complete &= counts == {"weekly": 2, "elite": 2}
+    complete &= source.status == DataStatus.OK and not source.notes
+    return source, complete
+
+
+def public_clan(snapshot, start):
+    week = (start - datetime(2014, 2, 10, tzinfo=UTC)).days // 7
+    selected = [
+        x
+        for x in snapshot.data.get("WeeklyVaultBonusRewards", [])
+        if isinstance(x, dict) and x.get("WeekCount") == week
+    ]
+    if len(selected) != 1:
+        return [], {}, False
+    item = selected[0]
+    rewards, seen, complete = [], set(), True
+    for raw in item.get("Rewards", []):
+        try:
+            reward = VaultReward.model_validate(raw)
+            if reward.threshold is None or not reward.count or reward.threshold in seen:
+                complete = False
+                continue
+            seen.add(reward.threshold)
+            rewards.append(raw)
+        except (ValueError, TypeError):
+            complete = False
+    rows, art = clan_rows({**item, "Rewards": rewards})
+    complete &= len(rewards) == 4 and bool(rows and len(rows[0]) == 1)
+    return rows, art, complete
+
+
+def research_complete(record, source):
+    missions = record.get("Missions", [])
+    stages = [s for s in source.sections if s.title != "个人变量"]
+    if len(missions) != 3 or len(stages) != 3 or source.notes:
+        return False
+    for raw in missions:
+        try:
+            mission = ConquestMission.model_validate(raw)
+            difficulties = [d.type for d in mission.difficulties]
+            if sorted(difficulties) != ["CD_HARD", "CD_NORMAL"]:
+                return False
+        except (TypeError, ValueError):
+            return False
+    return not any(any("暂缺" in n for n in stage.notes) for stage in stages)
 
 
 def report_card(snapshot, shop, now, nata=None, descent_rewards=None):
@@ -95,80 +258,118 @@ def report_card(snapshot, shop, now, nata=None, descent_rewards=None):
     # when a section has no embedded timestamps (e.g. clan WeekCount).
     if snapshot:
         try:
-            timestamp = parse_date(snapshot.data.get("Time", snapshot.fetched_at))
-            if not (start <= timestamp < end and start <= snapshot.fetched_at < end):
+            timestamp = parse_date(snapshot.data["Time"])
+            if not (
+                start <= timestamp < end
+                and timestamp <= now + timedelta(seconds=30)
+                and start <= snapshot.fetched_at <= now
+            ):
                 snapshot = None
         except (ValueError, TypeError, KeyError, OverflowError, OSError):
             snapshot = None
 
-    def clan():
-        # DE sends up to two periods, not necessarily with the active one first.
-        week = (start - datetime(2014, 2, 10, tzinfo=UTC)).days // 7
-        selected = [
-            x
-            for x in snapshot.data.get("WeeklyVaultBonusRewards", [])
-            if x.get("WeekCount") == week
-        ]
-        if len(selected) != 1:
-            return [], {}
-        return clan_rows(selected[0])
-
-    builders = {
-        "执刑官猎杀": lambda: build_sortie(snapshot, now, archon=True),
-        "深层科研": lambda: build_archimedea(snapshot, "CT_LAB", now),
-        "时光科研": lambda: build_archimedea(snapshot, "CT_HEX", now),
-        "午夜电波": lambda: build_nightwave(snapshot, now),
-        "钢铁之路商店": lambda: build_steel_path(Snapshot(data={}, source="固定八周轮换"), now),
-        "言录使商店": lambda: shop,
-    }
     for title in SECTIONS:
-        rows, art, cached = [], {}, False
+        rows, art, cached, complete = [], {}, False, False
         try:
             if title == "鸟三商店":
                 i = (start - datetime(2022, 9, 12, tzinfo=UTC)).days // 7 % 3
                 label = ("蔚蓝执刑官源力石", "琥珀执刑官源力石", "深红执刑官源力石")[i]
                 rows = [[label, "30,000 科维兽声望"]]
                 art[label] = ("Azure Archon Shard", "Amber Archon Shard", "Crimson Archon Shard")[i]
+                complete = True
             elif title == "娜塔喀萨商店":
-                if nata and nata.rotation_expiry == end:
+                if nata and nata.rotation_expiry == end and nata.status == DataStatus.OK:
                     rows = nata.sections[0].rows
                     art = nata.art_keys
                     cached = nata.stale
+                    complete = bool(rows) and not nata.notes and not nata.sections[0].notes
             elif title == "沉沦之地":
                 if descent_rewards and descent_rewards[0] == end:
-                    _, rows, art = descent_rewards
+                    _, rows, art, *status = descent_rewards
+                    complete = bool(status[0]) if status else True
                 if not rows:
-                    # Curated evidence is dated, and never survives the next weekly reset.
+                    # Same-week human reports are useful, but keep checking the upstream table.
                     rows, art = descent_rows(start, {}, lambda name: name)
-            elif title in {"双衍王境回廊", "氏族周奖励", "1999 日历"}:
-                if snapshot:
-                    rows, art = (
-                        {
-                            "双衍王境回廊": lambda: circuit_rows(snapshot, now),
-                            "氏族周奖励": clan,
-                            "1999 日历": lambda: calendar_rows(snapshot, now),
-                        }[title]
-                    )()
+                    complete = False
+                complete &= {r[0] for r in rows} == {"普通", "钢铁"}
+            elif title == "双衍王境回廊" and snapshot:
+                record = weekly_record(snapshot, "EndlessXpSchedule", start, end)
+                if record:
+                    rows, art, complete = public_circuit(snapshot, record, now)
                     cached = snapshot.stale
-            elif snapshot or title in {"钢铁之路商店", "言录使商店"}:
-                source = builders[title]()
+            elif title == "氏族周奖励" and snapshot:
+                rows, art, complete = public_clan(snapshot, start)
+                cached = snapshot.stale
+            elif title == "1999 日历" and snapshot:
+                record = weekly_record(snapshot, "KnownCalendarSeasons", start, end)
+                if record:
+                    rows, art, complete = public_calendar(snapshot, record, now)
+                    cached = snapshot.stale
+            else:
+                source = None
+                if title == "执刑官猎杀" and snapshot:
+                    record = weekly_record(snapshot, "LiteSorties", start, end)
+                    if record:
+                        source = build_sortie(
+                            with_field(snapshot, "LiteSorties", [record]), now, archon=True
+                        )
+                        board = source.operation_board
+                        complete = bool(
+                            board
+                            and board.reward
+                            and {1, 2}.issubset(t.number for t in board.tasks)
+                        )
+                elif title in {"深层科研", "时光科研"} and snapshot:
+                    kind = "CT_LAB" if title == "深层科研" else "CT_HEX"
+                    record = weekly_record(snapshot, "Conquests", start, end, kind)
+                    if record:
+                        source = build_archimedea(
+                            with_field(snapshot, "Conquests", [record]), kind, now
+                        )
+                        complete = research_complete(record, source)
+                elif title == "午夜电波" and snapshot:
+                    source, complete = public_nightwave(snapshot, start, end, now)
+                elif title == "钢铁之路商店":
+                    source = build_steel_path(Snapshot(data={}, source="固定八周轮换"), now)
+                    complete = True
+                elif title == "言录使商店" and shop and shop.rotation_expiry == end:
+                    source = shop
+                    complete = not shop.notes and all(not s.notes for s in shop.sections)
                 if source:
-                    expiry = (
-                        source.rotation_expiry
-                        or source.archimedea_expiry
-                        or (source.operation_board.expiry if source.operation_board else None)
-                    )
-                    if (not expiry or expiry > now) and (title != "言录使商店" or expiry == end):
+                    if source.status == DataStatus.OK:
                         rows, art = summarize(title, source)
                         cached = source.stale
-                        if expiry:
-                            card.render_cache_until = min(expiry, card.render_cache_until)
-            section = Section(
-                title=title,
-                rows=rows,
-                notes=(["暂用本周缓存。"] if cached else []) if rows else ["本周数据暂缺。"],
+                        if source.render_cache_until and source.render_cache_until > now:
+                            card.render_cache_until = min(
+                                card.render_cache_until, source.render_cache_until
+                            )
+                    else:
+                        complete = False
+            # Do not present incomplete entries as a complete authoritative weekly edition.
+            unresolved = any(
+                any(token in cell for token in ("待确认", "暂缺", "未辨识奖励"))
+                for row in rows
+                for cell in row
             )
-        except (TypeError, ValueError, AttributeError, IndexError, KeyError):
+            notes = (
+                ["本周数据暂缺。"]
+                if not rows
+                else ["本周部分数据暂缺。"]
+                if not complete or unresolved
+                else ["暂用本周缓存。"]
+                if cached
+                else []
+            )
+            section = Section(title=title, rows=rows, notes=notes)
+        except (
+            TypeError,
+            ValueError,
+            AttributeError,
+            IndexError,
+            KeyError,
+            OverflowError,
+            OSError,
+        ):
             log.warning("Weekly report section unavailable: %s", title, exc_info=True)
             section = Section(title=title, notes=["本周数据暂缺。"])
         card.sections.append(section)
@@ -183,7 +384,7 @@ def report_card(snapshot, shop, now, nata=None, descent_rewards=None):
 
 
 class WeeklyReport:
-    VERSION = 4
+    VERSION = 5
     RECHECK = timedelta(hours=6)
 
     def __init__(self, provider, vendors, now=utcnow, directory=None):

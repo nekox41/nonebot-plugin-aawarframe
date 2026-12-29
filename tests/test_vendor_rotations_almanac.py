@@ -127,11 +127,21 @@ async def test_irrelevant_edit_and_rotation_race(monkeypatch):
 
 def test_nata_double_checks_date_price_and_ignores_prior_offerings():
     raw = (
-        "{{#vardefine:NatahgasaObserved|December 28, 2026}}{{#vardefine:NatahgasaItem1|Omni Forma}}"
+        "{{#vardefine:NatahgasaObserved|December 28, 2026}}"
+        "{{#vardefine:NatahgasaItem1|Omni Forma}}{{#vardefine:NatahgasaItem2|Riven Splicer}}"
+        "{{#var:NatahgasaItem1}}{{#var:NatahgasaItem2}}"
     )
-    body = ";Weekly Rotation - Updated December, 28th\n{{OfferingsBox|x.png|Omni Forma|Omni Forma|Chips|29000|currency2=Foo|cost2=75}}{{PrettyCollapsible/End}}{{OfferingsBox|fake|x|x|x|2}}"
+    body = (
+        ";Weekly Rotation - Updated December, 28th\n"
+        "{{OfferingsBox|x.png|Omni Forma|Omni Forma|Chips|29000|currency2=Foo|cost2=75}}"
+        "{{OfferingsBox|y.png|Riven Splicer|Riven Splicer|Foo|40|currency2=Chips|cost2=25}}"
+        "{{PrettyCollapsible/End}}{{OfferingsBox|fake|x|x|x|2}}"
+    )
     rows = nata_offers(Revision(NOW, raw), Revision(NOW, body), MON, NOW)
-    assert rows == [("Omni Forma", 1, (29000, "Chips"), (75, "Foo"))]
+    assert rows == [
+        ("Omni Forma", 1, (29000, "Chips"), (75, "Foo")),
+        ("Riven Splicer", 1, (40, "Foo"), (25, "Chips")),
+    ]
     assert not nata_offers(
         Revision(NOW, raw), Revision(NOW, body.replace("28th", "21st")), MON, NOW
     )

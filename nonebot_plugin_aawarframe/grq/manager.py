@@ -45,9 +45,7 @@ class GameResourceQuery:
         has_items = self.db.execute("SELECT EXISTS(SELECT 1 FROM items)").fetchone()[0]
         if not old or old[0] != signature or not has_items:
             if path and path.exists() and not has_items:
-                legacy = self.db.execute(
-                    "SELECT EXISTS(SELECT 1 FROM item_catalog)"
-                ).fetchone()[0]
+                legacy = self.db.execute("SELECT EXISTS(SELECT 1 FROM item_catalog)").fetchone()[0]
                 if legacy:
                     backup = path.with_name(path.stem + ".pre-items-v2.sqlite3")
                     if not backup.exists():
@@ -309,8 +307,7 @@ class GameResourceQuery:
             source = items.get(row["id"])
             if source and row["riven_key"] in self.rivens:
                 words.extend(
-                    (word, row["riven_key"])
-                    for word in [*source.aliases, *source.names.values()]
+                    (word, row["riven_key"]) for word in [*source.aliases, *source.names.values()]
                 )
         riven = self._add_names(riven, words)
         self.domains = MappingProxyType({"Items": item_index, "Riven": riven, **self.json.indexes})
@@ -426,11 +423,22 @@ class GameResourceQuery:
     def sync_market(self, items, version=None):
         # A content signature persists across process restarts. Identical Market
         # snapshots never trigger full catalog writes or index rebuilding.
-        signature = hashlib.sha256(json.dumps(
-            [(i.id, i.slug, i.tradable, i.game_ref,
-              sorted((k, v.name) for k, v in i.i18n.items())) for i in items],
-            ensure_ascii=False, separators=(",", ":")
-        ).encode()).hexdigest()
+        signature = hashlib.sha256(
+            json.dumps(
+                [
+                    (
+                        i.id,
+                        i.slug,
+                        i.tradable,
+                        i.game_ref,
+                        sorted((k, v.name) for k, v in i.i18n.items()),
+                    )
+                    for i in items
+                ],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
         with self.lock:
             previous = self.db.execute(
                 "SELECT value FROM catalog_meta WHERE key='market_signature'"
@@ -448,7 +456,8 @@ class GameResourceQuery:
 
             current = {
                 r.id: self.get("Items", r.id)
-                for r in self._base.values() if not r.id.startswith("market:")
+                for r in self._base.values()
+                if not r.id.startswith("market:")
             }
             # 移除已下架商品的交易标记；物品本身和人工别名继续保留。
             for key, r in list(current.items()):
@@ -468,7 +477,8 @@ class GameResourceQuery:
 
     def item_family(self, riven_key: str) -> list[str]:
         return [
-            row["id"] for row in self.db.execute(
+            row["id"]
+            for row in self.db.execute(
                 "SELECT id FROM items WHERE riven_key=? AND enabled=1 ORDER BY en_name",
                 (riven_key,),
             )

@@ -175,7 +175,12 @@ class Control:
                 while name in occupied:
                     suffix += 1
                     name = f"{cmd.name}{suffix}"
-                cmd = cmd.model_copy(update={"name": name, "aliases": [a for a in cmd.aliases if a not in occupied and a != name]})
+                cmd = cmd.model_copy(
+                    update={
+                        "name": name,
+                        "aliases": [a for a in cmd.aliases if a not in occupied and a != name],
+                    }
+                )
             occupied.update([cmd.name, *cmd.aliases])
             raw["commands"].append(cmd.model_dump())
         scheme, revision = registry.read_setting("command_scheme", 0)
@@ -183,9 +188,12 @@ class Control:
             names = {cmd.feature: cmd.name for cmd in default.commands}
             for item in raw["commands"]:
                 feature = item["feature"]
-                aliases = item.get("aliases", []) if feature in {
-                    "tenet_exchange", "coda_exchange", "acrithis_shop", "weekly_report"
-                } else []
+                aliases = (
+                    item.get("aliases", [])
+                    if feature
+                    in {"tenet_exchange", "coda_exchange", "acrithis_shop", "weekly_report"}
+                    else []
+                )
                 item.update(name=names[feature], aliases=aliases)
         elif scheme == 2:
             self._migrate_riven_values_name(raw["commands"])

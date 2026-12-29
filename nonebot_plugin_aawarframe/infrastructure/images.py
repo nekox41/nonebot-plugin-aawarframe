@@ -38,7 +38,9 @@ class ItemImages:
         for url in [*urls, *extra_urls]:
             key = self.disk.key(ident, url)
 
-            async def load(target=url, cache_key=key):
+            lifetime = [self.cache.ttl]
+
+            async def load(target=url, cache_key=key, lifetime=lifetime):
                 public = self.disk.path is not None and public_asset(target)
                 if public and (old := await asyncio.to_thread(self.disk.read, cache_key)):
                     return Snapshot(data=old, source=target)
@@ -47,13 +49,17 @@ class ItemImages:
                     if self.failed_until.get(host, 0) > monotonic():
                         raise ConnectionError("图片来源暂不可用")
                     try:
-                        response = await asyncio.wait_for(self.http.get_response(target), 8)
+                        response = await asyncio.wait_for(self.http.get_response(target), 15)
                     except (httpx.TransportError, TimeoutError):
                         self.failed_until[host] = monotonic() + 60
                         raise
                     except httpx.HTTPStatusError as exc:
-                        if exc.response.status_code != 404:
-                            self.failed_until[host] = monotonic() + 60
+                        if exc.response.status_code == 404:
+                            # Only this file on this origin is absent. Do not block
+                            # other images or the GitHub mirror.
+                            lifetime[0] = 600
+                            return Snapshot(data="", source=target)
+                        self.failed_until[host] = monotonic() + 60
                         raise
                 mime = response.headers.get("content-type", "").split(";", 1)[0]
                 if (
@@ -67,7 +73,9 @@ class ItemImages:
                 return Snapshot(data=uri(response.content, mime), source=target)
 
             try:
-                return (await self.cache.get(key, load)).data
+                data = (await self.cache.get(key, load, ttl=lambda: lifetime[0])).data
+                if data:
+                    return data
             except Exception:
                 continue
         return ""

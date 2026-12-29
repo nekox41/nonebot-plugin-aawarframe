@@ -27,8 +27,13 @@ def node_info(value: str) -> dict:
     resource = grq.get("Node", value)
     if not resource:
         grq.translate("Node", value)
-        return {"name": value}
-    return {**resource.metadata, "name": resource.name()}
+    # A newly released location can exist in WorldState before the localized
+    # directory knows its name. Keep its identifying number, but do not present
+    # a technical key (TauNode155) as if that were a real, translated location.
+    name = resource.name() if resource else value
+    if name == value and (identifier := re.fullmatch(r"TauNode([0-9]+)", value)):
+        name = f"节点名称暂缺（Tau {identifier[1]}）"
+    return {**(resource.metadata if resource else {}), "name": name}
 
 
 class ItemResolver:

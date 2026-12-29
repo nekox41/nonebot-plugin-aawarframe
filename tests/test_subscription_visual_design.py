@@ -27,6 +27,7 @@ def test_circuit_and_calendar_render_art_for_each_named_reward(theme):
                 columns=["日期", "类型", "任务 / 可选奖励"],
                 rows=[
                     ["12-08", "任务", "击杀 100 名科腐者"],
+                    ["12-09", "任务", "任务说明暂缺：UnmappedInternalTaskId"],
                     ["12-08", "奖励 · 二选一", "紫晶执刑官源力石\n新奖励"],
                 ],
             ),
@@ -36,6 +37,7 @@ def test_circuit_and_calendar_render_art_for_each_named_reward(theme):
     assert html.count('class="item-art"') == 3
     assert "普通回廊" not in html and "二选一" in html and html.count("12-08") == 1
     assert "未知奖励" in html and "新奖励" in html
+    assert "任务说明暂缺" in html and "UnmappedInternalTaskId" not in html
 
 
 def test_subscription_index_keeps_id_without_three_repeated_column_headers():

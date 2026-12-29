@@ -1,13 +1,14 @@
-/* A thumb index: aliases and their meanings can be read as pairs, across a spread. */
+/* A thumb index: aliases and their meanings remain paired across the spread. */
 .attribute-codex{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 26px;margin:0;}
 .attribute-codex>div{display:grid;grid-template-columns:minmax(96px,29%) 1fr;align-items:stretch;border-bottom:2px solid var(--line);min-width:0;}
 .attribute-codex dt,.attribute-codex dd{display:flex;align-items:center;min-width:0;overflow-wrap:anywhere;padding:12px 10px;margin:0;}
-.attribute-codex dt{justify-content:center;background:var(--soft);color:var(--accent-strong);font-weight:800;font-size:33px;font-family:var(--number-font),sans-serif;box-shadow:inset 4px 0 var(--accent);}
+.attribute-codex dt{justify-content:center;flex-wrap:wrap;align-content:center;gap:3px 9px;background:var(--soft);color:var(--accent-strong);font-weight:800;font-size:33px;font-family:var(--number-font),sans-serif;box-shadow:inset 4px 0 var(--accent);}
+.attribute-codex dt span+span{padding-inline-start:8px;border-inline-start:2px solid var(--line);}
 .attribute-codex dd{font-weight:650;font-size:34px;}
-.command-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;gap:12px;margin:0;padding:0;}
-.command-grid li{position:relative;display:flex;align-items:center;min-width:0;min-height:76px;padding:12px 18px 12px 24px;color:var(--ink);background:var(--soft);border:2px solid var(--line);border-bottom:5px solid var(--accent);border-radius:var(--radius);}
-.command-grid li::before{content:"";position:absolute;left:6px;top:8px;bottom:8px;width:3px;background:var(--line);}
+/* These are entries in a printed directory, not tappable controls. */
+.command-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;gap:0 20px;margin:0;padding:0;}
+.command-grid li{position:relative;display:flex;align-items:center;min-width:0;min-height:65px;padding:8px 4px 8px 20px;border-bottom:2px solid var(--line);}
+.command-grid li::before{content:"";position:absolute;left:0;top:calc(50% - 6px);width:9px;height:9px;background:var(--accent);transform:rotate(45deg);}
 .command-key{font-size:33px;line-height:1.25;font-weight:700;overflow-wrap:anywhere;}
-:root[data-theme=relay] .command-grid li{border-bottom-width:2px;background:linear-gradient(110deg,var(--accent-bg),var(--paper));}
-:root[data-theme=slice] .command-grid li{border:0;border-inline-start:8px solid var(--accent);background:var(--accent-bg);}
-:root[data-theme=slice] .command-grid li::before{display:none;}
+:root[data-theme=relay] .command-grid li::before{transform:none;width:7px;height:12px;background:var(--chart-secondary);}
+:root[data-theme=slice] .command-grid li::before{transform:skew(-18deg);width:8px;height:16px;}
