@@ -95,6 +95,12 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
 
     add("arbitration", lambda: _arbitration(runtime), "")
     add("void_trader", lambda: runtime.trader.query(), "")
+    if hasattr(runtime, "vendors"):
+        for name in ("tenet_exchange", "coda_exchange", "acrithis_shop"):
+            add(name, lambda feature=name: runtime.vendors.query(feature))
+    if hasattr(runtime, "weekly_report"):
+        add("weekly_report", runtime.weekly_report.query)
+
 
     # Resolve one actual tradable Market catalog entry, then reuse it for
     # orders and sales statistics so the generated files are reproducible.

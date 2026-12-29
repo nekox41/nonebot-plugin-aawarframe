@@ -1,3 +1,4 @@
+{% from 'shared/reward_art.html' import icon %}
 {% macro operation_hero(board) -%}
 <section class="operation-hero">
   {% if board.remaining or board.expiry %}
@@ -16,7 +17,7 @@
     {% set tone = board.tone if board.tone in ['red', 'blue', 'gold'] else 'default' %}
     <div class="operation-reward operation-reward--{{ tone }}">
       <span>本期奖励</span>
-      <strong>{{ board.reward }}</strong>
+      <strong>{{ icon(board.reward, card) }}{{ board.reward }}</strong>
     </div>
   {% endif %}
 </section>
@@ -73,7 +74,7 @@
       </div>
       <div class="invasion-rewards">
         {% for reward in item.attacker_rewards %}
-        <span class="invasion-reward">{{ reward }}</span>
+        <span class="invasion-reward">{{ icon(reward, card) }}{{ reward }}</span>
         {% else %}
         <span class="invasion-reward invasion-reward--empty">暂无奖励</span>
         {% endfor %}
@@ -90,7 +91,7 @@
         <span class="invasion-reward invasion-reward--empty">无防守方奖励</span>
         {% else %}
           {% for reward in item.defender_rewards %}
-          <span class="invasion-reward">{{ reward }}</span>
+          <span class="invasion-reward">{{ icon(reward, card) }}{{ reward }}</span>
           {% else %}
           <span class="invasion-reward invasion-reward--empty">暂无奖励</span>
           {% endfor %}

@@ -1,0 +1,16 @@
+{% extends 'shared/claude_layout.html' %}
+{% from 'shared/reward_art.html' import icon %}
+{% block body_class %} vendor-page{% endblock %}
+{% block styles %}{% include 'shared/features/vendor.css' %}{% endblock %}
+{% block content %}
+{% set shop = card.vendor_kind == 'acrithis_shop' %}
+<div class="vendor-strip"><span>{{ {'tenet_exchange':'佩兰数列 · 埃尔戈·格拉斯特','coda_exchange':'霍瓦尼亚 · 埃莉诺','acrithis_shop':'双衍王境 · 言录使'}[card.vendor_kind] }}</span>
+{% if card.rotation_expiry %}<strong>{{ (card.rotation_expiry | beijing).strftime('%m.%d %H:%M') }} 刷新</strong>{% endif %}</div>
+{% for section in card.sections if section.rows %}
+<table class="vendor-table"><thead><tr>{% for col in section.columns %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in section.rows %}<tr>
+<th scope="row"><span class="item-label">{{ icon(row[0], card) }}<span>{{ row[0] }}</span></span></th>
+{% for cell in row[1:] %}<td{% if not shop and loop.index == 2 %} class="vendor-bonus"{% endif %}>{{ cell }}</td>{% endfor %}
+</tr>{% endfor %}
+</tbody></table>{% endfor %}
+{% endblock %}

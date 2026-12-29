@@ -25,7 +25,9 @@ class ItemImages:
         name = resource.metadata.get("imageName", "") if resource else ""
         urls = []
         if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", name):
-            urls.append("https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/" + name)
+            # WFCD's documented image service first; both origins serve DE public item artwork.
+            urls.extend(["https://cdn.warframestat.us/img/" + name,
+                         "https://raw.githubusercontent.com/WFCD/warframe-items/master/data/img/" + name])
         for url in [*urls, *extra_urls]:
             async def load(target=url):
                 async with self.limit:

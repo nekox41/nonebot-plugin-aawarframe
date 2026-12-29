@@ -1,4 +1,5 @@
 {% extends 'shared/claude_layout.html' %}
+{% from 'shared/reward_art.html' import icon %}
 {% block styles %}
 {% include 'shared/features/trader-claude.css' %}
 {% endblock %}
@@ -20,7 +21,7 @@
         <tbody>
           {% for item in group.items %}
           <tr>
-            <td><strong>{{ item.name }}</strong>{% if item.location %}<span class="trader-location">{{ item.location }}</span>{% endif %}</td>
+            <td>{{ icon(item.name, card) }}<strong>{{ item.name }}</strong>{% if item.location %}<span class="trader-location">{{ item.location }}</span>{% endif %}</td>
             <td class="number">{{ '{:,}'.format(item.ducats) }}</td>
             <td class="number">{{ '{:,}'.format(item.credits) }}</td>
           </tr>

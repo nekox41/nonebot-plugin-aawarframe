@@ -1,3 +1,4 @@
+{% from 'shared/reward_art.html' import icon %}
 {% macro relic_board(board, title) -%}
 <section class="relic-hero">
   <div class="relic-hero__top">
@@ -31,7 +32,7 @@
         {% for reward in board.rewards %}
         <tr data-ref="{{ reward.ref }}" data-slug="{{ reward.slug }}">
           <td class="relic-table__reward">
-            <strong>{{ reward.name }}{% if reward.quantity > 1 %}<span> ×{{ reward.quantity }}</span>{% endif %}</strong>
+            {{ icon(reward.name, card) }}<strong>{{ reward.name }}{% if reward.quantity > 1 %}<span> ×{{ reward.quantity }}</span>{% endif %}</strong>
           </td>
           {% for index in range(chance_state.count) %}
           <td class="relic-table__chance">
@@ -71,7 +72,7 @@
     {% for part in board.parts %}
     <section class="part-group">
       <header class="part-group__header">
-        <h2>{{ part.name }}</h2>
+        <h2 class="item-label">{{ icon(part.name, card) }}{{ part.name }}</h2>
         <span class="part-quantity">×{{ part.quantity }}</span>
       </header>
       {% if part.relics %}

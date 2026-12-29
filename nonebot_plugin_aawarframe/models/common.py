@@ -126,6 +126,10 @@ class Card(BaseModel):
     fissure_mode: str = ""
     fissure_filters: list[str] = Field(default_factory=list)
     item_total: int = 0
+    weekly_report: bool = False
+    vendor_kind: str = ""
+    art_keys: dict[str, str] = Field(default_factory=dict)
+    artwork: dict[str, str] = Field(default_factory=dict, exclude=True)
     weekly_mode: bool = False
     rotation_expiry: datetime | None = None
     nightwave_mode: bool = False
@@ -153,6 +157,9 @@ class Card(BaseModel):
         if self.command_names:
             return "\n".join(self.command_names)
         lines = [self.title]
+        if (self.vendor_kind or self.weekly_report) and self.rotation_expiry:
+            refresh = self.rotation_expiry.astimezone(timezone(timedelta(hours=8)))
+            lines.append(f"刷新：{refresh:%m-%d %H:%M}（UTC+8）")
         if self.subscription_notice:
             notice = self.subscription_notice
             if notice.detail:

@@ -1,3 +1,4 @@
+{% from 'shared/reward_art.html' import icon %}
 {% macro section_table(section) %}
   {% if section.rows %}
   <table class="claude-table{% if section.columns and section.columns[0] == '排名' %} rank-table{% endif %}">
@@ -7,7 +8,7 @@
     <tbody>
       {% for row in section.rows %}
       <tr{% if loop.index0 in section.highlighted_rows %} class="current"{% endif %}>
-        {% for cell in row %}<td class="cell-multiline">{{ cell }}</td>{% endfor %}
+        {% for cell in row %}<td class="cell-multiline">{{ icon(cell, card) }}{{ cell }}</td>{% endfor %}
       </tr>
       {% endfor %}
     </tbody>

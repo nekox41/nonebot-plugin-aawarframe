@@ -25,6 +25,7 @@ from .providers.rivens import RivenProvider
 from .providers.wiki import WikiProvider
 from .providers.worldstate import WorldStateProvider
 from .rendering.renderer import CardRenderer
+from .rendering.reward_art import RewardArtwork
 from .services.arbitration import ArbitrationService
 from .services.market import MarketService
 from .services.relics import RelicService
@@ -34,7 +35,9 @@ from .services.riven_market import RivenMarketService
 from .services.riven_values import RivenValuesService
 from .services.rivens import RivenService
 from .services.trend import TrendService
+from .services.vendor_rotations import VendorRotations
 from .services.void_trader import VoidTraderService
+from .services.weekly_report import WeeklyReport
 from .services.wiki import WikiService
 from .services.worldstate import WorldStateService
 from .subscriptions import SubscriptionService
@@ -113,8 +116,11 @@ class Runtime:
         )
         self.wiki_provider = WikiProvider(self.wiki_http)
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
+        self.reward_art = RewardArtwork(self.grq, self.images, config.aawarframe_cache_dir / "reward-art")
+        self.vendors = VendorRotations(self.http, self.reward_art.localize)
+        self.weekly_report = WeeklyReport(self.world_provider, self.vendors)
         self.renderer = CardRenderer(
-            config.aawarframe_render_concurrency, theme=config.aawarframe_render_theme
+            config.aawarframe_render_concurrency, theme=config.aawarframe_render_theme, artwork=self.reward_art
         )
         self.subscriptions = SubscriptionService(
             config.aawarframe_cache_dir,
@@ -171,6 +177,7 @@ class Runtime:
             ("Wiki 服务", self.wiki_provider.close),
             ("Wiki HTTP", self.wiki_http.close),
             ("渲染器", self.renderer.close),
+            ("轮换商店", self.vendors.close),
             ("世界状态服务", self.world_provider.close),
             ("市场服务", self.market_provider.close),
             ("紫卡市场服务", self.riven_market_provider.close),

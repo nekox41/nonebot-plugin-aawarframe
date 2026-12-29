@@ -1,5 +1,5 @@
 {% extends 'shared/claude_layout.html' %}
-{% from 'shared/claude_sections.html' import section_table %}
+{% from 'shared/claude_sections.html' import section_table with context %}
 {% block body_class %} weekly-page{% endblock %}
 {% block styles %}
 {% include 'shared/features/sections-claude.css' %}

@@ -1,5 +1,5 @@
 {% extends 'shared/claude_layout.html' %}
-{% from 'shared/bounties_claude.html' import period, rewards %}
+{% from 'shared/bounties_claude.html' import period, rewards with context %}
 {% block styles %}
 {% include 'shared/features/bounties-claude.css' %}
 {% endblock %}

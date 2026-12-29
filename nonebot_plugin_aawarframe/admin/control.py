@@ -85,6 +85,10 @@ DEFAULT_COMMANDS = [
     ("平原", set(), "plains"),
     ("突击", set(), "sortie"),
     ("奸商", set(), "void_trader"),
+    ("周报", {"每周周报"}, "weekly_report"),
+    ("信条兑换", {"信条武器"}, "tenet_exchange"),
+    ("终幕兑换", {"终幕武器"}, "coda_exchange"),
+    ("言录使商店", {"言录使"}, "acrithis_shop"),
     ("入侵", set(), "invasions"),
     ("执刑官", set(), "archon"),
     ("时光", set(), "temporal"),
@@ -166,12 +170,23 @@ class Control:
                     name = f"物品翻译{suffix}"
                     suffix += 1
                 cmd = cmd.model_copy(update={"name": name})
+            if cmd.feature in {"tenet_exchange", "coda_exchange", "acrithis_shop", "weekly_report"}:
+                name, suffix = cmd.name, 1
+                while name in occupied:
+                    suffix += 1
+                    name = f"{cmd.name}{suffix}"
+                cmd = cmd.model_copy(update={"name": name, "aliases": [a for a in cmd.aliases if a not in occupied and a != name]})
+            occupied.update([cmd.name, *cmd.aliases])
             raw["commands"].append(cmd.model_dump())
         scheme, revision = registry.read_setting("command_scheme", 0)
         if scheme < 2:
             names = {cmd.feature: cmd.name for cmd in default.commands}
             for item in raw["commands"]:
-                item.update(name=names[item["feature"]], aliases=[])
+                feature = item["feature"]
+                aliases = item.get("aliases", []) if feature in {
+                    "tenet_exchange", "coda_exchange", "acrithis_shop", "weekly_report"
+                } else []
+                item.update(name=names[feature], aliases=aliases)
         elif scheme == 2:
             self._migrate_riven_values_name(raw["commands"])
         self.settings = Settings.model_validate(raw)

@@ -14,6 +14,7 @@ from ..rendering.viewmodels import fallback_text, wiki_text
 from ..services.bounties import BOUNTY_FEATURES
 from ..services.fissures import filter_fissure_card
 from ..services.translation import translate_item
+from ..services.vendor_rotations import FEATURES as VENDOR_FEATURES
 from ..subscriptions.rules import FISSURE_FEATURES, fissure_rule_for_feature
 from .parsing import (
     parse_bounty_index,
@@ -116,6 +117,14 @@ async def dispatch(
             return Message(MessageSegment.text(wiki_text(result)))
         elif feature in {"arbitration", "today_arbitration", "efficient_arbitration"}:
             card = runtime.arbitration.query(feature, arguments)
+        elif feature == "weekly_report":
+            if arguments.strip():
+                raise UserInputError("用法：周报")
+            card = await runtime.weekly_report.query()
+        elif feature in VENDOR_FEATURES:
+            if arguments.strip():
+                raise UserInputError(f"用法：{VENDOR_FEATURES[feature]}")
+            card = await runtime.vendors.query(feature)
         elif feature == "void_trader":
             if arguments.strip():
                 raise UserInputError("用法：奸商")

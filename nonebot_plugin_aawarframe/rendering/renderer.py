@@ -52,10 +52,12 @@ class CardRenderer:
         concurrency: int = 2,
         *,
         theme: str = DEFAULT_THEME,
+        artwork=None,
         now_provider: Callable[[], datetime] = utcnow,
         cache_clock: Callable[[], float] = monotonic,
     ):
         self.theme = theme
+        self.artwork = artwork
         self.environment = Environment(
             loader=FileSystemLoader(ROOT / "html"),
             autoescape=select_autoescape(default=True),
@@ -157,6 +159,10 @@ class CardRenderer:
         if card.operation_board:
             kind = card.operation_board.kind
             return kind if kind in {"sortie", "archon", "invasions"} else "sortie"
+        if card.weekly_report:
+            return "weekly_report"
+        if card.vendor_kind:
+            return "vendor_rotations"
         if card.weekly_mode:
             return "weekly"
         if card.nightwave_mode:
@@ -322,6 +328,8 @@ class CardRenderer:
             or card.bounty_mode
             or card.archimedea_mode
             or card.nightwave_mode
+            or card.vendor_kind
+            or card.weekly_report
             or card.weekly_mode
             or card.market_board
             or card.arbitration_board
@@ -361,6 +369,9 @@ class CardRenderer:
                         # A cache hit never renders Jinja templates. Template
                         # loading, chart generation, and HTML serialization
                         # are CPU/filesystem work, so run them in a worker.
+                        if self.artwork is not None:
+                            artwork = await self.artwork.collect(current_page)
+                            current_page = current_page.model_copy(update={"artwork": artwork})
                         document = await asyncio.to_thread(
                             self.html,
                             current_page,

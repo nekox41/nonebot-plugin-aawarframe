@@ -1,0 +1,13 @@
+{% extends 'shared/claude_layout.html' %}
+{% from 'shared/reward_art.html' import icon %}
+{% block body_class %} almanac-page{% endblock %}
+{% block styles %}{% include 'shared/features/almanac.css' %}{% endblock %}
+{% block content %}
+<div class="almanac-date"><b>{{ (card.fetched_at | beijing).strftime('%Y') }}</b><span>{{ (card.rotation_expiry | beijing).strftime('%m.%d %H:%M') }} 周轮换 · 北京时间</span></div>
+{% for s in card.sections %}
+<section class="almanac-section{% if s.title == '沉沦之地' %} almanac-floors{% endif %}">
+<header><span>{{ '%02d'|format(loop.index) }}</span><h2>{{ s.title }}</h2></header>
+<div class="almanac-rows">
+{% for row in s.rows %}<div class="almanac-row">{% for cell in row %}<div>{% for line in cell.splitlines() %}<span>{{ icon(line, card) }}{{ line }}</span>{% endfor %}</div>{% endfor %}</div>{% endfor %}
+{% for n in s.notes %}<p class="almanac-missing">{{ n }}</p>{% endfor %}
+</div></section>{% endfor %}{% endblock %}

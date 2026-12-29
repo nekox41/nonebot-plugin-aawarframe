@@ -1,0 +1,7 @@
+
+.almanac-date,.almanac-section header,.almanac-row{display:flex;align-items:center;gap:16px}.almanac-date{justify-content:space-between;border-block:1px solid var(--line);padding:14px 0;color:var(--muted);font-size:28px}.almanac-date b{font-family:var(--number-font);color:var(--accent-strong);font-size:36px}
+.almanac-section{margin-top:23px}.almanac-section header{background:var(--hero-bg);color:var(--hero-ink);padding:9px 14px;border-inline-start:5px solid var(--accent)}.almanac-section header span{font:700 27px var(--number-font);color:var(--accent-strong)}.almanac-section h2{font-size:42px;line-height:1.35}
+.almanac-row{align-items:baseline;padding:7px 8px;border-bottom:1px solid var(--line);font-size:32px;line-height:1.36}.almanac-row>div:first-child{flex:1;font-weight:650}.almanac-row>div:nth-child(2){flex:2}.almanac-row>div:last-child:not(:first-child){flex:2}.almanac-row span{display:block;overflow-wrap:anywhere}.almanac-row .item-art{width:43px;height:43px;vertical-align:middle;margin-right:8px}
+.almanac-floors .almanac-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:15px}.almanac-floors .almanac-row{font-size:29px}.almanac-missing{padding:8px;color:var(--muted);font-size:29px}
+[data-theme="lacuna"] .almanac-section header{border-inline:0;border-block:1px solid var(--line)}
+[data-theme="slice"] .almanac-section header{border:0;border-bottom:4px solid var(--ink)}

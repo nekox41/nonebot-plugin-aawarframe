@@ -1,0 +1,11 @@
+/* A single inventory ledger; the three themes supply their own material and type. */
+.vendor-strip{border-block:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:20px;padding:16px 0;color:var(--muted);font-size:28px}
+.vendor-strip strong{font-size:27px;color:var(--accent-strong);font-variant-numeric:tabular-nums}
+.vendor-table{width:100%;border-collapse:collapse;margin-top:20px;table-layout:auto}
+.vendor-table th,.vendor-table td{text-align:right;padding:12px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:33px}
+.vendor-table thead th{color:var(--muted);font-weight:600;font-size:27px;padding-bottom:10px}
+.vendor-table th:first-child{text-align:left;width:49%;overflow-wrap:anywhere}
+.vendor-table td.vendor-bonus{font-family:var(--number-font);font-size:40px;font-weight:750;color:var(--accent-strong)}
+.vendor-table .item-art{width:74px;height:74px;flex-basis:74px;margin-inline-end:14px}
+[data-theme="relay"] .vendor-strip{border-inline-start:5px solid var(--accent);background:var(--soft);padding-inline:16px}
+[data-theme="slice"] .vendor-strip{border-block:3px solid var(--ink)}

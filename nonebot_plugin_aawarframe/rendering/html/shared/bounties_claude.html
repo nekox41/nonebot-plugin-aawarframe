@@ -1,3 +1,4 @@
+{% from 'shared/reward_art.html' import icon %}
 {% macro period(card) %}
   {% if card.bounty_region or card.bounty_expiry or card.bounty_remaining %}
   <div class="claude-summary bounty-period">
@@ -24,7 +25,7 @@
       <tbody>
         {% for reward in job.rewards %}
         <tr>
-          <td>{{ reward.name }}</td><td class="number">{{ reward.quantity }}</td>
+          <td><span class="item-label">{{ icon(reward.name, card) }}<span>{{ reward.name }}</span></span></td><td class="number">{{ reward.quantity }}</td>
           {% for stage in range(stage_count) %}
           {% set chance = reward.chances[stage] if stage < reward.chances | length else none %}
           <td class="number">{{ '%.2f%%' | format(chance * 100) if chance is not none else '—' }}</td>
