@@ -127,9 +127,9 @@ def test_old_persisted_config_migrates_with_backup_and_field_report(tmp_path, mo
     assert migrated.aawarframe_worldstate_ttl == 300
     assert migrated.aawarframe_market_ttl == 60
     assert migrated.aawarframe_network_policy_version == 1
-    assert migrated.aawarframe_config_schema_version == 1
+    assert migrated.aawarframe_config_schema_version == 2
     assert registry.values["app_config"][1] == 2
-    assert registry.values["app_config"][0]["aawarframe_config_schema_version"] == 1
+    assert registry.values["app_config"][0]["aawarframe_config_schema_version"] == 2
 
     backup_key = "app_config_legacy_s0_n0"
     assert registry.values[backup_key][0] == original
@@ -236,3 +236,21 @@ def test_runtime_config_from_legacy_discards_deprecated_cache_and_proxy_fields()
     assert current.aawarframe_worldstate_ttl == 300
     assert current.aawarframe_market_ttl == 60
 
+
+
+def test_schema_one_defaults_theme_without_overwriting_existing_fields(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    registry = SettingsRegistry()
+    original = RuntimeConfig(aawarframe_http_timeout=19).persisted()
+    original["aawarframe_config_schema_version"] = 1
+    del original["aawarframe_render_theme"]
+    del original["aawarframe_qq_native_keyboard"]
+    registry.values["app_config"] = (original, 3)
+    restored = load_runtime_config(registry, Config(aawarframe_render_theme="slice"))
+    assert restored.aawarframe_render_theme == "lacuna"
+    assert restored.aawarframe_qq_native_keyboard is False
+    assert restored.aawarframe_http_timeout == 19
+    assert registry.values["app_config_legacy_s1_n1"][0] == original
+    stored_revision = registry.values["app_config"][1]
+    load_runtime_config(registry, Config())
+    assert registry.values["app_config"][1] == stored_revision

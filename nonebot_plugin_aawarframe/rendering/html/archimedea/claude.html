@@ -12,12 +12,6 @@
     {% if card.archimedea_expiry %}<span>{{ (card.archimedea_expiry | beijing).strftime('%m-%d %H:%M') }} 刷新</span>{% endif %}
   </div>
   {% endif %}
-  {% if card.sections %}
-  <div class="claude-chips research-legend">
-    <span class="claude-chip">偏差 / 风险 · 共有条件</span>
-    <span class="claude-chip research-elite">精英风险 · 仅精英生效</span>
-  </div>
-  {% endif %}
   {% for section in card.sections %}
   <section class="claude-group research-section{% if section.title.startswith('个人') %} research-section--personal{% endif %}">
     <h2 class="claude-title">{{ section.title }}</h2>

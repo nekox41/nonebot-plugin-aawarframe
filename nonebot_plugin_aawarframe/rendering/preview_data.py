@@ -61,7 +61,6 @@ PREVIEW_CARDS: dict[str, Card] = {
                 title="预览数据",
                 columns=["项目", "内容"],
                 rows=[["运行状态", "正常"], ["版本", "0.24.7"]],
-                notes=["固定预览数据，不会请求外部接口。"],
             )
         ],
     ),
@@ -185,7 +184,6 @@ PREVIEW_CARDS: dict[str, Card] = {
         "Warframe Market · Prime 战甲",
         market_board=MarketBoard(
             name="Saryn Prime",
-            description="满级战甲部件交易示例",
             image="",
             rank=30,
             max_rank=30,
@@ -389,7 +387,7 @@ PREVIEW_CARDS: dict[str, Card] = {
         sections=[
             Section(
                 title="8级",
-                columns=["词条", "识别数值", "基准数值", "偏离数值", "评级"],
+                columns=["词条", "识别数值", "基准数值", "偏离数值", "预估评级"],
                 rows=[
                     ["伤害", "+188.9%", "+185.3%", "+1.94%", "B"],
                     ["暴击几率", "+97.1%", "+101.3%", "-4.15%", "E"],
@@ -398,7 +396,6 @@ PREVIEW_CARDS: dict[str, Card] = {
                 ],
             )
         ],
-        notes=["按截图显示值估算；正面越高越好，负面惩罚越小越好。"],
     ),
     "attributes": _card(
         "紫卡词条缩写",
@@ -568,7 +565,33 @@ for kind, title, detail in (
 
 def get_preview_card(feature: str) -> Card:
     """Return an isolated Card instance for a stable, offline feature preview."""
-    if feature in {"steel_fissures", "railjack_fissures"}:
+    if feature == "riven_ranking":
+        # Dedicated offline preview, intentionally not an extra template kind.
+        rows = [
+            ["1", "陶瓷匕首", "650", "625", "56"],
+            ["2", "托里德", "620", "598", "87"],
+            ["3", "拉托", "480", "470", "32"],
+            ["4", "伯斯顿", "415", "400", "55"],
+            ["5", "拉特昂", "390", "372", "42"],
+            ["6", "海克", "318", "309", "19"],
+            ["7", "食人女魔", "280", "275", "25"],
+            ["8", "卡拉克", "249", "230", "16"],
+            ["9", "索玛", "220", "212", "18"],
+            ["10", "格拉姆", "189", "180", "12"],
+        ]
+        card = _card(
+            "未洗紫卡中位价排行",
+            sections=[
+                Section(
+                    title="PC 周成交 · 白金",
+                    columns=["排名", "武器", "中位价↓", "均价", "热度（相对）"],
+                    rows=rows,
+                )
+            ],
+            page_number=1,
+            total_pages=12,
+        )
+    elif feature in {"steel_fissures", "railjack_fissures"}:
         card = PREVIEW_CARDS["fissures"].model_copy(deep=True)
         card.title = "钢铁裂缝" if feature == "steel_fissures" else "九重天裂缝"
         card.fissure_mode = "steel" if feature == "steel_fissures" else "railjack"

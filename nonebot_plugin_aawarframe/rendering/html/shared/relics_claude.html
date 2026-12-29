@@ -32,7 +32,6 @@
         <tr data-ref="{{ reward.ref }}" data-slug="{{ reward.slug }}">
           <td class="relic-table__reward">
             <strong>{{ reward.name }}{% if reward.quantity > 1 %}<span> ×{{ reward.quantity }}</span>{% endif %}</strong>
-            {% if reward.slug %}<small>{{ reward.slug }}</small>{% endif %}
           </td>
           {% for index in range(chance_state.count) %}
           <td class="relic-table__chance">
@@ -45,7 +44,7 @@
           {% endfor %}
           <td class="relic-table__price">
             {% if reward.price is not none %}
-              <strong>{{ ('%.2f' | format(reward.price)).rstrip('0').rstrip('.') }}</strong><span>白金</span>
+              <strong>{{ ('%.2f' | format(reward.price)).rstrip('0').rstrip('.') }}</strong>
             {% else %}
               <span class="relic-unavailable">{{ reward.price_status or '不可交易' }}</span>
             {% endif %}

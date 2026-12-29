@@ -139,5 +139,5 @@ def test_invasion_shows_base_node_mission_type_without_claiming_live_rotation(mo
     assert all(item.mission_type == "歼灭" for item in card.operation_board.invasions)
     html = CardRenderer().html(card)
     assert "节点基础任务：歼灭" in html
-    assert any("每 15 分钟轮换" in note for note in card.notes)
+    assert not any("每 15 分钟轮换" in note for note in card.notes)
     assert "节点基础任务：歼灭" in card.text()

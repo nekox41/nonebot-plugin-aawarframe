@@ -14,7 +14,7 @@
 
 它是一个基于 NoneBot2 的 Warframe 查询插件。你可以在 QQ 里查看游戏状态、查询交易信息、分析紫卡，也可以订阅自己关心的变化。
 
-支持 QQ 官方机器人和 OneBot V11。查询结果会整理成图片卡片，尽量让信息一眼就能看清。
+仅支持 QQ 官方机器人。查询结果会整理成图片卡片，尽量让信息一眼就能看清。
 
 ## 能做什么
 
@@ -33,12 +33,13 @@
 | 有哪些功能、怎么使用 | [功能介绍](docs/features.md) |
 | 代码如何组织 | [项目架构](docs/architecture.md) |
 | 数据、缓存、渲染和 OCR | [技术细节](docs/technical-details.md) |
+| 三套主题与 QQ 消息呈现 | [视觉规范](docs/visual-design.md) |
 
 ## 支持
 
 - Python 3.12
 - NoneBot2
-- QQ 官方机器人、OneBot V11
+- QQ 官方机器人
 
 ## 许可
 

@@ -128,15 +128,13 @@ class SubscriptionService:
                         )
                 except Exception:
                     logger.warning("夜灵订阅保存成功，但无法计算提醒时间", exc_info=True)
-                    message += "\n暂时无法取得最新周期，后台会自动重试。"
-            elif spec.kind == "arbitration":
-                message += "\n所有 S 级仲裁将在开始前固定 15 分钟提醒。"
-            elif spec.kind == "market_user":
-                message += "\n出现同规格且价格更低的新卖单时提醒。"
-            elif spec.kind == "riven":
-                message += "\n每 10 分钟查询一次紫卡市场，首次检查建立基线。之后发现符合条件的新挂单时提醒。"
-            else:
-                message += "\n首次检查建立基线；之后发现新的符合条件事件才提醒。"
+                    message += "\n暂无法计算下次提醒时间。"
+            elif created and spec.kind == "market_user":
+                message += "\n仅提醒后续同规格新低价卖单。"
+            elif created and spec.kind in {"riven", "fissure", "bounty", "aya"}:
+                # These rules establish a baseline rather than replaying existing results.
+                # Clarify this once at enrollment, not on subsequent ordinary responses.
+                message += "\n仅提醒后续新增命中。"
             return message
         if feature == "list_subscriptions":
             if arguments.strip():
@@ -148,7 +146,6 @@ class SubscriptionService:
             return "\n".join(
                 ["你在本群的订阅："]
                 + ["  |  ".join(row) for row in rows]
-                + ["取消方式：取消订阅 <编号>"]
             )
         if feature == "unsubscribe":
             if not arguments.strip().isascii() or not arguments.strip().isdecimal():

@@ -329,9 +329,8 @@ class RivenAnalysisService:
             sections=[
                 Section(
                     title=f"{rank}级",
-                    columns=["词条", "识别数值", "基准数值", "偏离数值", "评级"],
+                    columns=["词条", "识别数值", "基准数值", "偏离数值", "预估评级"],
                     rows=output,
                 )
             ],
-            notes=["按截图显示值估算；正面越高越好，负面惩罚越小越好。"],
         )

@@ -3,8 +3,11 @@
 import json
 import os
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl
+
+RenderTheme = Literal["relay", "lacuna", "slice"]
 
 
 class Config(BaseModel):
@@ -18,6 +21,8 @@ class Config(BaseModel):
     aawarframe_market_ttl: float | None = None
     aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
+    aawarframe_render_theme: RenderTheme = "lacuna"
+    aawarframe_qq_native_keyboard: bool = False
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
@@ -36,8 +41,10 @@ class RuntimeConfig(BaseModel):
     aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
     aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
     aawarframe_network_policy_version: int = 1
-    aawarframe_config_schema_version: int = 1
+    aawarframe_config_schema_version: int = 2
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
+    aawarframe_render_theme: RenderTheme = "lacuna"
+    aawarframe_qq_native_keyboard: bool = False
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
@@ -173,7 +180,7 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
     ):
         raise RuntimeError("AaWarframe 配置版本字段损坏，已停止启动以保护现有配置。")
 
-    current_schema = 1
+    current_schema = 2
     current_network_policy = 1
     if schema_version > current_schema or network_policy_version > current_network_policy:
         raise RuntimeError(

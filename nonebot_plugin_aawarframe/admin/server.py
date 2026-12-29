@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..config import RenderTheme
 from ..models.errors import UserInputError
 from ..rendering.preview_data import get_preview_card
 from .control import ACL
@@ -73,6 +74,8 @@ class RuntimeConfigInput(BaseModel):
     http_timeout: float | None = Field(default=None, gt=0, le=60)
     network_proxy: str | None = Field(default=None, max_length=2048)
     render_concurrency: int | None = Field(default=None, ge=1, le=2)
+    render_theme: RenderTheme | None = None
+    qq_native_keyboard: bool | None = None
     riven_passive: bool | None = None
     riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
     riven_passive_cooldown: float | None = Field(default=None, ge=0, le=3600)
@@ -81,7 +84,7 @@ class RuntimeConfigInput(BaseModel):
 class ConfigResetInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(ge=0)
-    group: Literal["network", "render", "riven", "all"]
+    group: Literal["network", "render", "riven", "qq", "all"]
 
 
 class GroupInput(BaseModel):
@@ -239,15 +242,18 @@ def create_app(runtime):
         return {"ok": True}
 
     @app.get("/api/config/render-preview", response_class=HTMLResponse)
-    async def preview_render_template(feature: str = "cycles", embedded: bool = False):
+    async def preview_render_template(
+        feature: str = "cycles", embedded: bool = False, theme: RenderTheme | None = None
+    ):
         try:
             card = get_preview_card(feature)
         except KeyError as exc:
             raise HTTPException(404, "没有该卡片预览") from exc
-        html = await asyncio.to_thread(runtime.renderer.html, card)
+        selected_theme = theme or runtime.config.aawarframe_render_theme
+        html = await asyncio.to_thread(runtime.renderer.html, card, theme=selected_theme)
         if embedded:
             layout = (
-                "<style>body.claude-page{max-width:100%;margin-inline:auto;}"
+                "<style>body{max-width:100%;margin-inline:auto;}"
                 "</style>"
             )
             html = html.replace("</head>", f"{layout}</head>", 1)
@@ -278,6 +284,8 @@ def create_app(runtime):
                 "worldstate_ttl": 300,
                 "market_ttl": 60,
                 "render_concurrency": config.aawarframe_render_concurrency,
+                "render_theme": config.aawarframe_render_theme,
+                "qq_native_keyboard": config.aawarframe_qq_native_keyboard,
                 "riven_passive": config.aawarframe_riven_passive,
                 "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
                 "riven_passive_cooldown": config.aawarframe_riven_passive_cooldown,
@@ -288,6 +296,8 @@ def create_app(runtime):
                 "http_timeout": {"default": 30, "min": 1, "max": 60, "effect": "立即生效"},
                 "network_proxy": {"sensitive": True, "effect": "重启后生效"},
                 "render_concurrency": {"default": 2, "min": 1, "max": 2, "effect": "重启后生效"},
+                "render_theme": {"default": "lacuna", "options": ["relay", "lacuna", "slice"], "effect": "立即生效"},
+                "qq_native_keyboard": {"default": False, "effect": "立即生效"},
                 "riven_passive": {"default": False, "effect": "立即生效"},
                 "riven_passive_threshold": {"default": 0.72, "min": 0, "max": 1, "effect": "立即生效"},
                 "riven_passive_cooldown": {"default": 60, "min": 0, "max": 3600, "effect": "立即生效"},
@@ -323,12 +333,16 @@ def create_app(runtime):
             "http_timeout": "aawarframe_http_timeout",
             "network_proxy": "aawarframe_network_proxy",
             "render_concurrency": "aawarframe_render_concurrency",
+            "render_theme": "aawarframe_render_theme",
+            "qq_native_keyboard": "aawarframe_qq_native_keyboard",
             "riven_passive": "aawarframe_riven_passive",
             "riven_passive_threshold": "aawarframe_riven_passive_threshold",
             "riven_passive_cooldown": "aawarframe_riven_passive_cooldown",
         }
         current = runtime.config.model_dump()
         for key, value in fields.items():
+            if key in {"render_theme", "qq_native_keyboard"} and value is None:
+                raise HTTPException(422, "配置值不能为空")
             current[aliases[key]] = None if key == "network_proxy" and value == "" else value
         updated = RuntimeConfig.model_validate(current)
         restart_required = config_restart_requirements(runtime.config, updated)
@@ -345,7 +359,8 @@ def create_app(runtime):
 
         groups = {
             "network": ("aawarframe_http_timeout", "aawarframe_network_proxy"),
-            "render": ("aawarframe_render_concurrency",),
+            "render": ("aawarframe_render_concurrency", "aawarframe_render_theme"),
+            "qq": ("aawarframe_qq_native_keyboard",),
             "riven": (
                 "aawarframe_riven_passive",
                 "aawarframe_riven_passive_threshold",
@@ -380,7 +395,7 @@ def create_app(runtime):
             installed = "开发版本"
         process = getattr(getattr(runtime, "ocr", None), "process", None)
         groups = getattr(getattr(runtime, "control", None), "groups", {})
-        return {"groups": len(groups), "version": installed,
+        return {"groups": sum(key.split("/", 1)[-1].startswith(("qq-group:", "qq-channel:")) for key in groups), "version": installed,
                 "ocr_running": process is not None and process.returncode is None}
 
     @app.get("/api/ocr/status")
@@ -547,10 +562,12 @@ print(json.dumps(data))
         items = []
         for key, enabled in sorted(runtime.control.groups.items()):
             bot_id, group_id = key.split("/", 1)
+            if not group_id.startswith(("qq-group:", "qq-channel:")):
+                continue
             cached = cache.get(key)
             if not cached or now - cached["checked_at"] >= 900:
                 info, bot = {}, bots.get(bot_id)
-                if bot is not None:
+                if bot is not None and getattr(bot, "type", None) == "QQ" and group_id.startswith("qq-group:"):
                     try:
                         getter = getattr(bot, "get_group_info", None)
                         if callable(getter):
@@ -559,10 +576,8 @@ print(json.dumps(data))
                     except Exception as exc:
                         logger.debug("获取群资料失败（%s）：%s", group_id, exc)
                 name = str(info.get("group_name") or info.get("groupName") or "").strip()
-                number = group_id if group_id.isdigit() else None
+                number = None
                 avatar = info.get("group_avatar") or info.get("avatar_url") or info.get("avatar")
-                if not avatar and number:
-                    avatar = f"https://p.qlogo.cn/gh/{number}/{number}/100/"
                 avatar = safe_group_avatar(avatar)
                 cached = {"name":name or (f"QQ群 {number}" if number else ""),"number":number,
                           "avatar":avatar,"checked_at":now}
@@ -580,7 +595,7 @@ print(json.dumps(data))
             key = f"{item.bot_id}/{item.group_id}"
             if key in updates:
                 raise HTTPException(422, "批量操作中包含重复群组")
-            if key not in runtime.control.groups:
+            if not item.group_id.startswith(("qq-group:", "qq-channel:")) or key not in runtime.control.groups:
                 raise HTTPException(404, "批量操作包含未知群组")
             updates[(item.bot_id, item.group_id)] = item.enabled
         runtime.control.set_groups(updates)
@@ -588,7 +603,7 @@ print(json.dumps(data))
 
     @app.put("/api/groups")
     async def update_group(payload: GroupInput):
-        if f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
+        if not payload.group_id.startswith(("qq-group:", "qq-channel:")) or f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
             raise HTTPException(404, "未知群组")
         runtime.control.set_group(payload.bot_id, payload.group_id, payload.enabled)
         return {"ok": True}
@@ -632,16 +647,17 @@ print(json.dumps(data))
                 "kind": subscription.kind,
                 "label": subscription.label,
                 "status": status,
+                "read_only": not subscription.group_id.startswith(("qq-group:", "qq-channel:")),
                 "created_at": subscription.created_at.isoformat(timespec="seconds"),
             })
-        return {"items": items, "total": len(items)}
+        return {"items": items, "total": sum(not item["read_only"] for item in items)}
 
     @app.post("/api/subscriptions")
     async def create_subscription(payload: SubscriptionInput):
         service = getattr(runtime, "subscriptions", None)
         if service is None:
             raise HTTPException(503, "订阅服务暂不可用")
-        if f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
+        if not payload.group_id.startswith(("qq-group:", "qq-channel:")) or f"{payload.bot_id}/{payload.group_id}" not in runtime.control.groups:
             raise HTTPException(404, "未知群组")
         if any(char.isspace() or ord(char) < 32 for char in payload.user_id):
             raise HTTPException(400, "用户 ID 不能包含空白或控制字符")

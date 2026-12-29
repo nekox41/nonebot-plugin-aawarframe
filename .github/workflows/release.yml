@@ -98,7 +98,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install tooling
-        run: python -m pip install -e ".[dev,qq,onebot]"
+        run: python -m pip install -e ".[dev]"
       - name: Build resource snapshot once
         run: python scripts/build_resources.py --build
       - name: Validate

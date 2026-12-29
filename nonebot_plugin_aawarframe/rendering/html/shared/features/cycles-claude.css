@@ -1,0 +1,21 @@
+.cycles{display:flex;flex-direction:column;gap:10px;}
+.cycle{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:15px;border-bottom:2px solid var(--line);padding:15px 0;}
+.cycle__top,.cycle__bottom{display:contents;}
+.cycle__identity{grid-column:1;grid-row:1;}
+.cycle__timer{grid-column:2;grid-row:1;text-align:right;}
+.cycle__name{font-size:45px;}
+.cycle__countdown{font-family:var(--number-font);font-weight:750;font-size:62px;color:var(--accent-strong);letter-spacing:-.055em;}
+.cycle__remaining{display:none;}
+.cycle__state{font-size:41px;font-weight:750;color:var(--ink);}
+.cycle__next{text-align:right;}
+.cycle__next-value{font-size:35px;color:var(--muted);}
+.cycle__next-time{font-size:31px;color:var(--muted);}
+.cycle--cetus .cycle__state{color:var(--gold);}
+.cycle--vallis .cycle__state{color:var(--green);}
+.cycle--cambion .cycle__state,.cycle--duviri .cycle__state{color:var(--accent-strong);}
+.cycle--earth .cycle__state{color:var(--chart-secondary);}
+.cycle--unavailable{display:flex;align-items:center;justify-content:space-between;}
+.cycle__unavailable-text{color:var(--muted);font-size:31px;}
+.cycles--single .cycle{background:var(--hero-bg);color:var(--hero-ink);padding:20px 23px;}
+.cycles--single .cycle__countdown{font-size:84px;}
+:root[data-theme=slice] .cycles--single .cycle__countdown,:root[data-theme=slice] .cycles--single .cycle__state,:root[data-theme=slice] .cycles--single .cycle__next-time,:root[data-theme=slice] .cycles--single .cycle__next-value,:root[data-theme=slice] .cycles--single .field-label{color:#fff;}

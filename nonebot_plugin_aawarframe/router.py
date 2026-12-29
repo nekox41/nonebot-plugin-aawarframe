@@ -10,8 +10,11 @@ import logging
 import os
 import shutil
 import sys
+from collections import OrderedDict
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
+from time import monotonic
 
 from nonebot import get_bots, get_driver, on_message
 from nonebot.adapters import Bot, Event
@@ -31,13 +34,40 @@ MAX_PASSIVE_IMAGES = 2
 MAX_PASSIVE_IMAGE_BYTES = 24 * 1024 * 1024
 
 
+# The platform may redeliver message events (especially after reconnect). Bound
+# the in-process replay window; stable subscription uniqueness still protects
+# writes after restart.
+_recent_messages: OrderedDict[tuple[str, str, str, str], float] = OrderedDict()
+
+
+def first_event(bot: Bot, event: Event, lane: str) -> bool:
+    event_id = getattr(event, "id", None)
+    if event_id is None:
+        return True
+    bot_id, group_id, user_id = session(bot, event)
+    key = (bot_id, group_id or user_id, str(event_id), lane)
+    now = monotonic()
+    while _recent_messages and next(iter(_recent_messages.values())) <= now - 600:
+        _recent_messages.popitem(last=False)
+    if key in _recent_messages:
+        return False
+    _recent_messages[key] = now
+    if len(_recent_messages) > 8192:
+        _recent_messages.popitem(last=False)
+    return True
+
+
 def protocol(bot: Bot) -> str | None:
     name = getattr(bot, "type", None)
-    return "qq" if name == "QQ" else "onebot" if name == "OneBot V11" else None
+    return "qq" if name == "QQ" else None
 
 
 def session(bot: Bot, event: Event):
     if protocol(bot) == "qq":
+        from nonebot.adapters.qq import DirectMessageCreateEvent
+
+        if isinstance(event, DirectMessageCreateEvent):
+            return str(bot.self_id), None, event.get_user_id()
         group = getattr(event, "group_openid", None)
         if group:
             return str(bot.self_id), "qq-group:" + str(group), event.get_user_id()
@@ -45,15 +75,10 @@ def session(bot: Bot, event: Event):
         if channel and getattr(event, "guild_id", None):
             return str(bot.self_id), "qq-channel:" + str(channel), event.get_user_id()
         return str(bot.self_id), None, event.get_user_id()
-    group = getattr(event, "group_id", None)
-    return str(bot.self_id), str(group) if group is not None else None, event.get_user_id()
+    raise ValueError("仅支持 QQ 官方机器人")
 
 
 async def read_image(bot: Bot, event: Event) -> bytes:
-    if protocol(bot) == "onebot":
-        from .media_onebot import message_image
-
-        return await message_image(bot, event)
     if protocol(bot) == "qq":
         from .media_qq import download_image
 
@@ -75,15 +100,6 @@ async def read_image(bot: Bot, event: Event) -> bytes:
 
 async def read_message_images(bot: Bot, event: Event) -> list[bytes]:
     """提取有限数量的消息正文图片，限制累计字节数并忽略引用消息。"""
-    if protocol(bot) == "onebot":
-        from .media_onebot import extract_message_images
-
-        return await extract_message_images(
-            bot,
-            event,
-            max_images=MAX_PASSIVE_IMAGES,
-            max_total_bytes=MAX_PASSIVE_IMAGE_BYTES,
-        )
     if protocol(bot) == "qq":
         from .media_qq import download_image
 
@@ -114,10 +130,7 @@ async def read_message_images(bot: Bot, event: Event) -> list[bytes]:
 
 
 def _event_message_id(bot: Bot, event: Event) -> str | None:
-    if protocol(bot) == "qq":
-        msg_id = getattr(event, "id", None) or getattr(event, "message_id", None)
-    else:
-        msg_id = getattr(event, "message_id", None)
+    msg_id = getattr(event, "id", None)
     return str(msg_id) if msg_id is not None else None
 
 
@@ -136,21 +149,6 @@ def _ocr_dependencies_available(ocr_python: str | None = None) -> bool:
 
 
 def convert(message: Message, kind: str):
-    if kind == "onebot":
-        from nonebot.adapters.onebot.v11 import Message as NativeMessage
-        from nonebot.adapters.onebot.v11 import MessageSegment as Segment
-
-        result = NativeMessage()
-        for item in message:
-            if item.type == "text":
-                result += Segment.text(item.data["text"])
-            elif item.type == "image":
-                result += Segment.image(item.data["file"])
-            elif item.type == "at":
-                result += Segment.at(item.data["qq"])
-            elif item.type == "reply":
-                result += Segment.reply(int(item.data["id"]))
-        return [result]
     if kind == "qq":
         from nonebot.adapters.qq import Message as NativeMessage
         from nonebot.adapters.qq import MessageSegment as Segment
@@ -182,14 +180,25 @@ async def reply(bot: Bot, event: Event, message: Message):
     bot_id, group_id, _ = session(bot, event)
     if not group_allowed(bot_id, group_id):
         return
-    for page in convert(message, protocol(bot)):
+    budget = 5 if group_id and group_id.startswith("qq-group:") else 4 if group_id is None else 20
+    pages = convert(message, protocol(bot))
+    remaining_budget = max(0, budget - getattr(event, "_reply_seq", 0))
+    if len(pages) > remaining_budget and remaining_budget:
+        from nonebot.adapters.qq import Message as NativeMessage
+        from nonebot.adapters.qq import MessageSegment as Segment
+
+        sent_count = remaining_budget - 1
+        pages = pages[:sent_count] + [
+            NativeMessage(Segment.text(f"QQ 回复上限：另有 {len(pages) - sent_count} 页未发送。"))
+        ]
+    for page in pages[:remaining_budget]:
         if not group_allowed(bot_id, group_id):
             return
         await bot.send(event, page)
 
 
 def group_allowed(bot_id, group_id):
-    if not group_id or not group_id.startswith("qq-group:"):
+    if not group_id or not group_id.startswith(("qq-group:", "qq-channel:")):
         return True
     return get_runtime().control.group_enabled(bot_id, group_id)
 
@@ -207,8 +216,6 @@ def _mentions(members, kind):
     for user in users:
         if not user or user.casefold() in {"0", "all", "@everyone", "*"}:
             continue
-        if kind == "onebot" and not (user.isascii() and user.isdecimal() and user.strip("0")):
-            continue
         yield MessageSegment.at(user)
 
 
@@ -217,8 +224,52 @@ async def deliver(bot: Bot, item, *, group=None, bodies=None) -> bool:
     service = get_runtime().subscriptions
     members = group if group is not None else [item]
     kind, bot_id, target = item.target
-    if not group_allowed(bot_id, target) or not service.store.live_claims(members, _now()):
+    if (
+        kind != "qq"
+        or not group_allowed(bot_id, target)
+        or not service.store.live_claims(members, _now())
+    ):
         return False
+
+    if target.startswith("qq-group:"):
+        from nonebot.adapters.qq.exception import ActionFailed
+
+        from .protocols.qq import group_notice, reserve_active
+
+        # Group subscriptions use one atomic native Markdown message, containing
+        # exact member mentions. No material upload or duplicate image message.
+        live = service.store.live_claims(members, _now())
+        if not live or not group_allowed(bot_id, target):
+            return False
+        reserve_active(str(bot_id), target)
+        safe = item
+        if item.kind == "market_user" and " · 新卖单价格 " not in item.detail:
+            safe = replace(item, detail="出现更低价的新卖单")
+        card = service._notification_card(replace(safe, rule={}), _now())
+        notice = replace(
+            safe,
+            title=card.title,
+            detail=card.subscription_notice.detail if card.subscription_notice else safe.detail,
+        )
+        async with asyncio.timeout(SEND_TIMEOUT):
+            try:
+                await bot.send_to_group(
+                    group_openid=target.removeprefix("qq-group:"),
+                    message=group_notice(live, notice),
+                )
+            except ActionFailed as exc:
+                # Explicit Markdown capability rejection permits text fallback; never
+                # retry as a new message on unknown delivery or global access denial.
+                if exc.code not in (304036, 40034127):
+                    raise
+                if not service.store.live_claims(live, _now()) or not group_allowed(bot_id, target):
+                    return False
+                reserve_active(str(bot_id), target)
+                await bot.send_to_group(
+                    group_openid=target.removeprefix("qq-group:"),
+                    message=notice.title + "\n" + notice.detail,
+                )
+        return True
 
     if bodies is None:
         body = await service.event_body(item, _now())
@@ -236,14 +287,7 @@ async def deliver(bot: Bot, item, *, group=None, bodies=None) -> bool:
                 mentions = Message(_mentions(live, kind))
                 if mentions:
                     page = convert(mentions, kind)[0] + page
-            if kind == "onebot":
-                await bot.send_group_msg(group_id=int(target), message=page)
-            elif target.startswith("qq-group:"):
-                await bot.send_to_group(group_openid=target.removeprefix("qq-group:"), message=page)
-            else:
-                await bot.send_to_channel(
-                    channel_id=target.removeprefix("qq-channel:"), message=page
-                )
+            await bot.send_to_channel(channel_id=target.removeprefix("qq-channel:"), message=page)
     return True
 
 
@@ -251,7 +295,7 @@ async def _send_group(bot, group, store, bodies):
     try:
         sent = await deliver(bot, group[0], group=group, bodies=bodies)
     except Exception as exc:
-        logger.exception("订阅通知发送失败")
+        logger.warning("订阅通知发送失败：%s", type(exc).__name__)
         store.finish_group(group, _now(), error=type(exc).__name__)
     else:
         store.finish_group(group, _now(), skipped=not sent)
@@ -301,12 +345,16 @@ async def notifications():
 
 
 def setup():
+    from .protocols.interactions import setup_interactions
+
+    setup_interactions(reply)
+
     async def rule(bot: Bot, event: Event, state: T_State) -> bool:
         if protocol(bot) is None:
             return False
         bot_id, group_id, user_id = session(bot, event)
         try:
-            if group_id and group_id.startswith("qq-group:"):
+            if group_id and group_id.startswith(("qq-group:", "qq-channel:")):
                 get_runtime().control.observe_group(bot_id, group_id)
             if not group_allowed(bot_id, group_id):
                 return False
@@ -319,7 +367,7 @@ def setup():
         except Exception:
             logger.exception("Warframe 命令解析失败")
             return False
-        if route is None:
+        if route is None or not first_event(bot, event, "command"):
             return False
         state["aawf_route"] = route
         return True
@@ -351,6 +399,20 @@ def setup():
                     subscriber=(bot_id, group_id, user_id) if group_id else None,
                 )
             await reply(bot, event, message)
+            from .protocols.interactions import interaction_buttons, send_interaction_buttons
+
+            if message["image"]:
+                buttons = interaction_buttons(
+                    get_runtime(),
+                    bot_id,
+                    group_id,
+                    user_id,
+                    feature,
+                    arguments,
+                    app_id=str(getattr(getattr(bot, "bot_info", None), "id", bot_id)),
+                )
+                if buttons is not None:
+                    await send_interaction_buttons(bot, event, buttons)
         except ValueError as exc:
             if group_allowed(bot_id, group_id):
                 await bot.send(event, str(exc))
@@ -369,7 +431,7 @@ def setup():
         if not any(item.type == "image" for item in event.get_message()):
             return False
         bot_id, group_id, user_id = session(bot, event)
-        if group_id and group_id.startswith("qq-group:"):
+        if group_id and group_id.startswith(("qq-group:", "qq-channel:")):
             get_runtime().control.observe_group(bot_id, group_id)
         if user_id == bot_id or not group_allowed(bot_id, group_id):
             return False
@@ -389,7 +451,7 @@ def setup():
             not riven_cmd.enabled or not riven_cmd.acl.permits(user_id, group_id)
         ):
             return False
-        return runtime.ocr.pending < MAX_PASSIVE_ANALYSES
+        return runtime.ocr.pending < MAX_PASSIVE_ANALYSES and first_event(bot, event, "passive")
 
     passive_matcher = on_message(rule=passive_rule, block=False, priority=50)
 
@@ -431,9 +493,7 @@ def setup():
 
                     rendered = await response(card, runtime)
                     out = Message()
-                    if msg_id is not None and (
-                        protocol(bot) == "onebot" or getattr(event, "channel_id", None)
-                    ):
+                    if msg_id is not None and (getattr(event, "channel_id", None)):
                         out.append(MessageSegment.reply(msg_id))
                     out.extend(rendered)
                     try:

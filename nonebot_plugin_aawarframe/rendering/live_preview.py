@@ -20,6 +20,8 @@ def _card_payload(runtime, feature: str, card: Card, arguments: str = "") -> dic
     renderer_input = card.model_dump(mode="json", by_alias=True)
     template_context = {
         "card": renderer_input,
+        "theme": context.get("theme"),
+        "market_summary": context.get("market_summary"),
         "page": context.get("page"),
         "total": context.get("total"),
         "trend_charts": [

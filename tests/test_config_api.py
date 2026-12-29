@@ -34,6 +34,7 @@ class Runtime:
 
     def apply_runtime_config(self):
         self.applied += 1
+        self.renderer.theme = self.config.aawarframe_render_theme
 
 
 @pytest.fixture
@@ -327,3 +328,33 @@ async def test_config_reset_restores_one_group_without_touching_other_groups(cli
         assert runtime.config.aawarframe_http_timeout == 30
         assert runtime.config.aawarframe_network_proxy is None
 
+
+
+async def test_theme_preview_save_and_reset_are_independent(client):
+    runtime, http = client
+    async with http:
+        initial = (await http.get("/api/config")).json()
+        assert initial["values"]["render_theme"] == "lacuna"
+        assert initial["values"]["qq_native_keyboard"] is False
+        result = await http.get("/api/config/render-preview", params={"theme": "relay"})
+        assert result.status_code == 200
+        assert runtime.renderer.theme == "lacuna"
+        invalid = await http.get("/api/config/render-preview", params={"theme": "../private"})
+        assert invalid.status_code == 422
+        saved = await http.put("/api/config", json={
+            "revision": 0, "render_theme": "slice", "qq_native_keyboard": True,
+        })
+        assert saved.status_code == 200
+        assert saved.json()["restart_required"] == []
+        assert runtime.renderer.theme == "slice"
+        assert runtime.grq.values["app_config"][0]["aawarframe_render_theme"] == "slice"
+        assert runtime.grq.values["app_config"][0]["aawarframe_qq_native_keyboard"] is True
+        invalid = await http.put("/api/config", json={"revision": 1, "render_theme": "unknown"})
+        assert invalid.status_code == 422
+        reset = await http.post("/api/config/reset", json={"revision": 1, "group": "render"})
+        assert reset.status_code == 200
+        assert runtime.renderer.theme == "lacuna"
+        assert runtime.config.aawarframe_qq_native_keyboard is True
+        reset = await http.post("/api/config/reset", json={"revision": 2, "group": "qq"})
+        assert reset.status_code == 200
+        assert runtime.config.aawarframe_qq_native_keyboard is False

@@ -1,34 +1,5 @@
-.attribute-tables {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 16px;
-}
-
-.attribute-table td:first-child {
-  width: 28%;
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.attribute-table:only-child { grid-column: 1 / -1; }
-
-.command-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.command-grid li {
-  display: grid;
-  place-items: center;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--soft);
-  text-align: center;
-  overflow-wrap: anywhere;
-}
+.attribute-tables{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start;}
+.attribute-table td:first-child{width:26%;color:var(--accent-strong);font-weight:750;}
+.attribute-table:only-child{grid-column:1/-1;}
+.command-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin:0;padding:0;list-style:none;}
+.command-grid li{padding:10px 12px;border:2px solid var(--line);font-size:35px;font-weight:650;overflow-wrap:anywhere;text-align:center;}

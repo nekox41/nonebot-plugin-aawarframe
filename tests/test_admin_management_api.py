@@ -52,14 +52,16 @@ async def request_json(app, method, path, payload=None):
 @pytest.mark.asyncio
 async def test_group_list_includes_subscription_counts(tmp_path, monkeypatch):
     store = SubscriptionStore(tmp_path / "subscriptions.sqlite3")
-    store.subscribe("bot-1", "123456789", "10001")
-    store.subscribe("bot-1", "123456789", "10002", "fissure", {"mode": "normal"})
-    store.subscribe("bot-1", "987654321", "10003")
+    store.subscribe("bot-1", "qq-group:group1", "10001")
+    store.subscribe("bot-1", "qq-group:group1", "10002", "fissure", {"mode": "normal"})
+    store.subscribe("bot-1", "qq-group:group2", "10003")
     runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=store))
-    runtime.control.set_group("bot-1", "123456789", True)
-    runtime.control.set_group("bot-1", "987654321", False)
+    runtime.control.set_group("bot-1", "qq-group:group1", True)
+    runtime.control.set_group("bot-1", "qq-group:group2", False)
 
     class Bot:
+        type = "QQ"
+
         async def get_group_info(self, *, group_id):
             return {"group_name": "Tenno " + group_id}
 
@@ -68,17 +70,17 @@ async def test_group_list_includes_subscription_counts(tmp_path, monkeypatch):
 
     assert response.status_code == 200
     items = {item["group_id"]: item for item in response.json()["items"]}
-    assert items["123456789"]["name"] == "Tenno 123456789"
-    assert items["123456789"]["subscription_count"] == 2
-    assert items["987654321"]["subscription_count"] == 1
+    assert items["qq-group:group1"]["name"] == "Tenno group1"
+    assert items["qq-group:group1"]["subscription_count"] == 2
+    assert items["qq-group:group2"]["subscription_count"] == 1
     store.close()
 
 
 @pytest.mark.asyncio
 async def test_group_batch_validates_every_target_before_atomic_update(tmp_path):
     runtime = make_runtime(tmp_path)
-    runtime.control.set_group("bot-1", "111", True)
-    runtime.control.set_group("bot-1", "222", True)
+    runtime.control.set_group("bot-1", "qq-group:first", True)
+    runtime.control.set_group("bot-1", "qq-group:second", True)
     revision = runtime.control.groups_revision
     before = dict(runtime.control.groups)
     app = create_app(runtime)
@@ -89,7 +91,7 @@ async def test_group_batch_validates_every_target_before_atomic_update(tmp_path)
         "/api/groups/batch",
         {
             "items": [
-                {"bot_id": "bot-1", "group_id": "111", "enabled": False},
+                {"bot_id": "bot-1", "group_id": "qq-group:first", "enabled": False},
                 {"bot_id": "bot-1", "group_id": "missing", "enabled": False},
             ]
         },
@@ -105,15 +107,15 @@ async def test_group_batch_validates_every_target_before_atomic_update(tmp_path)
         "/api/groups/batch",
         {
             "items": [
-                {"bot_id": "bot-1", "group_id": "111", "enabled": False},
-                {"bot_id": "bot-1", "group_id": "222", "enabled": False},
+                {"bot_id": "bot-1", "group_id": "qq-group:first", "enabled": False},
+                {"bot_id": "bot-1", "group_id": "qq-group:second", "enabled": False},
             ]
         },
     )
 
     assert updated.status_code == 200
     assert updated.json() == {"ok": True, "updated": 2}
-    assert runtime.control.groups == {"bot-1/111": False, "bot-1/222": False}
+    assert runtime.control.groups == {"bot-1/qq-group:first": False, "bot-1/qq-group:second": False}
     assert runtime.control.groups_revision == revision + 1
 
 
@@ -126,7 +128,7 @@ async def test_access_rules_use_revision_checked_control_settings(tmp_path):
         "revision": current.json()["revision"],
         "acl": {
             "allow_users": ["10001"],
-            "allow_groups": ["123456789"],
+            "allow_groups": ["qq-group:group1"],
             "deny_users": ["10002"],
             "deny_groups": [],
         },
@@ -149,8 +151,8 @@ async def test_subscription_overview_masks_user_ids_and_admin_cancel_is_scoped_t
     tmp_path,
 ):
     store = SubscriptionStore(tmp_path / "subscriptions.sqlite3")
-    first, _ = store.subscribe("bot-1", "123456789", "1234567890")
-    second, _ = store.subscribe("bot-1", "123456789", "9876543210", "fissure", {"mode": "normal"})
+    first, _ = store.subscribe("bot-1", "qq-group:group1", "1234567890")
+    second, _ = store.subscribe("bot-1", "qq-group:group1", "9876543210", "fissure", {"mode": "normal"})
     store.set_status(first.id, "目前白天 · 下次黑夜 12-09 02:00")
     runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=store))
     app = create_app(runtime)
@@ -179,35 +181,35 @@ async def test_subscription_create_uses_existing_command_validation(tmp_path):
     handler = AsyncMock(return_value="订阅成功（编号 1）：夜灵平野。")
     service = SimpleNamespace(store=object(), handle=handler)
     runtime = make_runtime(tmp_path, subscriptions=service)
-    runtime.control.set_group("bot-1", "123456789", True)
+    runtime.control.set_group("bot-1", "qq-group:group1", True)
     response = await request_json(
         create_app(runtime),
         "POST",
         "/api/subscriptions",
         {
             "bot_id": "bot-1",
-            "group_id": "123456789",
+            "group_id": "qq-group:group1",
             "user_id": "10001",
             "rule": "夜灵",
         },
     )
 
     assert response.status_code == 200
-    handler.assert_awaited_once_with("subscribe", "夜灵", ("bot-1", "123456789", "10001"))
+    handler.assert_awaited_once_with("subscribe", "夜灵", ("bot-1", "qq-group:group1", "10001"))
 
 
 @pytest.mark.asyncio
 async def test_subscription_create_returns_user_facing_validation_error(tmp_path):
     handler = AsyncMock(side_effect=UserInputError("订阅规则无效。"))
     runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=object(), handle=handler))
-    runtime.control.set_group("bot-1", "123456789", True)
+    runtime.control.set_group("bot-1", "qq-group:group1", True)
     response = await request_json(
         create_app(runtime),
         "POST",
         "/api/subscriptions",
         {
             "bot_id": "bot-1",
-            "group_id": "123456789",
+            "group_id": "qq-group:group1",
             "user_id": "10001",
             "rule": "not a valid rule",
         },
@@ -241,14 +243,14 @@ async def test_subscription_create_rejects_unknown_group_before_calling_service(
 async def test_subscription_create_rejects_whitespace_in_user_id(tmp_path):
     handler = AsyncMock(return_value="订阅成功")
     runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=object(), handle=handler))
-    runtime.control.set_group("bot-1", "123456789", True)
+    runtime.control.set_group("bot-1", "qq-group:group1", True)
     response = await request_json(
         create_app(runtime),
         "POST",
         "/api/subscriptions",
         {
             "bot_id": "bot-1",
-            "group_id": "123456789",
+            "group_id": "qq-group:group1",
             "user_id": "100 01",
             "rule": "夜灵",
         },
@@ -256,3 +258,43 @@ async def test_subscription_create_rejects_whitespace_in_user_id(tmp_path):
 
     assert response.status_code == 400
     handler.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_legacy_group_cannot_be_enabled_or_used_for_new_subscriptions(tmp_path):
+    handler = AsyncMock(return_value="订阅成功")
+    runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=SimpleNamespace(group_counts=lambda: {}), handle=handler))
+    runtime.control.set_group("bot-1", "123456789", True)
+    app = create_app(runtime)
+    listed = await request_json(app, "GET", "/api/groups")
+    assert listed.json()["items"] == []
+    changed = await request_json(app, "PUT", "/api/groups", {
+        "bot_id": "bot-1", "group_id": "123456789", "enabled": True,
+    })
+    assert changed.status_code == 404
+    created = await request_json(app, "POST", "/api/subscriptions", {
+        "bot_id": "bot-1", "group_id": "123456789", "user_id": "10001", "rule": "夜灵",
+    })
+    assert created.status_code == 404
+    handler.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_historical_subscription_is_visible_but_not_active_or_removable(tmp_path):
+    store = SubscriptionStore(tmp_path / "subscriptions.sqlite3")
+    historical, _ = store.subscribe("bot-1", "qq-group:old", "member-old")
+    with store.db:
+        store.db.execute(
+            "UPDATE subscriptions SET group_id=? WHERE id=?", ("123456789", historical.id)
+        )
+    runtime = make_runtime(tmp_path, subscriptions=SimpleNamespace(store=store))
+    app = create_app(runtime)
+    listed = await request_json(app, "GET", "/api/subscriptions")
+    assert listed.json()["total"] == 0
+    item = listed.json()["items"][0]
+    assert item["id"] == historical.id
+    assert item["read_only"] is True
+    deleted = await request_json(app, "DELETE", f"/api/subscriptions/{historical.id}")
+    assert deleted.status_code == 404
+    assert len((await request_json(app, "GET", "/api/subscriptions")).json()["items"]) == 1
+    store.close()

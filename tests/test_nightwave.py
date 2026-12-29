@@ -45,7 +45,7 @@ def test_recorded_tasks_translated_grouped_and_rendered():
     )
     html = CardRenderer().html(card)
     assert html.count('class="nightwave-task"') == 10
-    assert "By. Aameow" in html
+    assert "By. Aameow" not in html
 
 
 def test_active_time_boundaries_and_duplicate_tasks():

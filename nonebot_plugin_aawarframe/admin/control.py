@@ -203,7 +203,7 @@ class Control:
         command["aliases"] = [alias for alias in aliases if alias != command["name"]]
 
     def observe_group(self, bot_id, group_id):
-        if not group_id or not group_id.startswith("qq-group:"):
+        if not group_id or not group_id.startswith(("qq-group:", "qq-channel:")):
             return
         key = f"{bot_id}/{group_id}"
         if key not in self.groups:

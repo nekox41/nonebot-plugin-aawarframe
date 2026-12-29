@@ -5,7 +5,7 @@
 ## 一次查询会经过哪里
 
 ```text
-QQ / OneBot 消息
+QQ 官方消息
        ↓
 NoneBot 事件入口
        ↓
@@ -20,7 +20,7 @@ NoneBot 事件入口
 对应平台发送消息
 ```
 
-不同平台只在消息、图片和主动通知这些地方做必要的转换。查询逻辑不需要为 QQ 和 OneBot 各写一份。
+QQ 原生发送、消息计数和互动集中在适配器边界；查询逻辑保持独立。
 
 ## 目录
 
@@ -29,7 +29,7 @@ nonebot_plugin_aawarframe/
 ├── __init__.py       插件入口和元数据
 ├── router.py         消息入口、命令分发和平台转换
 ├── media_qq.py       QQ 图片读取
-├── media_onebot.py   OneBot 图片读取
+├── media_qq.py       QQ 官方图片读取
 ├── admin/            管理台和访问控制
 ├── commands/         命令解析与分发
 ├── services/         查询业务

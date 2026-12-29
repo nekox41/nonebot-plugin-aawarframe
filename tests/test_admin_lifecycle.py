@@ -124,14 +124,14 @@ def test_webui_registration_is_idempotent(tmp_path):
     assert len(mounted) == 1
 
 
-
-async def test_group_list_enriches_onebot_group_name_and_avatar(tmp_path, monkeypatch):
+async def test_group_list_excludes_legacy_numeric_groups(tmp_path, monkeypatch):
     from nonebot_plugin_aawarframe.admin.server import create_app
 
     class Bot:
+        type = "QQ"
+
         async def get_group_info(self, *, group_id):
-            assert group_id == "123456789"
-            return {"group_id": 123456789, "group_name": "Warframe Tenno"}
+            raise AssertionError("Legacy group must not be queried")
 
     monkeypatch.setattr("nonebot.get_bots", lambda: {"bot-1": Bot()})
     runtime = SimpleNamespace(
@@ -144,16 +144,17 @@ async def test_group_list_enriches_onebot_group_name_and_avatar(tmp_path, monkey
     response = await request(app, "/api/groups")
 
     assert response.status_code == 200
-    item = response.json()["items"][0]
-    assert item["name"] == "Warframe Tenno"
-    assert item["number"] == "123456789"
-    assert item["avatar"] == "https://p.qlogo.cn/gh/123456789/123456789/100/"
+    assert response.json()["items"] == []
 
 
-async def test_group_list_uses_qq_openid_and_never_exposes_it_as_group_number(tmp_path, monkeypatch):
+async def test_group_list_uses_qq_openid_and_never_exposes_it_as_group_number(
+    tmp_path, monkeypatch
+):
     from nonebot_plugin_aawarframe.admin.server import create_app
 
     class Bot:
+        type = "QQ"
+
         async def get_group_info(self, *, group_id):
             assert group_id == "opaque-openid"
             return {"group_openid": group_id, "group_name": "Tenno Official Group"}
@@ -175,8 +176,6 @@ async def test_group_list_uses_qq_openid_and_never_exposes_it_as_group_number(tm
     assert item["avatar"] is None
 
 
-
-
 async def test_ocr_status_monitor_uses_safe_python_path_and_reports_models(tmp_path, monkeypatch):
     import json
     import sys
@@ -185,8 +184,11 @@ async def test_ocr_status_monitor_uses_safe_python_path_and_reports_models(tmp_p
     from nonebot_plugin_aawarframe.config import RuntimeConfig
 
     modules = {
-        "PIL": "Pillow", "cv2": "opencv-python-headless", "numpy": "numpy",
-        "rapidocr": "rapidocr", "onnxruntime": "onnxruntime",
+        "PIL": "Pillow",
+        "cv2": "opencv-python-headless",
+        "numpy": "numpy",
+        "rapidocr": "rapidocr",
+        "onnxruntime": "onnxruntime",
     }
     dependencies = {
         module: {"package": package, "installed": True, "version": "1.0"}
@@ -195,25 +197,32 @@ async def test_ocr_status_monitor_uses_safe_python_path_and_reports_models(tmp_p
 
     class Child:
         returncode = 0
+
         async def communicate(self):
-            return json.dumps({"python":"3.12.1","executable":sys.executable,
-                               "dependencies":dependencies}).encode(), b""
+            return json.dumps(
+                {"python": "3.12.1", "executable": sys.executable, "dependencies": dependencies}
+            ).encode(), b""
+
         async def wait(self):
             return None
 
     calls = []
+
     async def fake_spawn(*args, **kwargs):
         calls.append(args)
         return Child()
 
-    monkeypatch.setattr("nonebot_plugin_aawarframe.admin.server.asyncio.create_subprocess_exec", fake_spawn)
+    monkeypatch.setattr(
+        "nonebot_plugin_aawarframe.admin.server.asyncio.create_subprocess_exec", fake_spawn
+    )
     runtime = SimpleNamespace(
         grq=object(), config=RuntimeConfig(), ocr=SimpleNamespace(process=None, errors=[])
     )
     app = create_app(runtime)
     transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 12345))
-    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1",
-                                 headers={"host":"127.0.0.1"}) as client:
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://127.0.0.1", headers={"host": "127.0.0.1"}
+    ) as client:
         response = await client.get("/api/ocr/status")
     assert response.status_code == 200
     data = response.json()
@@ -224,10 +233,13 @@ async def test_ocr_status_monitor_uses_safe_python_path_and_reports_models(tmp_p
     assert len(data["models"]) == 4
     assert all(item["exists"] and item["verified"] for item in data["models"])
 
+
 async def test_group_list_rejects_untrusted_avatar_urls(tmp_path, monkeypatch):
     from nonebot_plugin_aawarframe.admin.server import create_app
 
     class Bot:
+        type = "QQ"
+
         async def get_group_info(self, *, group_id):
             return {
                 "group_id": group_id,
@@ -238,7 +250,7 @@ async def test_group_list_rejects_untrusted_avatar_urls(tmp_path, monkeypatch):
     monkeypatch.setattr("nonebot.get_bots", lambda: {"bot-1": Bot()})
     runtime = SimpleNamespace(
         grq=object(),
-        control=SimpleNamespace(groups={"bot-1/123456789": True}),
+        control=SimpleNamespace(groups={"bot-1/qq-group:opaque-openid": True}),
         config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
         renderer=None,
     )
@@ -270,4 +282,3 @@ async def test_webui_csp_allows_only_known_qq_avatar_hosts(tmp_path):
         "https://q.qlogo.cn",
     ]
     assert "https:" not in img_sources
-

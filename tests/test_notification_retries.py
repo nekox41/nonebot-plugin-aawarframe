@@ -18,20 +18,26 @@ UTC = timezone.utc
 @pytest.mark.asyncio
 async def test_notification_failure_uses_attempt_count_claimed_by_store(tmp_path, monkeypatch):
     bot = SimpleNamespace(
-        type="OneBot V11",
+        type="QQ",
         self_id="bot",
-        send_group_msg=AsyncMock(side_effect=RuntimeError("send failed")),
+        send_to_channel=AsyncMock(side_effect=RuntimeError("send failed")),
     )
     service = SubscriptionService(tmp_path, provider=None)
     store = service.store
-    monkeypatch.setattr(router, "get_runtime", lambda: SimpleNamespace(subscriptions=service))
+    monkeypatch.setattr(
+        router,
+        "get_runtime",
+        lambda: SimpleNamespace(
+            subscriptions=service, control=SimpleNamespace(group_enabled=lambda *_: True)
+        ),
+    )
     now = datetime.now(UTC)
     try:
-        sub, _ = store.subscribe("bot", "100", "200")
+        sub, _ = store.subscribe("bot", "qq-channel:100", "200")
         store.enqueue(sub.id, "night", now, now)
-        (group,) = store.claim_groups(now, {("onebot", "bot")}, set(), 1)
+        (group,) = store.claim_groups(now, {("qq", "bot")}, set(), 1)
         await router._send_group(bot, group, store, {})
-        bot.send_group_msg.assert_awaited_once()
+        bot.send_to_channel.assert_awaited_once()
         row = store.db.execute("SELECT * FROM subscription_deliveries").fetchone()
         assert (row["status"], row["attempts"], row["last_error"]) == ("pending", 1, "RuntimeError")
         assert row["next_attempt_at"] >= now.timestamp() + 5
@@ -42,12 +48,12 @@ async def test_notification_failure_uses_attempt_count_claimed_by_store(tmp_path
 def test_delivery_retries_exactly_five_claimed_attempts(tmp_path):
     store = SubscriptionStore(tmp_path / "subscriptions.sqlite3")
     now = datetime(2026, 12, 8, tzinfo=UTC)
-    sub, _ = store.subscribe("bot", "100", "200", "market_user", {"user": "alice"})
+    sub, _ = store.subscribe("bot", "qq-channel:100", "200", "market_user", {"user": "alice"})
     event = Event("market-rank:test", "被压价", "详情", now, now)
     assert store.observe_changes(sub.id, [event], now, notify_initial=True) == 1
 
     for attempt in range(1, 6):
-        claimed = store.claim_due(now, {"bot"}, protocol="onebot")
+        claimed = store.claim_due(now, {"bot"}, protocol="qq")
         assert len(claimed) == 1
         delivery = claimed[0]
         assert delivery.attempts == attempt
@@ -66,15 +72,13 @@ def test_delivery_retries_exactly_five_claimed_attempts(tmp_path):
         else:
             assert row["status"] == "failed"
 
-    assert store.claim_due(now + timedelta(days=1), {"bot"}, protocol="onebot") == []
+    assert store.claim_due(now + timedelta(days=1), {"bot"}, protocol="qq") == []
     store.close()
 
 
 @pytest.mark.parametrize(
     ("adapter", "group", "method"),
     [
-        ("OneBot V11", "100", "send_group_msg"),
-        ("QQ", "qq-group:100", "send_to_group"),
         ("QQ", "qq-channel:100", "send_to_channel"),
     ],
 )

@@ -89,13 +89,17 @@ def fallback_text(card: Card, limit: int = 1800) -> str:
     text = card.text()
     if len(text) <= limit:
         return text
-    body, source, timestamp = text.rsplit("\n", 2)
-    notice = "内容较长，仅显示部分结果；请稍后重新查询完整图片。"
-    budget = max(0, limit - len(source) - len(timestamp) - len(notice) - 4)
+    # Preserve the actual stale state and timestamp if the result is truncated.
+    body, suffix = text, ""
+    if card.stale:
+        body, status, source, timestamp = text.rsplit("\n", 3)
+        suffix = "\n".join([status, source, timestamp])
+    notice = "内容较长，仅显示部分结果。"
+    budget = max(0, limit - len(notice) - len(suffix) - 2)
     excerpt = body[:budget]
     if "\n" in excerpt:
         excerpt = excerpt.rsplit("\n", 1)[0]
-    return "\n".join([excerpt, notice, source, timestamp])
+    return "\n".join(filter(None, [excerpt, notice, suffix]))[:limit]
 
 
 def wiki_text(result: WikiSearchResult) -> str:

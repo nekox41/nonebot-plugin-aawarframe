@@ -9,7 +9,7 @@
 以下内容不属于插件配置迁移范围，仍由宿主或适配器管理：
 
 - NoneBot 自身的 Driver、HTTP 监听端口、插件加载列表、命令前缀等宿主配置，例如 `DRIVER`、`PORT`、`command_start`。
-- QQ 官方、OneBot 等适配器的 AppID、Token、Secret、反向/正向 WebSocket 地址及平台凭据。
+- QQ 官方适配器的 AppID、Secret、WebSocket/Webhook 地址及平台凭据。
 - Python 解释器、虚拟环境、系统字体、Playwright 浏览器和容器挂载等部署环境。
 - 测试联调专用的 `NAPCAT_*`、`TEST_QQ`、`TEST_GROUP`、`FONTCONFIG_FILE` 和 `PLAYWRIGHT_BROWSERS_PATH`。这些变量只服务于 `tests/napcat`，不应进入生产 WebUI。
 - `AAWARFRAME_WORLDSTATE_PROXY` 是历史版本的插件配置名；升级时只捕获并在迁移报告中提示，不会自动应用为全局代理。
@@ -46,6 +46,8 @@
 | `aawarframe_network_proxy` | `None`；HttpUrl 或空值 | WebUI 可修改；普通 HTTP、市场、世界状态、图片等使用，Wiki 使用独立直连客户端 | 网络设置；若 URL 含用户名/密码，必须脱敏显示，读取接口不得回显凭据 |
 | `aawarframe_worldstate_proxy` | 旧版可选 URL | 仅作为迁移识别字段；不自动迁入全局代理，避免改变旧配置的代理作用范围 | 迁移报告中提示用户人工确认后重新配置 |
 | `aawarframe_http_timeout` | `30`；大于 0 且不超过 60 秒 | WebUI 可修改并立即应用；同时还存在 `Control.Settings.options.http_timeout` 的重复副本 | 网络设置；合并为唯一权威字段，删除重复存储 |
+| `aawarframe_render_theme` | `lacuna`（月瓷）；另支持 `relay`、`slice` | WebUI 可修改；立即生效 | 渲染主题 |
+| `aawarframe_qq_native_keyboard` | `false` | 仅在机器人已获 QQ 官方权限后启用；立即生效 | QQ 原生交互 |
 | `aawarframe_render_concurrency` | `2`；范围 1–2 | WebUI 可修改；当前变更需要重启渲染器 | 性能 / 渲染设置；明确标记生效方式 |
 | `aawarframe_ocr_python` | `None`；可选解释器路径 | 不在设置表单中编辑；OCR 状态页展示实际使用的解释器，未指定时使用当前 Python | OCR 状态信息；保持只读，不扩展为模型下载、导入或切换功能 |
 | `aawarframe_riven_passive` | `False` | WebUI 可修改；控制被动紫卡识别开关 | 紫卡识别设置 |
@@ -94,11 +96,11 @@
 | 配置类别 | 示例 | 是否迁入 AaWarframe WebUI | 原因 |
 |---|---|---|---|
 | NoneBot 服务 | `DRIVER`、`PORT`、HTTP 服务绑定 | 否 | 决定宿主 HTTP 服务及 Driver；WebUI 复用宿主服务 |
-| 适配器连接 | QQ AppID / Secret / Token、OneBot 连接地址、适配器配置 | 否 | 由 NoneBot 适配器负责；避免插件重复保存凭据 |
+| 适配器连接 | QQ AppID / Secret、官方适配器配置 | 否 | 由 NoneBot 适配器负责；避免插件重复保存凭据 |
 | 插件运行参数 | 网络代理、HTTP 超时、渲染并发、紫卡被动识别 | 是 | 由插件 RuntimeConfig 管理 |
 | 插件命令和权限 | 命令开关、别名、前缀、全局/命令 ACL | 是 | 由插件 Control 管理 |
 | 群和订阅 | QQ 群启停、订阅规则与推送状态 | 是 | 属于插件管理能力 |
-| 测试/部署工具 | NapCat Token、测试 QQ、字体配置、Playwright 浏览器路径 | 否 | 仅供开发或部署环境使用 |
+| 测试/部署工具 | 官方适配器沙盒配置、字体配置、Playwright 浏览器路径 | 否 | 仅供开发或部署环境使用 |
 
 ## 6. 目标配置服务与数据模型
 

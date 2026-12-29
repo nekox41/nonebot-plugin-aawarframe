@@ -25,7 +25,7 @@
   <section class="fissure-tier fissure-tier--{{ key }}" data-tier="{{ key }}">
     <header class="fissure-tier__header">
       <h3>{{ items[0].tier }}</h3>
-      <span>{{ items | length }} 个任务</span>
+
     </header>
     <div class="fissure-tier__items">
       {% for item in items %}{{ fissure_task(item) }}{% endfor %}
@@ -83,7 +83,7 @@
   <section class="fissure-tier fissure-tier--other" data-tier="unknown">
     <header class="fissure-tier__header">
       <h3>其他</h3>
-      <span>{{ unknown | length }} 个任务</span>
+
     </header>
     <div class="fissure-tier__items">
       {% for item in unknown %}{{ fissure_task(item) }}{% endfor %}

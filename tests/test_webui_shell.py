@@ -55,3 +55,9 @@ def test_controls_have_real_form_and_status_elements():
         assert shell.elements[name][0] == "form"
     assert shell.elements["status-message"][1]["role"] == "status"
 
+
+
+def test_preview_theme_is_a_real_select():
+    shell = parse_shell()
+    assert shell.elements["preview-theme"][0] == "select"
+    assert 'name="render_theme"' in (ROOT / "index.html").read_text(encoding="utf-8")

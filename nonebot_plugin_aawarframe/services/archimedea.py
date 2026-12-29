@@ -22,7 +22,7 @@ def modifier_row(category: str, key: str, identifier: str) -> list[str]:
     if description == key + "_Desc":
         description = "说明暂缺"
     elif re.search(r"\|[^|]+\|", description):
-        description = "具体数值以游戏内说明为准。"
+        description = "具体数值暂缺"
     return [category, identifier if name == key else name, description.strip()]
 
 

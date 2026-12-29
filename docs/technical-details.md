@@ -29,14 +29,14 @@
 
 订阅保存在 SQLite 数据库中。服务定期检查对应的数据源，发现符合条件的新事件后，再交给当前在线的平台 Bot 发送。不同机器人、群组和用户的订阅身份会分别保存。
 
-通知是否能成功送达，还取决于 QQ 官方平台或 OneBot 服务端的权限、在线状态和频率限制。
+通知是否能成功送达，还取决于 QQ 官方平台的权限、在线状态和频率限制。
 
 ## 开发与验证
 
 本地开发安装：
 
 ```bash
-python -m pip install -e ".[dev,qq,onebot]"
+python -m pip install -e ".[dev]"
 python scripts/build_resources.py --build
 python -m compileall -q nonebot_plugin_aawarframe scripts tests
 python -m pytest -q

@@ -1,32 +1,14 @@
 # 安装
 
-插件需要 Python 3.12 和 NoneBot2。根据机器人使用的协议，选择对应的安装方式即可。
+插件需要 Python 3.12 和 NoneBot2，仅支持 QQ 官方机器人。
 
 ## 通过 PyPI 安装
 
-QQ 官方机器人：
-
 ```bash
-pip install "nonebot-plugin-aawarframe[qq]"
+pip install nonebot-plugin-aawarframe
 ```
 
-OneBot V11：
-
-```bash
-pip install "nonebot-plugin-aawarframe[onebot]"
-```
-
-两个协议都要使用：
-
-```bash
-pip install "nonebot-plugin-aawarframe[qq,onebot]"
-```
-
-如果还要使用紫卡图片识别，再安装 OCR 依赖：
-
-```bash
-pip install "nonebot-plugin-aawarframe[ocr]"
-```
+旧版 OneBot 订阅仅保留历史记录，不再激活或推送。数字群号与用户 ID 不可转换为官方 OpenID；请在 QQ 官方机器人内重新订阅，升级前备份数据目录。
 
 ## 在 NoneBot2 中加载
 

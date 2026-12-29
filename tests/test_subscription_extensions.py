@@ -277,7 +277,7 @@ def test_store_transition_dedup_and_rearm(tmp_path):
 
     now = datetime.now(UTC)
     store = SubscriptionStore(tmp_path / "sub.sqlite3")
-    sub, _ = store.subscribe("bot", "100", "200", "market_user", {"user": "alice"})
+    sub, _ = store.subscribe("bot", "qq-group:100", "200", "market_user", {"user": "alice"})
     event = Event("market-rank:123", "卖单被压价", "详情", now, now)
     assert store.observe_changes(sub.id, [event], now, notify_initial=True) == 1
     assert store.observe_changes(sub.id, [event], now, notify_initial=True) == 0
@@ -306,12 +306,12 @@ async def test_market_new_orders_use_cached_account_sells_and_deduplicate(tmp_pa
         )
     )
     service = SubscriptionService(tmp_path, SimpleNamespace(fetch=AsyncMock()), market=market)
-    service.store.subscribe("bot", "100", "200", "market_user", {"user": "alice"})
+    service.store.subscribe("bot", "qq-group:100", "200", "market_user", {"user": "alice"})
     await service._tick(now)
     order = _order("other", price=40) | {"user": {"slug": "bob", "platform": "switch"}}
     service._on_market_order(order)
     service._on_market_order(order)
-    pending = service.store.claim_due(datetime.now(UTC), {"bot"}, protocol="onebot")
+    pending = service.store.claim_due(datetime.now(UTC), {"bot"}, protocol="qq")
     assert len(pending) == 1
     assert "川流不息Prime（0 级）" in pending[0].detail
     assert "新卖单价格 40 白金" in pending[0].detail
@@ -359,18 +359,18 @@ async def test_riven_watcher_baseline_then_new_auction(tmp_path, monkeypatch):
         riven_market=SimpleNamespace(provider=provider),
         renderer=renderer,
     )
-    service.store.subscribe("bot", "100", "200", "riven", rule)
+    service.store.subscribe("bot", "qq-group:100", "200", "riven", rule)
     await service._tick(now)
-    assert service.store.claim_due(now, {"bot"}, protocol="onebot") == []
+    assert service.store.claim_due(now, {"bot"}, protocol="qq") == []
     rows.append(listing("new"))
     before_due = now + timedelta(minutes=9, seconds=59)
     await service._tick(before_due)
     assert provider.search.await_count == 1
-    assert service.store.claim_due(before_due, {"bot"}, protocol="onebot") == []
+    assert service.store.claim_due(before_due, {"bot"}, protocol="qq") == []
     later = now + timedelta(minutes=10)
     await service._tick(later)
     assert provider.search.await_count == 2
-    deliveries = service.store.claim_due(later, {"bot"}, protocol="onebot")
+    deliveries = service.store.claim_due(later, {"bot"}, protocol="qq")
     assert len(deliveries) == 1
     assert deliveries[0].rule["positives"] == ["damage"]
     message = await service.prepare_delivery(deliveries[0], later)

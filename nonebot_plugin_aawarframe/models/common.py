@@ -199,8 +199,6 @@ class Card(BaseModel):
             for title, attributes in [("普通词条", board.ordinary), ("融合词条", board.spliced)]:
                 lines.append(title)
                 lines.extend(f"{a.name}：正面 {a.positive} / 负面 {a.negative}" for a in attributes)
-        if self.stale:
-            lines.append("【过期缓存】上游暂不可用，请留意数据时间。")
         if self.archimedea_expiry:
             lines.append(f"本期剩余 {self.archimedea_remaining}")
         lines.extend(self.notes)
@@ -293,12 +291,17 @@ class Card(BaseModel):
         for location, jobs in self.bounty_locations.items():
             lines.append(f"{location}：" + "、".join(jobs))
         for section in self.sections:
-            lines.append(section.title)
+            if section.title:
+                lines.append(section.title)
             if section.columns:
                 lines.append(" | ".join(section.columns))
             lines.extend(" | ".join(row) for row in section.rows)
             lines.extend(section.notes)
-        lines.append(f"来源：{self.source}")
-        display_time = self.fetched_at.astimezone(timezone(timedelta(hours=8)))
-        lines.append(f"获取时间：{display_time:%Y-%m-%d %H:%M:%S}")
+        if self.page_number is not None and self.total_pages is not None:
+            lines.append(f"第 {self.page_number}/{self.total_pages} 页")
+        if self.stale:
+            lines.append("【过期缓存】")
+            lines.append(f"来源：{self.source}")
+            display_time = self.fetched_at.astimezone(timezone(timedelta(hours=8)))
+            lines.append(f"获取时间：{display_time:%Y-%m-%d %H:%M:%S}")
         return "\n".join(lines)
