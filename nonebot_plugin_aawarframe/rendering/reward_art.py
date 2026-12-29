@@ -4,10 +4,12 @@ import asyncio
 import base64
 import hashlib
 import io
+import json
 import os
 import re
 import tempfile
 from datetime import timedelta
+from functools import lru_cache
 from pathlib import Path
 from time import time
 
@@ -33,6 +35,20 @@ MAX_PER_PAGE = 32
 MAX_FILE = 24576
 MAX_DISK = 384
 MAX_AGE = timedelta(days=14).total_seconds()
+
+
+@lru_cache(maxsize=1)
+def starter_images():
+    # Only small DE thumbnails explicitly included for non-commercial fan use.
+    try:
+        data = json.loads(Path(__file__).with_name("starter-art.json").read_text())
+        return {
+            k: v
+            for k, v in data["thumbs"].items()
+            if isinstance(k, str) and isinstance(v, str) and 0 < len(v) <= MAX_FILE * 2
+        }
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
 
 
 def item_keys(card):
@@ -148,25 +164,29 @@ class RewardArtwork:
 
     async def _one(self, label, key, result):
         try:
-            async with self.limit:
-                resource = await asyncio.to_thread(exact_item, self.grq, key)
-                if not resource and label != key:
-                    resource = await asyncio.to_thread(exact_item, self.grq, label)
-                filename = resource.metadata.get("imageName") if resource else None
-                if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", filename):
-                    return
-                path = self.directory / (hashlib.sha256(filename.encode()).hexdigest() + ".webp")
-                data = await asyncio.to_thread(self._read, path)
-                if not data:
+            resource = await asyncio.to_thread(exact_item, self.grq, key)
+            if not resource and label != key:
+                resource = await asyncio.to_thread(exact_item, self.grq, label)
+            filename = resource.metadata.get("imageName") if resource else None
+            if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", filename):
+                return
+            stock = (await asyncio.to_thread(starter_images)).get(filename)
+            if stock:
+                result[label] = "data:image/webp;base64," + stock
+                return
+            path = self.directory / (hashlib.sha256(filename.encode()).hexdigest() + ".webp")
+            data = await asyncio.to_thread(self._read, path)
+            if not data:
+                async with self.limit:
                     data = await asyncio.to_thread(thumbnail, await self.images.get(resource))
-                    if not data:
-                        return
-                    try:
-                        async with self.io_lock:
-                            await asyncio.to_thread(self._save, path, data)
-                    except OSError:
-                        pass
-                result[label] = "data:image/webp;base64," + base64.b64encode(data).decode("ascii")
+                if not data:
+                    return
+                try:
+                    async with self.io_lock:
+                        await asyncio.to_thread(self._save, path, data)
+                except OSError:
+                    pass
+            result[label] = "data:image/webp;base64," + base64.b64encode(data).decode("ascii")
         except (OSError, ValueError, Image.DecompressionBombError):
             return
 

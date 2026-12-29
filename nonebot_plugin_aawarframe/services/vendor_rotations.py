@@ -286,6 +286,7 @@ class VendorRotations:
                 art[label] = name
                 element, value = (data or {}).get(name, ("—", "—"))
                 section.rows.append([label, element, value, "40" if tenet else "10"])
+            section.rows.sort(key=lambda r: -float(r[2][:-1]) if r[2].endswith("%") else 1)
             if len(data or {}) != len(names):
                 notes = ["未核实的本轮加成以「—」表示。"]
         return Card(

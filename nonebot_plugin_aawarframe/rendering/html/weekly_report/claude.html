@@ -3,7 +3,7 @@
 {% block body_class %} almanac-page{% endblock %}
 {% block styles %}{% include 'shared/features/almanac.css' %}{% endblock %}
 {% block content %}
-<div class="almanac-date"><b>{{ (card.fetched_at | beijing).strftime('%Y') }}</b><span>{{ (card.rotation_expiry | beijing).strftime('%m.%d %H:%M') }} 周轮换 · 北京时间</span></div>
+<div class="almanac-date"><b>{{ (card.fetched_at | beijing).strftime('%Y') }}</b><span>{{ (card.rotation_expiry | beijing).strftime('%m.%d %H:%M') }} 周轮换 · UTC+8</span></div>
 {% for s in card.sections %}
 <section class="almanac-section{% if s.title == '沉沦之地' %} almanac-floors{% endif %}">
 <header><span>{{ '%02d'|format(loop.index) }}</span><h2>{{ s.title }}</h2></header>

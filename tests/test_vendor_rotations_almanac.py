@@ -161,7 +161,7 @@ def test_archon_decision_only_and_single_report():
     for theme in ("lacuna", "relay", "slice"):
         html = CardRenderer().html(card, theme=theme)
         assert "始源星系周报" in html and "冰封羁绊" not in html
-        assert "赤红执刑官源力石" in html
+        assert "深红执刑官源力石" in html
     assert "蔚蓝执刑官源力石" in report_card(None, None, MON + timedelta(weeks=1)).text()
 
 

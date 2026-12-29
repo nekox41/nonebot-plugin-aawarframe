@@ -193,7 +193,7 @@ def report_card(snapshot, shop, now, nata=None):
         try:
             if title == "鸟三 · 执刑官源力石":
                 i = (start - datetime(2022, 9, 12, tzinfo=UTC)).days // 7 % 3
-                label = ("蔚蓝执刑官源力石", "琥珀执刑官源力石", "赤红执刑官源力石")[i]
+                label = ("蔚蓝执刑官源力石", "琥珀执刑官源力石", "深红执刑官源力石")[i]
                 rows = [[label, "30,000 科维兽声望"]]
                 art[label] = ("Azure Archon Shard", "Amber Archon Shard", "Crimson Archon Shard")[i]
             elif title == "娜塔喀萨商店":

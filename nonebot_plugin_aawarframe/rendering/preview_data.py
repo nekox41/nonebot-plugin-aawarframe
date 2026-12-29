@@ -54,6 +54,30 @@ def _bounty(index: int = 1, *, challenge: bool = False) -> BountyDisplay:
 
 
 PREVIEW_CARDS: dict[str, Card] = {
+    "vendor_rotations": _card(
+        "信条兑换",
+        vendor_kind="tenet_exchange",
+        rotation_expiry=LATER,
+        sections=[
+            Section(
+                title="",
+                columns=["武器", "元素", "加成", "堕落全息密钥"],
+                rows=[
+                    ["信条·铁晶磁轨炮", "磁力", "36.4%", "40"],
+                    ["信条·格里高利", "辐射", "44.9%", "40"],
+                ],
+            )
+        ],
+    ),
+    "weekly_report": _card(
+        "始源星系周报",
+        weekly_report=True,
+        rotation_expiry=LATER,
+        sections=[
+            Section(title="执刑官猎杀", rows=[["琥珀执刑官源力石"], ["歼灭 → 防御"]]),
+            Section(title="言录使商店", rows=[["Forma 蓝图", "×1", "10 苦栓"]]),
+        ],
+    ),
     "card": _card(
         "通用信息卡片",
         sections=[

@@ -60,3 +60,20 @@ def test_disk_cache_uses_valid_image_and_offline_fallback(tmp_path):
         ],
     )
     assert len(item_keys(c)) == MAX_PER_PAGE
+
+
+async def test_packaged_starter_art_needs_no_disk_cache_or_network(tmp_path):
+    from types import SimpleNamespace
+    from nonebot_plugin_aawarframe.rendering.reward_art import starter_images
+
+    meta = SimpleNamespace(metadata={"imageName": "TenetFerrox.png"})
+    grq = SimpleNamespace(
+        domains={"Items": SimpleNamespace(names={"tenetferrox": {"id"}})}, get=lambda *_: meta
+    )
+    # Stable reference rather than fuzzy-name guessing; network would raise.
+    c = Card(title="test", source="test", art_keys={"信条·铁晶磁轨炮": "/Lotus/Weapons/query"})
+    a = RewardArtwork(grq, None, tmp_path)
+    result = await a.collect(c)
+    assert 30 <= len(starter_images()) <= 60
+    assert result["信条·铁晶磁轨炮"].startswith("data:image/webp;base64,")
+    assert not list(tmp_path.iterdir())
