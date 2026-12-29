@@ -47,5 +47,5 @@ python -m pytest -q
 ## 进一步阅读
 
 - [统一物品标识与数据库](unified-items.md)
-- [Wiki 请求方式记录](wiki-request-comparison.md)
+- [Wiki 在线查询授权与诊断](wiki-request-comparison.md)
 - [紫卡图片分析](riven-analysis.md)

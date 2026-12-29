@@ -22,7 +22,7 @@
 - 查询 Warframe Market 挂单、成交趋势和遗物部件
 - 查询紫卡价格、词条数值，并识别紫卡截图
 - 订阅夜灵、裂缝、仲裁和市场等提醒
-- 搜索 Warframe Wiki
+- 搜索 Warframe Wiki（本地索引优先；[在线查询授权](docs/wiki-request-comparison.md)）
 
 ## 文档
 

@@ -1,14 +1,9 @@
-# 作用：实现 providers 层的 wiki 功能。
-# 编写日期：2026-11-07
-# 作者：Aameow
+"""Read at most three wiki entries via Huiji's authorized Action API."""
 
-from urllib.parse import urlencode
-
-from ..infrastructure.wiki_http import WikiHttpClient
+from ..infrastructure.wiki_http import WIKI_API, WikiHttpClient
 from ..models.common import Snapshot
-from ..models.wiki import WIKI_RESULT_LIMIT, OpenSearchResponse
-
-WIKI_API = "http://warframe.huijiwiki.com/api.php"
+from ..models.errors import WikiUnavailableError
+from ..models.wiki import OpenSearchResponse
 
 
 class WikiProvider:
@@ -16,27 +11,13 @@ class WikiProvider:
         self.http = http
 
     async def search(self, query: str) -> Snapshot:
-        async def load():
-            parameters = {
-                "action": "opensearch",
-                "format": "json",
-                "formatversion": "2",
-                "suggest": "true",
-                "_referrer": "warframe.huijiwiki.com",
-                "search": query,
-                "limit": str(WIKI_RESULT_LIMIT),
-            }
-            raw = await self.http.get_json(
-                WIKI_API + "?" + urlencode(parameters),
-                headers={
-                    "Accept": "*/*",
-                    "Accept-Language": "zh-CN",
-                },
-            )
+        raw = await self.http.opensearch(query)
+        try:
             result = OpenSearchResponse.model_validate(raw).to_result()
-            return Snapshot(data=result, source=WIKI_API)
-
-        return await load()
+        except ValueError:
+            # Untrusted error pages/payloads do not belong in logs, chat or SQLite.
+            raise WikiUnavailableError("Wiki 搜索返回了格式异常的数据。") from None
+        return Snapshot(data=result, source=WIKI_API)
 
     async def close(self) -> None:
         return None

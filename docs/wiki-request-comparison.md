@@ -1,31 +1,25 @@
-# Wiki 请求方式对照
+# Wiki 在线查询：授权与排查
 
-2026-11-13，在同一目标服务器上对照同一个搜索 URL。请求串行发送，间隔至少一秒；API 请求不携带 Cookie。
+`wk 伯斯顿` 先查询已有的 `wiki.sqlite3`，命中时不联网。仅在没有匹配条目且已配置站点授权时，才通过 HTTPS 调用 [Warframe Action API](https://warframe.huijiwiki.com/api.php?action=help) 的 `action=opensearch`。最多返回 3 条；未命中、服务器拒绝、限流和网络错误是不同结果。密钥或登录失败不写入页面索引。
 
-## 实测结果
+## 给机器人配置
 
-| 方式 | 结果 |
+1. 阅读[灰机官方 API 授权说明](https://huijiwiki.com/wiki/API)。在灰机的**舰桥 → 个人设置 → API 接口**管理站点授权。给机器人查询 `warframe` 站使用有效的 `X-Huiji-Key`。普通 Key 需站点审批并可能消耗燃料；开发者 Key 也有期限、配额和身份限制。插件不代申请、续期或付费。
+2. 将以下变量注入 **NoneBot 服务的进程环境**。例如使用服务自己的密钥管理器，或在仓库和 NoneBot 工作目录之外创建仅服务管理员可读的 systemd `EnvironmentFile`。不要放进 NoneBot 的 `.env*`（宿主可能在 DEBUG 日志打印这些文件里的配置），不要粘贴进聊天、WebUI、命令行历史或 Git。
+   - `AAWARFRAME_HUIJI_KEY`：已获准用于该站的 Key。未配置时不向站点发送匿名请求，已有本地索引仍可用。
+   - **可选** `AAWARFRAME_HUIJI_BOT_USER` 和 `AAWARFRAME_HUIJI_BOT_PASSWORD`：仅当目标站点支持并已签发 [MediaWiki BotPasswords](https://www.mediawiki.org/wiki/Manual:Bot_passwords)，且 Key 需绑定此身份时成对设置。登录名形如 `机器人账号@应用名`，密码使用该应用专用的、仅需读取公开条目的凭据，**不是网页登录主密码**。不得使用可读取私有数据的高权限账户向群组共享内容。
+3. 重启机器人，使用一个本地尚未缓存的关键词执行 `wk 关键词`。本地命中不证明联网成功。密钥到期/授权变更后，由管理员替换、重启服务再验证。调试时不要记录请求头、表单、响应原文或 Cookie。
+
+**会话与 Key 是两层授权。** Key 发在固定站点的请求头中，不能用浏览器 Cookie 替代。若配置机器人密码，使用[标准登录协议](https://www.mediawiki.org/wiki/API:Login)：获取登录令牌、POST 登录、在同一独立 HTTP 客户端中复用服务器设置的 Cookie，并在搜索时验证登录身份。会话只存内存，结束即丢弃；搜索报告登录过期时至多重登一次。站点没有提供 BotPasswords 就不要配置该项；若 Key 又需要此身份，请向站点管理员确认适用于该账号的授权方式。
+
+## 遇到什么说明什么
+
+| 现象 | 处理 |
 | --- | --- |
-| Chromium 页面内 fetch，实际协商 HTTP/3 | 200，返回搜索数据 |
-| HTTPX，复制浏览器请求头，HTTP/1.1 | 403，Cloudflare 验证页 |
-| HTTPX，复制浏览器请求头，HTTP/2 | 403，Cloudflare 验证页 |
-| requests，复制浏览器请求头 | 403 |
-| Playwright APIRequestContext | 403 |
-| curl_cffi，默认协议协商 | 403 |
-| curl_cffi，Chromium 协议配置并固定 HTTP/1.1 | 200，返回搜索数据 |
+| 未配置授权或访问被拒绝 | 检查服务环境中的 Key、有效期、站点授权范围和绑定身份。 |
+| 被站点挑战页拦截 | 请求未到正常 API JSON；Key 是否有效也未得到验证。检查灰机允许的接入条件，不自动重试挑战，不复制浏览器 Cookie。 |
+| 机器人登录失败 | 检查站点是否支持该登录方式、账号名及专用密码。失败后不重复尝试错误的密码，也不降级成匿名客户端。 |
+| 上游限流/繁忙 | 队列串行，所有登录和搜索请求间隔至少 1 秒；尊重 Retry-After，冷却过长会立即提示稍后重试。 |
+| 返回格式异常或网络不可用 | 不把错误页当作无结果；检查网络和站点状态。 |
 
-直连成功不需要页面、Cookie、来源页验证参数或网页 JavaScript。异步会话复用后，不同关键词及重复查询均成功。
-
-## 当前实现
-
-Wiki 使用 curl_cffi 的异步连接，不启动浏览器。请求头只保留 Accept、Accept-Encoding、Accept-Language 和包含项目联系网址的 User-Agent；使用已验证的组合与发送顺序。
-
-优先请求 HTTP；站点目前会将它重定向到 HTTPS，每一跳都经过同一队列限速。请求最多每秒一次，同词查询合并，结果缓存五分钟。验证页和失败响应不缓存。
-
-23 项相关检查及服务器完整命令验证通过。图片命令继续使用 htmlrender，Wiki 查询不再维护浏览器页面。
-
-## 可以确认的区别
-
-复制 User-Agent 或全部请求头，不足以让不同客户端得到相同结果。本次可用配置包含客户端协议实现、HTTP 版本和请求头组合；不能仅凭这些结果认定某一个字段是唯一原因。
-
-Cloudflare 支持通过 [JA3/JA4](https://developers.cloudflare.com/bots/additional-configurations/ja3-ja4-fingerprint/) 识别 TLS 客户端。具体站点规则需要站方日志才能确认。
+插件使用独立的标准 HTTPX 客户端，不走插件的普通代理，不从明文 HTTP 起步、不跟随重定向、不使用旧的浏览器模拟传输。没有 OCR、浏览器绕行或页面抓取后备链路。

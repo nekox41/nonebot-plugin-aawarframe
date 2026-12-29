@@ -8,7 +8,7 @@ import logging
 from ..bootstrap import get_runtime
 from ..localization.riven_attributes import attributes
 from ..models.common import Card
-from ..models.errors import UserInputError, WikiChallengeError
+from ..models.errors import UserInputError, WikiUnavailableError
 from ..protocols.message import Message, MessageSegment
 from ..rendering.viewmodels import fallback_text, wiki_text
 from ..services.bounties import BOUNTY_FEATURES
@@ -134,8 +134,8 @@ async def dispatch(
             if arguments.strip():
                 raise UserInputError("此命令不接受参数。")
             card = await runtime.world.query(feature)
-    except WikiChallengeError:
-        return Message(MessageSegment.text("Wiki 暂时要求浏览器验证，请稍后重试。"))
+    except WikiUnavailableError as exc:
+        return Message(MessageSegment.text(str(exc)))
     except UserInputError as exc:
         return Message(MessageSegment.text(str(exc)))
     except Exception:

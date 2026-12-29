@@ -7,5 +7,13 @@ class UserInputError(ValueError):
     """可直接展示给用户的参数错误。"""
 
 
-class WikiChallengeError(RuntimeError):
+class WikiUnavailableError(RuntimeError):
+    """Sanitized Wiki diagnostic; safe to display in chat."""
+
+
+class WikiAccessError(WikiUnavailableError):
+    """Huiji authorization is missing or rejected."""
+
+
+class WikiChallengeError(WikiUnavailableError):
     """Wiki 访问被浏览器验证页拦截。"""

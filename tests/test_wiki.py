@@ -8,7 +8,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-import httpx
 import pytest
 
 from nonebot_plugin_aawarframe.commands import router
@@ -70,21 +69,12 @@ async def test_provider_encoding_without_search_cache(wiki_response):
     requests = []
     query = "伯斯顿 Prime&limit=999#test"
 
-    async def load(url, *, headers):
-        request = httpx.Request("GET", url, headers=headers)
-        requests.append(request)
-        assert request.url.host == "warframe.huijiwiki.com"
-        assert request.url.params["search"] == query
-        assert request.url.params["limit"] == "3"
-        assert request.url.params["action"] == "opensearch"
-        assert request.url.params["formatversion"] == "2"
-        assert request.url.params["suggest"] == "true"
-        assert request.url.params["_referrer"] == "warframe.huijiwiki.com"
-        assert request.headers["Accept-Language"] == "zh-CN"
-        assert "Cookie" not in request.headers and "Authorization" not in request.headers
+    async def load(keyword):
+        requests.append(keyword)
+        assert keyword == query
         return wiki_response
 
-    http = SimpleNamespace(get_json=AsyncMock(side_effect=load))
+    http = SimpleNamespace(opensearch=AsyncMock(side_effect=load))
     provider = WikiProvider(http)
     service = WikiService(provider)
     results = await asyncio.gather(*(service.search(query) for _ in range(10)))
