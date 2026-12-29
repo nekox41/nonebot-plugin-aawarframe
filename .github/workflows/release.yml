@@ -103,8 +103,8 @@ jobs:
         run: python scripts/build_resources.py --build
       - name: Validate
         run: |
-          ruff check nonebot_plugin_aawarframe scripts tests
-          python -m compileall -q nonebot_plugin_aawarframe scripts tests
+          ruff check aawarframe_browser_cli.py nonebot_plugin_aawarframe scripts tests
+          python -m compileall -q aawarframe_browser_cli.py nonebot_plugin_aawarframe scripts tests
           python -m pytest -n 2 --dist loadfile --durations=10 -q
       - name: Build PyPI distributions
         run: |
@@ -115,15 +115,17 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          zip -qr "dist/nonebot_plugin_aawarframe-v${VERSION}.zip" nonebot_plugin_aawarframe
+          zip -qr "dist/nonebot_plugin_aawarframe-v${VERSION}.zip" nonebot_plugin_aawarframe aawarframe_browser_cli.py
           python - <<'PY'
           import os
           from zipfile import ZipFile
           name = f"dist/nonebot_plugin_aawarframe-v{os.environ['VERSION']}.zip"
           with ZipFile(name) as archive:
               names = archive.namelist()
-          assert names and all(name.startswith("nonebot_plugin_aawarframe/") for name in names)
-          print(f"Manual archive contains {len(names)} files under nonebot_plugin_aawarframe/")
+          assert "aawarframe_browser_cli.py" in names
+          assert any(name.startswith("nonebot_plugin_aawarframe/") for name in names)
+          assert all(name == "aawarframe_browser_cli.py" or name.startswith("nonebot_plugin_aawarframe/") for name in names)
+          print(f"Manual archive contains {len(names)} files (plugin and standalone CLI)")
           PY
       - uses: actions/upload-artifact@v4
         with:

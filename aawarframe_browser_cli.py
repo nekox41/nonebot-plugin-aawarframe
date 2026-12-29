@@ -1,4 +1,8 @@
-"""Shared Playwright browser installation helpers."""
+"""Standalone Playwright browser installer.
+
+This module deliberately lives outside the NoneBot plugin package so invoking
+its console script does not execute nonebot_plugin_aawarframe.__init__.
+"""
 
 from __future__ import annotations
 
