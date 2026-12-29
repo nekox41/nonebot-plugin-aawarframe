@@ -457,3 +457,85 @@ async def test_webui_save_disable_empty_themes_validate_and_reset():
         page = await client.get("/")
         assert 'name="weekly_prewarm_enabled"' in page.text
         assert page.text.count('name="weekly_prewarm_themes"') == 3
+
+
+def report_card(clock, *, complete=False):
+    from nonebot_plugin_aawarframe.models.common import Section
+
+    now = clock.now()
+    _, end = week_bounds(now)
+    sections = [Section(title="执刑官猎杀", rows=[["琥珀执刑官源力石"]])]
+    if not complete:
+        sections.append(Section(title="沉沦之地", notes=["本周奖励暂缺。"]))
+    return Card(
+        title="始源星系周报",
+        source="公开周报",
+        weekly_report=True,
+        fetched_at=now,
+        rotation_expiry=end,
+        render_cache_until=end if complete else now + timedelta(minutes=3),
+        sections=sections,
+    )
+
+
+async def test_partial_public_report_can_warm_but_only_full_edition_completes(monkeypatch):
+    monkeypatch.setattr(weekly_prewarm, "FEATURES", ("weekly_report",))
+    clock = Clock(MONDAY + timedelta(hours=8))
+    requested = []
+    rendered = []
+
+    async def query(feature):
+        requested.append(feature)
+        return report_card(clock, complete=len(requested) == 3)
+
+    async def prewarm(card, *, theme):
+        rendered.append((card.render_cache_until == card.rotation_expiry, theme))
+        # Even a mistakenly True partial result must not stop the scheduler.
+        return True
+
+    job = weekly_prewarm.WeeklyPrewarm(
+        query, prewarm, lambda: "lacuna", now=clock.now, sleep=clock.sleep
+    )
+    await job.warm_week(*week_bounds(clock.now()), ("lacuna",))
+    assert requested == ["weekly_report"] * 3
+    assert rendered == [(False, "lacuna"), (False, "lacuna"), (True, "lacuna")]
+    assert clock.delays == [120, 240]
+    assert job.completed == {("lacuna", "weekly_report")}
+
+
+async def test_empty_stale_expired_and_private_partial_cards_are_never_prewarmed():
+    from nonebot_plugin_aawarframe.models.common import (
+        Section,
+        SubscriptionKind,
+        SubscriptionNotice,
+    )
+
+    clock = Clock(MONDAY + timedelta(hours=8))
+    start, end = week_bounds(clock.now())
+    card = report_card(clock)
+    bad_cards = [
+        card.model_copy(update={"rotation_expiry": start}),
+        card.model_copy(update={"fetched_at": start - timedelta(days=1)}),
+        card.model_copy(update={"stale": True}),
+        card.model_copy(update={"status": DataStatus.PARSE_ERROR}),
+        card.model_copy(update={"sections": [Section(title="暂缺", notes=["本周奖励暂缺。"])]}),
+        card.model_copy(
+            update={
+                "subscription_notice": SubscriptionNotice(
+                    kind=SubscriptionKind.CETUS_NIGHT,
+                    event_at=clock.now(),
+                )
+            }
+        ),
+    ]
+    renderer = AsyncMock(return_value=True)
+    query = AsyncMock()
+    job = weekly_prewarm.WeeklyPrewarm(
+        query, renderer, lambda: "lacuna", now=clock.now, sleep=clock.sleep
+    )
+    for invalid in bad_cards:
+        query.return_value = invalid
+        assert not await job.prepare("weekly_report", start, end, "lacuna")
+    query.return_value = card
+    assert not await job.prepare("archon", start, end, "lacuna")
+    renderer.assert_not_awaited()

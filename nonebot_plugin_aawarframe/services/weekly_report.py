@@ -22,7 +22,13 @@ from .nightwave import build_nightwave, challenge_group
 from .operations import build_sortie
 from .steel_path import build_steel_path
 from .weekly import week_bounds
-from .weekly_rewards import calendar_rows, circuit_rows, clan_rows, descent_rows
+from .weekly_rewards import (
+    calendar_rows,
+    circuit_rows,
+    clan_rows,
+    descent_evidence_status,
+    descent_rows,
+)
 
 log = logging.getLogger(__name__)
 SECTIONS = (
@@ -270,6 +276,7 @@ def report_card(snapshot, shop, now, nata=None, descent_rewards=None):
 
     for title in SECTIONS:
         rows, art, cached, complete = [], {}, False, False
+        route_notice = ""
         try:
             if title == "鸟三商店":
                 i = (start - datetime(2022, 9, 12, tzinfo=UTC)).days // 7 % 3
@@ -287,10 +294,11 @@ def report_card(snapshot, shop, now, nata=None, descent_rewards=None):
                 if descent_rewards and descent_rewards[0] == end:
                     _, rows, art, *status = descent_rewards
                     complete = bool(status[0]) if status else True
+                    route_notice = status[1] if len(status) > 1 else ""
                 if not rows:
                     # Same-week human reports are useful, but keep checking the upstream table.
                     rows, art = descent_rows(start, {}, lambda name: name)
-                    complete = False
+                    complete, route_notice = descent_evidence_status(start)
                 complete &= {r[0] for r in rows} == {"普通", "钢铁"}
             elif title == "双衍王境回廊" and snapshot:
                 record = weekly_record(snapshot, "EndlessXpSchedule", start, end)
@@ -360,6 +368,8 @@ def report_card(snapshot, shop, now, nata=None, descent_rewards=None):
                 if cached
                 else []
             )
+            if rows and route_notice and not complete:
+                notes = [route_notice]
             section = Section(title=title, rows=rows, notes=notes)
         except (
             TypeError,

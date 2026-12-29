@@ -32,7 +32,7 @@ _WEEKLY_TITLES = {
     "钢铁精华 · 每周兑换": "steel_path",
 }
 _RESEARCH_TITLES = {"深层科研": "deep", "时光科研": "temporal"}
-_ALLOWED_RESEARCH_NOTES = {"无额外条件。", "本期无个人变量。"}
+_ALLOWED_RESEARCH_NOTES = {"无额外条件。"}
 _MISSING = ("暂缺", "待确认", "尚未", "无法确认", "未核实", "/Lotus/")
 
 
@@ -146,6 +146,11 @@ def _section_is_complete(card: Card, feature: str) -> bool:
             len(card.sections) == 4
             and all(card.sections[n].title.startswith(f"{n + 1}. ") for n in range(3))
             and card.sections[3].title == "个人变量"
+            # Since Update 44 the game picks one from each of four
+            # modifier buckets. An omitted variable list is incomplete,
+            # not evidence of a week with no modifiers.
+            and len(card.sections[3].rows) == 4
+            and all(len(row) == 3 for row in card.sections[3].rows)
         )
     if feature == "acrithis_shop":
         return (
@@ -230,4 +235,31 @@ def classify(card: Card, now: datetime) -> PublicWeeklyEdition | None:
     normalized = card.model_copy(update=changes)
     return PublicWeeklyEdition(
         feature, end, 1800 if feature == "weekly_report" else 1200, normalized
+    )
+
+
+def previewable_partial(card: Card, now: datetime) -> bool:
+    """A useful *current public* partial result may be prewarmed in memory only."""
+    kind = feature_key(card)
+    if (
+        not kind
+        or card.status != DataStatus.OK
+        or card.stale
+        or now.tzinfo is None
+        or card.fetched_at.tzinfo is None
+    ):
+        return False
+    start, end = week_bounds(now)
+    if not start <= card.fetched_at <= now < end:
+        return False
+    if kind == "archon":
+        board = card.operation_board
+        return bool(board and board.expiry == end and board.tasks and not _is_missing(board.reward))
+    if kind in {"deep", "temporal"}:
+        if card.archimedea_activation != start or card.archimedea_expiry != end:
+            return False
+    elif card.rotation_expiry != end:
+        return False
+    return any(
+        not _is_missing(str(v)) for section in card.sections for row in section.rows for v in row
     )

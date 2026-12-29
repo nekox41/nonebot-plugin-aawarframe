@@ -43,7 +43,7 @@
 
 ## 许可
 
-本项目使用 [MIT License](LICENSE)。
+本项目代码使用 [MIT License](LICENSE)。游戏图像与商标归 Digital Extremes 或相应权利人，不包含在 MIT 授权内；非商业粉丝使用遵循 [Digital Extremes 粉丝内容政策](https://www.warframe.com/en/contentpolicy)。详情见[随包素材声明](nonebot_plugin_aawarframe/rendering/ASSET-NOTICE.md)和[来源记录](docs/weekly-sources.md)。
 
 
 ## WebUI Driver 要求

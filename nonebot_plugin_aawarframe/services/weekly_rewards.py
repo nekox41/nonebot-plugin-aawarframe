@@ -152,6 +152,9 @@ def clan_rows(data):
 DESCENDIA_REPORTS = {
     "2026-12-28": {
         "source": "https://www.reddit.com/r/Warframe/comments/1yvfeh3/weekly_missionsrewards/",
+        # Count actual reward claims, not distinct item names. Steel lists only
+        # two common claims (2 x 75 Ignia); the third common reward is unreported.
+        "coverage": ((10, 10), (9, 10)),
         "normal": [
             ("Credits", 90000, False),
             ("Endo", 2500, False),
@@ -174,6 +177,20 @@ DESCENDIA_REPORTS = {
         ],
     }
 }
+
+
+def descent_evidence_status(start):
+    """Only dated, manually reconciled aggregates may claim complete coverage."""
+    record = DESCENDIA_REPORTS.get(start.date().isoformat(), {})
+    if not record.get("normal") or not record.get("steel") or not record.get("coverage"):
+        return False, ""
+    gaps = []
+    for mode, (verified, expected) in zip(("普通", "钢铁"), record["coverage"], strict=True):
+        if not 0 <= verified <= expected or not expected:
+            return False, ""
+        if verified < expected:
+            gaps.append(f"{mode}路线：有 {expected - verified} 份奖励未核实。")
+    return not gaps, " ".join(gaps)
 
 
 def descent_rows(start, dated_floors, localize, *, complete=False):

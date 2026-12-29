@@ -67,7 +67,10 @@ def sample(feature: str) -> Card:
                     Section(title=f"{i}. 救援 · 并存者", rows=[["风险", "条件", "说明"]])
                     for i in range(1, 4)
                 ],
-                Section(title="个人变量", notes=["本期无个人变量。"]),
+                Section(
+                    title="个人变量",
+                    rows=[["个人", f"条件 {i}", "说明"] for i in range(4)],
+                ),
             ],
             **shared,
         )
@@ -173,6 +176,10 @@ def test_public_classification_rejects_mixed_daily_or_partial_features():
     assert feature_key(card) is None
     card = sample("deep")
     card.archimedea_activation = None
+    assert classify(card, NOW) is None
+    card = sample("deep")
+    card.sections[-1].rows.clear()
+    card.sections[-1].notes = ["本期无个人变量。"]
     assert classify(card, NOW) is None
     card = sample("clan")
     card.sections.pop()

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from ..models.common import Card, utcnow
-from .public_weeklies import PUBLIC_WEEKLY_FEATURES, classify
+from .public_weeklies import PUBLIC_WEEKLY_FEATURES, classify, feature_key, previewable_partial
 from .weekly import week_bounds
 
 logger = logging.getLogger(__name__)
@@ -127,8 +127,16 @@ class WeeklyPrewarm:
                 card = await self.query(feature)
                 if not self.within_week(start, end):
                     return False
-                edition = classify(card, self.now())
-                if edition is None or edition.feature != feature or edition.expiry != end:
+                current = self.now()
+                edition = classify(card, current)
+                if edition is None:
+                    # Current-week public partial data can still be useful to
+                    # first queries. Briefly warm it, never count it as a full
+                    # edition or stop the remaining retry budget.
+                    if feature_key(card) == feature and previewable_partial(card, current):
+                        await self.render(card, theme=theme)
+                    return False
+                if edition.feature != feature or edition.expiry != end:
                     return False
                 # Normal query and render caches; no global theme change or
                 # construction of QQ messages.

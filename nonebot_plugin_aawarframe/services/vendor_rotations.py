@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, Section, Snapshot, utcnow
-from .weekly_rewards import descent_rows, vendor_name
+from .weekly_rewards import descent_evidence_status, descent_rows, vendor_name
 
 log = logging.getLogger(__name__)
 API = "https://wiki.warframe.com/api.php"
@@ -539,8 +539,12 @@ class VendorRotations:
         if self.now() >= end:
             return None
         complete = report.complete and not stale
-        rows, art = descent_rows(start, report.floors, self.localize, complete=complete)
-        return end, rows, art, complete
+        rows, art = descent_rows(start, report.floors, self.localize, complete=report.complete)
+        # A dated aggregate may be complete without assigning each award to a floor.
+        notice = ""
+        if not report.complete:
+            complete, notice = descent_evidence_status(start)
+        return end, rows, art, complete, notice
 
     async def close(self):
         await asyncio.gather(self.cache.close(), self.history.close())

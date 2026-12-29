@@ -11,6 +11,7 @@ from nonebot_plugin_aawarframe.services.vendor_rotations import (
     nata_offers,
     weekly,
 )
+from nonebot_plugin_aawarframe.services.weekly_rewards import DESCENDIA_REPORTS
 
 MON = datetime(2027, 1, 4, tzinfo=UTC)
 NOW = MON + timedelta(days=1)
@@ -167,6 +168,13 @@ async def test_descendia_recent_complete_cache_cannot_pin_on_partial_or_network_
         return Revision(NOW, current[0])
 
     monkeypatch.setattr(service, "revision", revision)
+    # A dated community summary must not replace a complete official table,
+    # even when that official table is temporarily served from a stale cache.
+    monkeypatch.setitem(
+        DESCENDIA_REPORTS,
+        MON.date().isoformat(),
+        {"normal": [("Credits", 1, False)], "steel": [("Credits", 2, False)]},
+    )
     output = await service.descendia()
     assert output[3]
     assert ["普通", "荧尘", "×500"] in output[1]
@@ -180,7 +188,7 @@ async def test_descendia_recent_complete_cache_cannot_pin_on_partial_or_network_
     assert not lost[3] and lost[1] == output[1]
     clock[0] = 1801
     lost = await service.descendia()
-    assert not lost[3] and not lost[1]
+    assert not lost[3] and lost[1] == [["普通", "现金", ""], ["钢铁", "现金", "×2"]]
     await service.close()
 
 
@@ -199,4 +207,30 @@ async def test_nata_crossing_reset_cannot_leak_old_prices(monkeypatch):
     assert not card.sections[0].rows
     assert card.rotation_expiry == MON + timedelta(weeks=2)
     assert card.notes and card.render_cache_until <= now[0] + timedelta(minutes=3)
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_nata_truncated_source_uses_only_bounded_stale_same_week(monkeypatch):
+    original, prices = nata_fixture()
+    source = [original]
+    clock = [0.0]
+    service = VendorRotations(None, now=lambda: NOW)
+    service.cache.clock = lambda: clock[0]
+
+    async def revision(page):
+        return Revision(NOW, source[0] if "Current" in page else prices)
+
+    monkeypatch.setattr(service, "revision", revision)
+    full = await service.natahgasa()
+    assert len(full.sections[0].rows) == 2 and not full.stale
+    source[0] = original.replace("{{#vardefine:NatahgasaItem2|5 X 20,000 Kuva}}", "")
+    clock[0] = 301
+    stale = await service.natahgasa()
+    assert stale.stale and stale.sections[0].rows == full.sections[0].rows
+    assert stale.render_cache_until <= NOW + timedelta(minutes=3)
+    clock[0] = 1801
+    empty = await service.natahgasa()
+    assert not empty.sections[0].rows and empty.notes
+    assert empty.render_cache_until <= NOW + timedelta(minutes=3)
     await service.close()

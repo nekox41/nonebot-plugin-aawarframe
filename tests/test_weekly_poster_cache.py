@@ -169,3 +169,27 @@ async def test_dispatch_crosses_reset_while_chromium_was_rendering(monkeypatch):
     monkeypatch.setattr(router, "response", response)
     assert await router.dispatch("weekly_report") == datetime(2027, 1, 11, tzinfo=UTC)
     assert len(seen) == 2
+
+
+async def test_partial_global_edition_is_prewarmed_briefly_but_not_persisted(monkeypatch, tmp_path):
+    import nonebot_plugin_htmlrender
+
+    calls = []
+
+    async def capture(doc, **kwargs):
+        calls.append((doc, kwargs["width"]))
+        b = io.BytesIO()
+        Image.new("RGB", (1800, 64)).save(b, "JPEG")
+        return b.getvalue()
+
+    monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", capture)
+    now = datetime(2026, 12, 28, 1, tzinfo=UTC)
+    card = sample(now, complete=False)
+    renderer = CardRenderer(weekly_cache_dir=tmp_path, now_provider=lambda: now)
+    assert not await renderer.prewarm(card, theme="slice")
+    assert len(calls) == 1 and not list(tmp_path.glob("*.jpg"))
+    assert await renderer.render(card, theme="slice")
+    assert len(calls) == 1 and renderer.theme == "lacuna"
+    assert not await renderer.prewarm(card.model_copy(update={"sections": []}), theme="slice")
+    assert len(calls) == 1
+    await renderer.close()

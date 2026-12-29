@@ -30,3 +30,5 @@ body.claude-page.almanac-page {width:1800px}
 .route-rack{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 8px}.route-rack .reward-tile{display:grid;grid-template-columns:55px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;align-items:center;text-align:left;min-height:74px;border-bottom:1px solid var(--line);column-gap:6px}.route-rack .tile-art{width:55px;height:58px;grid-row:1/3}.route-rack .item-art{width:54px;height:55px}.route-rack .reward-tile b{font-size:23px}.route-rack .reward-tile small{grid-column:2}.route-id{font-size:25px}
 :root[data-theme="relay"] .almanac-page .claude-header{border-block-color:var(--accent)}:root[data-theme="relay"] .m-index{background:none;border:1px solid var(--line);border-radius:0;color:var(--accent)}
 :root[data-theme="slice"] .almanac-page .claude-header:after{background:repeating-linear-gradient(112deg,transparent 0 35px,var(--accent) 36px 48px,transparent 49px 83px);opacity:.2}
+
+.route-uncertain{grid-column:1/-1;display:block;margin-block-start:2px;font-size:20px;line-height:1.3;color:var(--muted);text-align:right}

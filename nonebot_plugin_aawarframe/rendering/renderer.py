@@ -16,7 +16,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 
 from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, Snapshot, utcnow
-from ..services.public_weeklies import classify, feature_key
+from ..services.public_weeklies import classify, feature_key, previewable_partial
 from .charts import trend_chart
 from .market_fragments import MarketFragments
 from .viewmodels import paginate
@@ -386,7 +386,11 @@ class CardRenderer:
         theme = self.theme if theme is None else theme
         now = self.now_provider()
         edition = classify(card, now)
-        if edition is None or self.weekly_images.directory is None:
+        if edition is None:
+            if previewable_partial(card, now):
+                await self.render(card, theme=theme)
+            return False
+        if self.weekly_images.directory is None:
             return False
         await self.render(card, theme=theme)
         now = self.now_provider()
@@ -533,6 +537,10 @@ class CardRenderer:
 
                 loader = weekly_load
             partial_public = edition is None and feature_key(page) is not None
+            if partial_public and previewable_partial(page, now):
+                # Memory only, with a short TTL and no disk read/write. Existing
+                # confirmed sections needn't wait for another optional source.
+                cache = self.weekly_cache
             images.append(
                 (
                     await cache.get(

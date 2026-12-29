@@ -285,3 +285,25 @@ def test_same_week_stale_snapshot_displays_real_remaining_rewards_not_full_cache
     assert section(card, "氏族周奖励").rows
     assert section(card, "氏族周奖励").notes == ["暂用本周缓存。"]
     assert card.render_cache_until <= NOW + timedelta(minutes=3)
+
+
+def test_reported_claim_counts_are_per_route_and_not_inferred_from_unique_items(monkeypatch):
+    from nonebot_plugin_aawarframe.services.weekly_rewards import (
+        DESCENDIA_REPORTS,
+        descent_evidence_status,
+    )
+
+    partial = weekly_report.report_card(None, None, NOW)
+    expected_note = "钢铁路线：有 1 份奖励未核实。"
+    assert section(partial, "沉沦之地").notes == [expected_note]
+    assert partial.render_cache_until <= NOW + timedelta(minutes=3)
+    assert descent_evidence_status(END) == (False, "")
+    # A complete dated summary needs no floor mapping, and the next verifiable
+    # source supersedes the week-specific note rather than permanently pinning it.
+    record = DESCENDIA_REPORTS[MONDAY.date().isoformat()]
+    monkeypatch.setitem(record, "coverage", ((10, 10), (10, 10)))
+    assert not section(weekly_report.report_card(None, None, NOW), "沉沦之地").notes
+    override = (END, [["普通", "现金", "×100"], ["钢铁", "赤毒", "×20"]], {}, True, "")
+    assert not section(
+        weekly_report.report_card(None, None, NOW, descent_rewards=override), "沉沦之地"
+    ).notes
