@@ -39,10 +39,12 @@
               <select id="preview-feature">
                 <option value="cycles">平原周期</option><option value="fissures">虚空裂缝</option>
                 <option value="market">玩家市场</option><option value="trend">成交趋势</option>
-                <option value="relics">遗物奖励</option><option value="riven_market">紫卡市场</option>
+                <option value="relics">遗物奖励</option><option value="riven_market">紫卡市场</option><option value="riven_ranking">紫卡排行</option>
                 <option value="riven_analysis">紫卡识别</option><option value="bounties">平原赏金</option>
                 <option value="weekly">每周轮换</option>
               </select>
+              <label class="sr-only" for="preview-theme">预览主题</label>
+              <select id="preview-theme"><option value="lacuna">月瓷</option><option value="relay">轨道中继</option><option value="slice">切片</option></select>
               <a class="button" id="preview-link" href="api/config/render-preview" target="_blank" rel="noopener">打开大图</a>
             </div>
           </header>
@@ -54,7 +56,7 @@
           <button type="button" data-refresh="groups" class="button">刷新</button>
         </header>
         <section class="panel">
-          <div class="panel-heading"><h2>已发现的群组</h2><label><span class="sr-only">搜索群名或群号</span><input id="group-search" type="search" placeholder="搜索群名或群号"></label></div>
+          <div class="panel-heading"><h2>已发现的群组</h2><label><span class="sr-only">搜索群名或 OpenID</span><input id="group-search" type="search" placeholder="搜索群名或 OpenID"></label></div>
           <ul id="groups-list" class="entry-list"></ul>
         </section>
       </section>
@@ -66,7 +68,7 @@
           <summary>新增订阅</summary>
           <form id="subscription-form" class="field-grid">
             <label>群组<select id="subscription-group" name="group" required></select></label>
-            <label>订阅人 QQ 或 OpenID<input name="user" maxlength="256" required></label>
+            <label>订阅人 OpenID<input name="user" maxlength="256" required></label>
             <label class="wide">订阅规则<input name="rule" placeholder="输入与群里订阅命令相同的规则" maxlength="500" required></label>
             <div class="wide"><button class="button primary" type="submit">添加订阅</button></div>
           </form>
@@ -88,11 +90,15 @@
           </fieldset>
           <fieldset class="panel" disabled><legend>渲染与识别</legend>
             <div class="field-grid">
+              <label>卡片主题<select name="render_theme"><option value="lacuna">月瓷（默认）</option><option value="relay">轨道中继</option><option value="slice">切片</option></select></label>
               <label>最大渲染并发<select name="render_concurrency"><option value="1">1</option><option value="2">2</option></select><small>重启机器人后生效。</small></label>
               <label>识别置信度<input name="riven_passive_threshold" type="number" min="0" max="1" step="any" required></label>
               <label>识别冷却（秒）<input name="riven_passive_cooldown" type="number" min="0" max="3600" step="any" required></label>
               <label class="check"><input name="riven_passive" type="checkbox">自动识别群里的紫卡截图</label>
             </div>
+          </fieldset>
+          <fieldset class="panel" disabled><legend>QQ 官方交互</legend>
+            <div class="field-grid"><label class="check"><input name="qq_native_keyboard" type="checkbox">启用已获平台权限的动态按钮</label></div>
           </fieldset>
           <button id="save-settings" class="button primary" type="submit" disabled>保存设置</button>
         </form>

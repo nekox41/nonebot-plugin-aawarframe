@@ -1,14 +1,16 @@
 :root {
   color-scheme: light;
-  --canvas: #f5f1e9;
-  --sidebar: #eee8dd;
-  --paper: #fdfaf4;
-  --ink: #2e2923;
-  --muted: #6e6256;
-  --line: #ddd2c3;
-  --accent: #9c4b32;
-  --accent-soft: #f2dfd2;
+  --canvas: #f5f2e9;
+  --sidebar: #ece6d9;
+  --paper: #faf7ef;
+  --ink: #392b40;
+  --muted: #695d6d;
+  --line: #d5cbb5;
+  --accent: #67436c;
+  --accent-soft: #eee6df;
   --good: #326249;
+  --accent-ink: #ffffff;
+  --preview: #eee9dc;
   font-family: "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
   font-size: 15px;
 }
@@ -25,10 +27,10 @@ a { color: inherit; }
 .sidebar { position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; padding: 30px 17px 20px; background: var(--sidebar); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 9px; color: var(--ink); text-decoration: none; font-weight: 750; }
 .brand small { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
-.brand-mark { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 10px; background: var(--accent); color: #fff8ed; font: 29px Georgia, serif; }
+.brand-mark { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: 29px Georgia, serif; }
 nav { display: grid; gap: 5px; margin-top: 42px; }
 nav a { display: block; padding: 10px 13px; border-radius: 8px; text-decoration: none; }
-nav a:hover { background: #e6ddcf; }
+nav a:hover { background: var(--accent-soft); }
 nav a[aria-current="page"] { background: var(--paper); color: var(--accent); font-weight: 750; }
 .sidebar-version { margin: auto 9px 0; color: var(--muted); font-size: 13px; }
 
@@ -49,14 +51,14 @@ h2, legend { font-size: 1.47rem; }
 .panel { min-width: 0; margin: 0 0 18px; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); }
 .panel-heading { padding: 18px 22px; }
 .preview-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-.preview-window { overflow: hidden; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; background: #f2eee8; }
+.preview-window { overflow: hidden; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; background: var(--preview); }
 .preview-window iframe { display: block; width: 1240px; height: 900px; border: 0; }
 
 .button, input, select { min-height: 40px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); font: inherit; padding: 8px 11px; }
 .button { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .button:hover { background: var(--sidebar); }
-.button.primary { background: var(--accent); border-color: var(--accent); color: #fffaf4; }
-.button.primary:hover { background: #813c27; }
+.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.button.primary:hover { filter: brightness(1.1); }
 .button:disabled { opacity: .55; cursor: default; }
 .entry-list { list-style: none; margin: 0; padding: 0 22px; }
 .entry-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -95,3 +97,16 @@ legend { padding: 0 6px; }
   .entry-actions { flex-direction: column; align-items: flex-end; }
   .page-heading { align-items: flex-start; }
 }
+
+:root[data-theme="relay"] {
+  color-scheme: dark; --canvas:#151b22; --sidebar:#1d252d; --paper:#202a32;
+  --ink:#f0f5ee; --muted:#b2c2bf; --line:#47575c; --accent:#cfff77;
+  --accent-soft:#32433b; --accent-ink:#182218; --good:#cfff77; --preview:#111a20;
+}
+:root[data-theme="slice"] {
+  --canvas:#f4f3ed; --sidebar:#e7e6ee; --paper:#faf9f3; --ink:#191a23;
+  --muted:#505367; --line:#c4c3d4; --accent:#453dbc; --accent-soft:#e4e0fb;
+  --accent-ink:#fff; --good:#326249; --preview:#e7e6ee;
+}
+:root[data-theme="relay"] h1,:root[data-theme="relay"] h2,:root[data-theme="relay"] legend,
+:root[data-theme="slice"] h1,:root[data-theme="slice"] h2,:root[data-theme="slice"] legend { font-family: inherit; }

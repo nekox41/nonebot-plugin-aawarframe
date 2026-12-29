@@ -14,13 +14,13 @@ def test_single_package_layout():
     assert not (ROOT / "core" / "nonebot_plugin_aawfcore").exists()
 
 
-def test_protocol_adapters_remain_optional():
+def test_qq_official_is_the_only_runtime_adapter():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     dependencies = project["dependencies"]
     assert not any("nonebot-adapter-onebot" in item for item in dependencies)
-    assert not any("nonebot-adapter-qq" in item for item in dependencies)
+    assert any("nonebot-adapter-qq" in item for item in dependencies)
     assert "qq" in project["optional-dependencies"]
-    assert "onebot" in project["optional-dependencies"]
+    assert "onebot" not in project["optional-dependencies"]
 
 
 def test_release_publishes_pypi_and_manual_plugin_archive():

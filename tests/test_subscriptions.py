@@ -90,12 +90,12 @@ async def test_scheduler_sends_once_and_restarts(tmp_path, monkeypatch):
         lambda data, stamp: (cycle, []),
     )
     service = SubscriptionService(tmp_path, provider)
-    sub, _ = service.store.subscribe("bot", "10001", "20002")
+    sub, _ = service.store.subscribe("bot", "qq-group:10001", "20002")
     await service._tick(now)
     await service._tick(now)
-    pending = service.store.claim_due(now, {"bot"}, protocol="onebot")
+    pending = service.store.claim_due(now, {"bot"}, protocol="qq")
     assert len(pending) == 1
-    assert pending[0].group_id == "10001"
+    assert pending[0].group_id == "qq-group:10001"
     notification = await service.prepare_delivery(pending[0], now)
     assert [segment.type for segment in notification] == ["at", "text"]
     assert notification[0].data["qq"] == "20002"
@@ -107,7 +107,7 @@ async def test_scheduler_sends_once_and_restarts(tmp_path, monkeypatch):
     # 核心发送状态写入数据库，重启后绝不重新领取已发送提醒。
     restarted = SubscriptionService(tmp_path, provider)
     await restarted._tick(now)
-    assert restarted.store.claim_due(now, {"bot"}, protocol="onebot") == []
+    assert restarted.store.claim_due(now, {"bot"}, protocol="qq") == []
     await restarted.close()
 
 
@@ -115,18 +115,24 @@ async def test_scheduler_sends_once_and_restarts(tmp_path, monkeypatch):
 async def test_commands_and_cancel(tmp_path):
     provider = SimpleNamespace(fetch=AsyncMock(side_effect=RuntimeError("offline")))
     service = SubscriptionService(tmp_path, provider)
-    created = await service.handle("subscribe", "夜灵", ("bot", "100", "200"))
+    created = await service.handle("subscribe", "夜灵", ("bot", "qq-group:100", "200"))
     assert "订阅成功" in created
-    already = await service.handle("subscribe", "地球平原", ("bot", "100", "200"))
+    already = await service.handle("subscribe", "地球平原", ("bot", "qq-group:100", "200"))
     assert "该订阅已存在" in already
-    assert len(service.store.list_for("bot", "100", "200")) == 1
+    assert len(service.store.list_for("bot", "qq-group:100", "200")) == 1
     with pytest.raises(Exception, match="用法：订阅 夜灵"):
-        await service.handle("subscribe", "夜灵 提前5分钟", ("bot", "100", "200"))
-    assert "暂时无法" in created
-    assert "黑夜前 15 分钟" in await service.handle("list_subscriptions", "", ("bot", "100", "200"))
-    sub = service.store.list_for("bot", "100", "200")[0]
-    assert "未找到" not in await service.handle("unsubscribe", str(sub.id), ("bot", "100", "200"))
-    assert "暂无订阅" in await service.handle("list_subscriptions", "", ("bot", "100", "200"))
+        await service.handle("subscribe", "夜灵 提前5分钟", ("bot", "qq-group:100", "200"))
+    assert "暂无法" in created
+    assert "黑夜前 15 分钟" in await service.handle(
+        "list_subscriptions", "", ("bot", "qq-group:100", "200")
+    )
+    sub = service.store.list_for("bot", "qq-group:100", "200")[0]
+    assert "未找到" not in await service.handle(
+        "unsubscribe", str(sub.id), ("bot", "qq-group:100", "200")
+    )
+    assert "暂无订阅" in await service.handle(
+        "list_subscriptions", "", ("bot", "qq-group:100", "200")
+    )
     await service.close()
 
 
@@ -136,9 +142,9 @@ async def test_stale_snapshot_suppresses_notifications(tmp_path, monkeypatch):
         fetch=AsyncMock(return_value=Snapshot(data={"test": True}, source="test", stale=True))
     )
     service = SubscriptionService(tmp_path, provider)
-    service.store.subscribe("bot", "100", "200")
+    service.store.subscribe("bot", "qq-group:100", "200")
     await service._tick()
-    assert service.store.claim_due(datetime.now(UTC), {"bot"}, protocol="onebot") == []
+    assert service.store.claim_due(datetime.now(UTC), {"bot"}, protocol="qq") == []
     await service.close()
 
 

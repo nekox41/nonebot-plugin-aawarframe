@@ -403,9 +403,9 @@ def test_market_template_is_one_page_and_escapes_users():
     )
     document = CardRenderer().html(card)
     assert "market-page" in document and "&lt;script&gt;bad&lt;/script&gt;" in document
-    assert "<script>" not in document and "单次交易" in document
+    assert "<script>" not in document and "每次" in document
     assert len(paginate(card)) == 1
-    assert "By. Aameow" in document
+    assert "By. Aameow" not in document
 
 
 async def test_market_cache_ttls_match_data_freshness(tmp_path):

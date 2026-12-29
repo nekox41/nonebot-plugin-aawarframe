@@ -3,8 +3,11 @@
 import json
 import os
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl
+
+RenderTheme = Literal["relay", "lacuna", "slice"]
 
 
 class Config(BaseModel):
@@ -18,6 +21,8 @@ class Config(BaseModel):
     aawarframe_market_ttl: float | None = None
     aawarframe_http_timeout: float = Field(default=30, gt=0, le=60)
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
+    aawarframe_render_theme: RenderTheme = "lacuna"
+    aawarframe_qq_native_keyboard: bool = False
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
@@ -36,8 +41,10 @@ class RuntimeConfig(BaseModel):
     aawarframe_worldstate_ttl: float = Field(default=300, gt=0, le=300)
     aawarframe_market_ttl: float = Field(default=60, gt=0, le=60)
     aawarframe_network_policy_version: int = 1
-    aawarframe_config_schema_version: int = 1
+    aawarframe_config_schema_version: int = 2
     aawarframe_render_concurrency: int = Field(default=2, ge=1, le=2)
+    aawarframe_render_theme: RenderTheme = "lacuna"
+    aawarframe_qq_native_keyboard: bool = False
     aawarframe_ocr_python: str | None = None
     aawarframe_riven_passive: bool = False
     aawarframe_riven_passive_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
@@ -129,9 +136,7 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         ):
             warnings.append("旧版缓存 TTL 已固定为当前策略，原有自定义值不会继续生效。")
         if ignored_fields:
-            warnings.append(
-                "以下旧配置字段已不再生效：" + "、".join(ignored_fields) + "。"
-            )
+            warnings.append("以下旧配置字段已不再生效：" + "、".join(ignored_fields) + "。")
         _, report_revision = registry.read_setting("config_migration_report", None)
         registry.write_settings(
             {
@@ -173,7 +178,7 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
     ):
         raise RuntimeError("AaWarframe 配置版本字段损坏，已停止启动以保护现有配置。")
 
-    current_schema = 1
+    current_schema = 2
     current_network_policy = 1
     if schema_version > current_schema or network_policy_version > current_network_policy:
         raise RuntimeError(
@@ -199,9 +204,7 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
                 "该值未自动启用；请在网络设置中重新配置。旧配置快照已备份。"
             )
         if any(key.startswith("aawarframe_admin_") for key in deprecated):
-            warnings.append(
-                "旧版独立管理服务配置已废弃，WebUI 现在复用 NoneBot FastAPI Driver。"
-            )
+            warnings.append("旧版独立管理服务配置已废弃，WebUI 现在复用 NoneBot FastAPI Driver。")
 
         # These cache intervals are now fixed runtime policy, not user settings.
         normalized_fields = []
@@ -228,17 +231,10 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
         preserved_fields = sorted(
             key
             for key in original
-            if key in current_fields
-            and key not in internal_fields
-            and key not in normalized_fields
+            if key in current_fields and key not in internal_fields and key not in normalized_fields
         )
-        defaulted_fields = sorted(
-            key
-            for key in current_fields - set(original) - internal_fields
-        )
-        ignored_fields = sorted(
-            key for key in original if key not in current_fields
-        )
+        defaulted_fields = sorted(key for key in current_fields - set(original) - internal_fields)
+        ignored_fields = sorted(key for key in original if key not in current_fields)
         backup_key = f"app_config_legacy_s{schema_version}_n{network_policy_version}"
         backup, backup_revision = registry.read_setting(backup_key, None)
         _, report_revision = registry.read_setting("config_migration_report", None)

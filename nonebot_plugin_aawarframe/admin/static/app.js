@@ -44,18 +44,27 @@ function emptyList(target, message) {
 }
 
 async function loadDashboard() {
-  const [overview, active] = await Promise.all([request('overview'), request('subscriptions')]);
+  const [overview, active, config] = await Promise.all([request('overview'), request('subscriptions'), request('config')]);
+  applyTheme(config.values.render_theme);
+  byId('preview-theme').value = config.values.render_theme;
+  updatePreview();
   byId('metric-groups').textContent = overview.groups;
   byId('metric-subscriptions').textContent = active.total;
   byId('metric-ocr').textContent = overview.ocr_running ? '运行中' : '未运行';
   byId('sidebar-version').textContent = overview.version;
 }
 
-byId('preview-feature').addEventListener('change', event => {
-  const url = 'api/config/render-preview?' + new URLSearchParams({ feature: event.target.value });
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = ['relay', 'lacuna', 'slice'].includes(theme) ? theme : 'lacuna';
+}
+
+function updatePreview() {
+  const url = 'api/config/render-preview?' + new URLSearchParams({ feature: byId('preview-feature').value, theme: byId('preview-theme').value });
   byId('card-preview').src = url + '&embedded=true';
   byId('preview-link').href = url;
-});
+}
+byId('preview-feature').addEventListener('change', updatePreview);
+byId('preview-theme').addEventListener('change', updatePreview);
 
 const previewFrame = byId('card-preview');
 new ResizeObserver(([entry]) => {
@@ -134,7 +143,7 @@ function renderSubscriptions() {
     const row = element('li');
     const info = element('div');
     const group = groups.find(group => groupKey(group) === groupKey(item));
-    info.append(element('strong', item.label), element('p', [groupName(group || item), item.user_hint, item.status].filter(Boolean).join(' · ')));
+    info.append(element('strong', item.label), element('p', [groupName(group || item), item.user_hint, item.read_only ? '旧版记录 · 已停用' : item.status].filter(Boolean).join(' · ')));
     const remove = element('button', '取消订阅', 'button');
     remove.type = 'button';
     remove.addEventListener('click', async () => {
@@ -150,7 +159,8 @@ function renderSubscriptions() {
         remove.disabled = false;
       }
     });
-    row.append(info, remove);
+    if (item.read_only) row.append(info);
+    else row.append(info, remove);
     return row;
   }));
 }
@@ -199,6 +209,9 @@ async function loadSettings() {
   configRevision = config.revision;
   for (const field of numericSettings) settingsForm.elements[field].value = values[field];
   settingsForm.elements.riven_passive.checked = values.riven_passive;
+  settingsForm.elements.render_theme.value = values.render_theme;
+  settingsForm.elements.qq_native_keyboard.checked = values.qq_native_keyboard;
+  applyTheme(values.render_theme);
   settingsForm.elements.network_proxy.value = '';
   settingsForm.elements.network_proxy.disabled = false;
   settingsForm.elements.clear_proxy.checked = false;
@@ -218,7 +231,7 @@ settingsForm.addEventListener('submit', async event => {
   const button = byId('save-settings');
   button.disabled = true;
   const values = new FormData(settingsForm);
-  const payload = { revision: configRevision, riven_passive: values.has('riven_passive') };
+  const payload = { revision: configRevision, riven_passive: values.has('riven_passive'), render_theme: values.get('render_theme'), qq_native_keyboard: values.has('qq_native_keyboard') };
   for (const field of numericSettings) payload[field] = Number(values.get(field));
   const proxy = values.get('network_proxy')?.trim();
   if (values.has('clear_proxy')) payload.network_proxy = '';

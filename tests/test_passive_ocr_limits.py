@@ -1,4 +1,4 @@
-"""Resource limits for passive Riven OCR across protocol adapters."""
+"""Resource limits for passive Riven OCR for QQ official messages."""
 
 import asyncio
 from types import SimpleNamespace
@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from nonebot_plugin_aawarframe import media_onebot, router
+from nonebot_plugin_aawarframe import router
 from nonebot_plugin_aawarframe.infrastructure.riven_ocr import MAX_ANALYSES, RivenOCR
 from nonebot_plugin_aawarframe.models.errors import UserInputError
 
@@ -38,21 +38,30 @@ async def test_passive_admission_uses_atomic_shared_lower_limit():
 
 
 @pytest.mark.asyncio
-async def test_onebot_passive_extraction_caps_images_and_total_bytes(monkeypatch):
-    segments = [SimpleNamespace(type="image", data={}) for _ in range(4)]
-    monkeypatch.setattr(media_onebot, "image_segments", lambda message: segments)
-    download = AsyncMock(side_effect=[b"1234", b"5678", b"90"])
-    monkeypatch.setattr(media_onebot, "_download_segment_image", download)
+async def test_qq_passive_ignores_quoted_images_and_failed_downloads(monkeypatch):
+    bot = SimpleNamespace(type="QQ")
 
-    images = await media_onebot.extract_message_images(
-        object(),
-        SimpleNamespace(message=object()),
-        max_images=3,
-        max_total_bytes=5,
+    def image(url):
+        return SimpleNamespace(type="image", data={"url": url})
+
+    event = SimpleNamespace(
+        get_message=lambda: [
+            SimpleNamespace(type="text", data={"text": "hello"}),
+            image("https://gchat.qpic.cn/failed"),
+            image("https://gchat.qpic.cn/next"),
+            image("https://gchat.qpic.cn/exceeds-count"),
+        ],
+        get_reply_message=lambda: [image("https://gchat.qpic.cn/quoted")],
     )
-
-    assert images == [b"1234"]
-    assert download.await_count == 2
+    monkeypatch.setattr(router, "MAX_PASSIVE_IMAGES", 2)
+    monkeypatch.setattr(router, "MAX_PASSIVE_IMAGE_BYTES", 5)
+    download = AsyncMock(side_effect=[None, b"1234"])
+    monkeypatch.setattr("nonebot_plugin_aawarframe.media_qq.download_image", download)
+    assert await router.read_message_images(bot, event) == [b"1234"]
+    assert [call.args[0] for call in download.await_args_list] == [
+        "https://gchat.qpic.cn/failed",
+        "https://gchat.qpic.cn/next",
+    ]
 
 
 @pytest.mark.asyncio

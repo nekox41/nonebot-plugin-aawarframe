@@ -1,28 +1,18 @@
-.riven-family { margin-bottom: 16px; }
-.riven-values-table .number { width: 30%; }
-.riven-positive { color: var(--green); }
-.riven-negative { color: var(--red); }
-.analysis-actual { color: var(--accent); font-size: 23px; font-weight: 700; }
-.analysis-stat { box-shadow: inset 4px 0 #315778; font-weight: 700; }
-.analysis-stat--negative { box-shadow: inset 4px 0 var(--red); }
-.delta--good { color: var(--green); background: #edf4ed; }
-.delta--bad { color: var(--red); background: #f8ebeb; }
-
-.analysis-grade {
-  display: inline-grid;
-  min-width: 34px;
-  min-height: 30px;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--soft);
-  color: var(--ink);
-  font-weight: 800;
-}
-
-.grade-S { color: #6b480b; background: #f5e3b1; }
-.grade-A { color: #5b3e80; background: #efe6f6; }
-.grade-B { color: #315778; background: #e8eef6; }
-.grade-C { color: #535961; background: #eceef0; }
-.grade-D { color: #83471d; background: #f8ebde; }
-.grade-E,
-.grade-F { color: var(--red); background: #f8ebeb; }
+.riven-family{margin:12px 0;}
+.riven-values-table .number{width:30%;}
+.riven-positive{color:var(--green);}
+.riven-negative{color:var(--red);}
+.analysis-table{table-layout:fixed;}
+.analysis-table th:first-child{width:30%;}
+.analysis-table th:last-child{width:13%;}
+.analysis-table td{font-size:32px;}
+.analysis-actual{font-size:37px!important;color:var(--accent-strong);font-weight:800;}
+.analysis-stat{font-weight:650;}
+.analysis-stat--negative{color:var(--red);}
+.delta--good{color:var(--green);}
+.delta--bad{color:var(--red);}
+.analysis-grade{display:inline-grid;place-items:center;padding:0 10px;border:2px solid var(--line);font-weight:800;font-size:42px;}
+.grade-S{color:var(--gold);border-color:var(--gold);}
+.grade-A{color:var(--accent-strong);border-color:var(--accent-strong);}
+.grade-B{color:var(--green);}
+.grade-D,.grade-E,.grade-F{color:var(--red);}

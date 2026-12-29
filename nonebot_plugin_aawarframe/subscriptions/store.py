@@ -54,7 +54,7 @@ class Delivery:
 
 
 def target_key(bot: str, group: str) -> tuple[str, str, str]:
-    protocol = "qq" if group.startswith(("qq-group:", "qq-channel:")) else "onebot"
+    protocol = "qq" if group.startswith(("qq-group:", "qq-channel:")) else "legacy"
     return protocol, bot, group
 
 
@@ -288,7 +288,9 @@ class SubscriptionStore:
 
     def all_active(self) -> list[Subscription]:
         with self.lock:
-            rows = self.db.execute("SELECT * FROM subscriptions").fetchall()
+            rows = self.db.execute(
+                "SELECT * FROM subscriptions WHERE group_id LIKE 'qq-group:%' OR group_id LIKE 'qq-channel:%'"
+            ).fetchall()
         return [self._subscription(row) for row in rows]
 
     def all_active_with_status(self) -> list[tuple[Subscription, str]]:
@@ -299,7 +301,15 @@ class SubscriptionStore:
                 "LEFT JOIN subscription_poll_state p ON p.subscription_id=s.id "
                 "ORDER BY s.bot_id, s.group_id, s.kind, s.id"
             ).fetchall()
-        return [(self._subscription(row), row["last_status"] or "等待首次检查") for row in rows]
+        return [
+            (
+                self._subscription(row),
+                (row["last_status"] or "等待首次检查")
+                if target_key(row["bot_id"], row["group_id"])[0] == "qq"
+                else "历史订阅（已停用）",
+            )
+            for row in rows
+        ]
 
     def group_counts(self) -> dict[str, int]:
         with self.lock:
@@ -313,7 +323,10 @@ class SubscriptionStore:
         """Remove one subscription from the local-only admin console."""
         with self.lock, self.db:
             return bool(
-                self.db.execute("DELETE FROM subscriptions WHERE id=?", (subscription_id,)).rowcount
+                self.db.execute(
+                    "DELETE FROM subscriptions WHERE id=? AND (group_id LIKE 'qq-group:%' OR group_id LIKE 'qq-channel:%')",
+                    (subscription_id,),
+                ).rowcount
             )
 
     def remove(self, subscription_id: int, bot_id: str, group_id: str, user_id: str) -> bool:
@@ -505,7 +518,7 @@ class SubscriptionStore:
         with self.lock, self.db:
             self.db.execute(
                 "UPDATE subscription_deliveries SET status='pending',next_attempt_at=? "
-                "WHERE status='sending'",
+                "WHERE status='sending' AND subscription_id IN (SELECT id FROM subscriptions WHERE group_id LIKE 'qq-group:%' OR group_id LIKE 'qq-channel:%')",
                 (now.timestamp(),),
             )
 
@@ -513,16 +526,17 @@ class SubscriptionStore:
         with self.lock, self.db:
             self.db.execute(
                 "UPDATE subscription_deliveries SET status='skipped' "
-                "WHERE status='pending' AND due_at<?",
+                "WHERE status='pending' AND due_at<? AND subscription_id IN (SELECT id FROM subscriptions WHERE group_id LIKE 'qq-group:%' OR group_id LIKE 'qq-channel:%')",
                 (now.timestamp() - grace_seconds,),
             )
             self.db.execute(
                 "DELETE FROM subscription_deliveries WHERE status IN "
-                "('sent','skipped','failed') AND due_at<?",
+                "('sent','skipped','failed') AND due_at<? AND subscription_id IN (SELECT id FROM subscriptions WHERE group_id LIKE 'qq-group:%' OR group_id LIKE 'qq-channel:%')",
                 (now.timestamp() - 7 * 86400,),
             )
             self.db.execute(
-                "DELETE FROM subscription_seen WHERE seen_at<?", (now.timestamp() - 30 * 86400,)
+                "DELETE FROM subscription_seen WHERE seen_at<? AND subscription_id IN (SELECT id FROM subscriptions WHERE group_id LIKE 'qq-group:%' OR group_id LIKE 'qq-channel:%')",
+                (now.timestamp() - 30 * 86400,),
             )
 
     def claim_due(
@@ -535,20 +549,14 @@ class SubscriptionStore:
             return []
         bots = sorted(connected_bots)
         placeholders = ",".join("?" for _ in bots)
-        # QQ 的群/频道 OpenID 与 OneBot 数字群号始终隔离。
-        if protocol == "qq":
-            scope = " AND (s.group_id LIKE 'qq-group:%' OR s.group_id LIKE 'qq-channel:%')"
-        elif protocol == "onebot":
-            scope = " AND s.group_id NOT LIKE 'qq-%:%'"
-        elif protocol is None:
-            scope = ""
-        else:
-            raise ValueError("不支持的订阅协议")
+        if protocol not in (None, "qq"):
+            return []
+        scope = " AND (s.group_id LIKE 'qq-group:%' OR s.group_id LIKE 'qq-channel:%')"
         with self.lock, self.db:
             # 协议进程中途退出时，超过 60 秒的发送租约可重新领取。
             self.db.execute(
                 "UPDATE subscription_deliveries SET status='pending' "
-                "WHERE status='sending' AND next_attempt_at<=?",
+                "WHERE status='sending' AND next_attempt_at<=? AND subscription_id IN (SELECT id FROM subscriptions WHERE group_id LIKE 'qq-group:%' OR group_id LIKE 'qq-channel:%')",
                 (now.timestamp(),),
             )
             rows = self.db.execute(
@@ -596,7 +604,7 @@ class SubscriptionStore:
         with self.lock, self.db:
             self.db.execute(
                 "UPDATE subscription_deliveries SET status='pending' "
-                "WHERE status='sending' AND next_attempt_at<=?",
+                "WHERE status='sending' AND next_attempt_at<=? AND subscription_id IN (SELECT id FROM subscriptions WHERE group_id LIKE 'qq-group:%' OR group_id LIKE 'qq-channel:%')",
                 (stamp,),
             )
             rows = self.db.execute(
@@ -609,7 +617,7 @@ class SubscriptionStore:
             heads = {}
             for row in rows:
                 target = target_key(row["bot_id"], row["group_id"])
-                if target[:2] not in online or target in busy:
+                if target[0] != "qq" or target[:2] not in online or target in busy:
                     continue
                 event = (row["kind"], row["event_key"])
                 first, members = heads.setdefault(target, (event, []))
@@ -653,11 +661,13 @@ class SubscriptionStore:
                 for row in self.db.execute(
                     "SELECT DISTINCT s.kind,d.event_key FROM subscription_deliveries d "
                     "JOIN subscriptions s ON s.id=d.subscription_id "
-                    "WHERE d.status IN ('pending','sending')"
+                    "WHERE d.status IN ('pending','sending') AND (s.group_id LIKE 'qq-group:%' OR s.group_id LIKE 'qq-channel:%')"
                 )
             }
 
-    def finish_group(self, items: list[Delivery], now: datetime, *, error="", skipped=False):
+    def finish_group(
+        self, items: list[Delivery], now: datetime, *, error="", skipped=False, delivery_note=""
+    ):
         """同一次群发送在一个事务中回执，已取消或重新领取的行不受影响。"""
         with self.lock, self.db:
             for item in self.live_claims(items, now):
@@ -665,11 +675,12 @@ class SubscriptionStore:
                     self._fail(item.id, item.attempts, now, error)
                 else:
                     self.db.execute(
-                        "UPDATE subscription_deliveries SET status=?,sent_at=?,last_error=NULL "
+                        "UPDATE subscription_deliveries SET status=?,sent_at=?,last_error=? "
                         "WHERE id=?",
                         (
                             "skipped" if skipped else "sent",
                             None if skipped else now.timestamp(),
+                            None if skipped else (delivery_note[:200] or None),
                             item.id,
                         ),
                     )

@@ -25,7 +25,7 @@
   <section class="fissure-tier fissure-tier--{{ key }}" data-tier="{{ key }}">
     <header class="fissure-tier__header">
       <h3>{{ items[0].tier }}</h3>
-      <span>{{ items | length }} 个任务</span>
+
     </header>
     <div class="fissure-tier__items">
       {% for item in items %}{{ fissure_task(item) }}{% endfor %}
@@ -42,6 +42,7 @@
     {% elif card.fissure_mode == 'railjack' %}九重天 · 虚空风暴
     {% else %}普通任务{% endif %}
   </span>
+  {% if card.fissure_filters %}<span>{{ card.fissure_filters | join(" · ") }}</span>{% endif %}
   <span class="fissure-summary__count">共 {{ card.item_total }} 个进行中任务</span>
 </div>
 
@@ -83,7 +84,7 @@
   <section class="fissure-tier fissure-tier--other" data-tier="unknown">
     <header class="fissure-tier__header">
       <h3>其他</h3>
-      <span>{{ unknown | length }} 个任务</span>
+
     </header>
     <div class="fissure-tier__items">
       {% for item in unknown %}{{ fissure_task(item) }}{% endfor %}

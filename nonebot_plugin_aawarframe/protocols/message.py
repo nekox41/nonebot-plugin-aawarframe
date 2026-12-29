@@ -1,6 +1,6 @@
 """适配器无关的最小消息模型。
 
-业务层只产生文本、图片、提醒对象；QQ/OneBot 在发送前转换为其原生 Message。
+业务层只产生文本、图片、提醒对象；QQ 在发送前转换为其原生 Message。
 不在这里 import 任何平台专用适配器。
 """
 
@@ -33,9 +33,9 @@ class MessageSegment:
         if self.type == "text":
             return self.data["text"]
         if self.type == "at":
-            return f"[CQ:at,qq={self.data['qq']}]"
+            return f"@{self.data['qq']}"
         if self.type == "reply":
-            return f"[CQ:reply,id={self.data['id']}]"
+            return f"[回复 {self.data['id']}]"
         return "[image]"
 
 

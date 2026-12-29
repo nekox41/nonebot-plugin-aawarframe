@@ -12,6 +12,7 @@ from ..services.bounties import bounty_kind
 from ..services.fissures import TIERS
 from ..services.market import MarketService
 from ..worldstate.parsers.common import records
+from .rules import fissure_matches
 
 # 保留旧版赏金解析辅助函数的映射，不再开放这些命令。
 REGIONS = {
@@ -57,17 +58,10 @@ def fissure_events(data: dict, now: datetime, rule: dict) -> tuple[list[Event], 
         if not mission.activation <= now < mission.expiry:
             continue
         tier = TIERS.get(mission.modifier, mission.modifier)
-        if rule.get("tier") and tier != rule["tier"]:
-            continue
         node = node_info(mission.node)
         mission_type = str(node.get("missionName", "未知任务"))
         planet = str(node.get("systemName", "未知星球"))
-        if rule.get("mission") and rule["mission"] != mission_type:
-            continue
-        wanted_planet = rule.get("planet")
-        if wanted_planet and not (
-            wanted_planet == planet or (mode == "railjack" and planet.startswith(wanted_planet))
-        ):
+        if not fissure_matches(rule, tier, mission_type, planet, mode):
             continue
         detail = (
             f"{tier} · {planet} / {node.get('name', mission.node)} · {mission_type}"

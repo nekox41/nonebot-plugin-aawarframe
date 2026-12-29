@@ -108,7 +108,6 @@ def build_challenge_bounties(
                 mastery=None,
                 rotation="—",
                 reward_labels=["完成奖励"],
-                reward_caption="完成赏金的单次奖励概率。",
             )
         )
     if index is not None:

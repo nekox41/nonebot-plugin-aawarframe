@@ -33,7 +33,6 @@
         {% endfor %}
       </tbody>
     </table>
-    {% if job.reward_caption %}<p class="note">{{ job.reward_caption }}</p>{% endif %}
   {% else %}
     <p class="claude-empty">{{ job.message or '暂无奖励信息。' }}</p>
   {% endif %}

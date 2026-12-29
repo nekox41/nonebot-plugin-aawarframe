@@ -91,7 +91,9 @@ class Runtime:
         self.wiki_http = WikiHttpClient(30)
         self.wiki_provider = WikiProvider(self.wiki_http)
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
-        self.renderer = CardRenderer(config.aawarframe_render_concurrency)
+        self.renderer = CardRenderer(
+            config.aawarframe_render_concurrency, theme=config.aawarframe_render_theme
+        )
         self.subscriptions = SubscriptionService(
             config.aawarframe_cache_dir,
             self.world_provider,
@@ -111,6 +113,7 @@ class Runtime:
 
     def apply_runtime_config(self):
         config = self.config
+        self.renderer.theme = config.aawarframe_render_theme
         self.http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
         self.wiki_http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
         self.world_provider.cache.ttl = 300

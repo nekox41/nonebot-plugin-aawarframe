@@ -12,7 +12,9 @@ import json
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,29 +26,60 @@ ASSETS = PACKAGE / "assets"
 LEGACY_SOURCE_COMMIT = "e3eb219d1f6614aceaa355aa92c284325be35aa2"
 BASE = (
     "https://raw.githubusercontent.com/nekox41/nonebot-plugin-aawarframe/"
-    + LEGACY_SOURCE_COMMIT + "/nonebot_plugin_aawarframe/assets/"
+    + LEGACY_SOURCE_COMMIT
+    + "/nonebot_plugin_aawarframe/assets/"
 )
 SEEDS = (
-    "ExportRegions_zh.json", "arbitrations.csv.gz", "bounties.json",
-    "calendar_tasks.json", "challenge_bounties.json", "descriptions.json",
-    "nightwave_zh.json", "operations_zh.json", "rewards.json",
-    "riven_stats.json", "variables.json", "weekly_names.json",
-    "weekly_rotations.json", "wm_pitems.json",
-    "grq/alias-links.json.gz", "grq/droptables.json.gz", "grq/items.json.gz",
-    "grq/market.json.gz", "grq/riven.json.gz",
+    "ExportRegions_zh.json",
+    "arbitrations.csv.gz",
+    "bounties.json",
+    "calendar_tasks.json",
+    "challenge_bounties.json",
+    "descriptions.json",
+    "nightwave_zh.json",
+    "operations_zh.json",
+    "rewards.json",
+    "riven_stats.json",
+    "variables.json",
+    "weekly_names.json",
+    "weekly_rotations.json",
+    "wm_pitems.json",
+    "grq/alias-links.json.gz",
+    "grq/droptables.json.gz",
+    "grq/items.json.gz",
+    "grq/market.json.gz",
+    "grq/riven.json.gz",
 )
 MAX_DOWNLOAD = 64 * 1024 * 1024
 
 
 def download(url: str, target: Path) -> None:
     req = Request(url, headers={"User-Agent": "AAWarframe-Resource-Build/1"})
-    with urlopen(req, timeout=45) as stream:
-        length = stream.headers.get("Content-Length")
-        if length is not None and int(length) > MAX_DOWNLOAD:
-            raise ValueError("上游资源超过下载限制：" + target.name)
-        data = stream.read(MAX_DOWNLOAD + 1)
-        if len(data) > MAX_DOWNLOAD:
-            raise ValueError("上游资源超过下载限制：" + target.name)
+    # Transient CDN 503/429 or timeouts should not discard a whole verified
+    # resource build. No alternate origins or stale local cache are used.
+    for attempt in range(4):
+        try:
+            with urlopen(req, timeout=45) as stream:
+                length = stream.headers.get("Content-Length")
+                if length is not None and int(length) > MAX_DOWNLOAD:
+                    raise ValueError("上游资源超过下载限制：" + target.name)
+                data = stream.read(MAX_DOWNLOAD + 1)
+                if len(data) > MAX_DOWNLOAD:
+                    raise ValueError("上游资源超过下载限制：" + target.name)
+                if length is not None and len(data) != int(length):
+                    raise ConnectionError("上游资源下载不完整")
+            break
+        except HTTPError as exc:
+            if exc.code != 429 and not 500 <= exc.code < 600:
+                raise
+            if attempt == 3:
+                raise
+        except (URLError, TimeoutError, ConnectionError):
+            if attempt == 3:
+                raise
+        delay = 2 ** (attempt + 1)
+        print(f"资源下载临时失败：{target.name}；{delay}s 后重试", flush=True)
+        time.sleep(delay)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
 
@@ -70,7 +103,10 @@ async def main() -> None:
     validate(ASSETS)
     riven_rules = json.loads((ASSETS / "riven_stats.json").read_text(encoding="utf-8"))
     if not isinstance(riven_rules, dict) or not {
-        "source", "disposition", "layouts", "attributes"
+        "source",
+        "disposition",
+        "layouts",
+        "attributes",
     }.issubset(riven_rules):
         raise ValueError("紫卡规则资源结构不完整，拒绝构建")
     os.environ["AAWF_BUILD_RESOURCE"] = "1"

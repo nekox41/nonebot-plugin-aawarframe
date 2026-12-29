@@ -1,4 +1,5 @@
 """Capture the real Card inputs used by the WebUI rendering templates."""
+
 from __future__ import annotations
 
 import asyncio
@@ -20,6 +21,8 @@ def _card_payload(runtime, feature: str, card: Card, arguments: str = "") -> dic
     renderer_input = card.model_dump(mode="json", by_alias=True)
     template_context = {
         "card": renderer_input,
+        "theme": context.get("theme"),
+        "market_summary": context.get("market_summary"),
         "page": context.get("page"),
         "total": context.get("total"),
         "trend_charts": [
@@ -56,12 +59,31 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
 
     # Every call below follows the existing command/service data path.
     for feature in (
-        "fissures", "steel_fissures", "railjack_fissures", "sortie", "archon",
-        "invasions", "nightwave", "deep", "temporal", "bounties",
-        "venus_bounties", "deimos_bounties", "sanctum_bounties",
-        "zariman_bounties", "hex_bounties", "calendar", "steel_path",
-        "circuit", "incarnons", "clan", "plains", "cetus", "vallis",
-        "cambion", "duviri",
+        "fissures",
+        "steel_fissures",
+        "railjack_fissures",
+        "sortie",
+        "archon",
+        "invasions",
+        "nightwave",
+        "deep",
+        "temporal",
+        "bounties",
+        "venus_bounties",
+        "deimos_bounties",
+        "sanctum_bounties",
+        "zariman_bounties",
+        "hex_bounties",
+        "calendar",
+        "steel_path",
+        "circuit",
+        "incarnons",
+        "clan",
+        "plains",
+        "cetus",
+        "vallis",
+        "cambion",
+        "duviri",
     ):
         world(feature)
 
@@ -80,8 +102,13 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
     market_selection_error = None
     try:
         catalog = await runtime.market_provider.catalog()
-        item = next((entry for entry in catalog.data if entry.slug == "primed_flow" and entry.tradable), None)
-        item = item or next((entry for entry in catalog.data if entry.tradable and entry.slug), None)
+        item = next(
+            (entry for entry in catalog.data if entry.slug == "primed_flow" and entry.tradable),
+            None,
+        )
+        item = item or next(
+            (entry for entry in catalog.data if entry.tradable and entry.slug), None
+        )
         if item is None:
             raise RuntimeError("Warframe Market 目录中没有可交易物品")
         market_query = MarketQuery(name=item.name())
@@ -131,9 +158,7 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
                     raise TypeError(f"服务返回 {type(card).__name__}，不是 Card")
                 # Pydantic serialization and trend-chart generation are synchronous
                 # CPU work; do not run them on the event loop.
-                payload = await asyncio.to_thread(
-                    _card_payload, runtime, feature, card, arguments
-                )
+                payload = await asyncio.to_thread(_card_payload, runtime, feature, card, arguments)
                 return feature, payload
             except asyncio.CancelledError:
                 raise

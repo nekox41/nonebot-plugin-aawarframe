@@ -14,12 +14,12 @@ require("nonebot_plugin_htmlrender")
 
 __plugin_meta__ = PluginMetadata(
     name="nonebot-plugin-aawarframe",
-    description="Aa 的 Warframe 助手，支持 QQ 官方与 OneBot V11",
+    description="Aa 的 Warframe 助手，仅支持 QQ 官方机器人",
     usage="发送 帮助 查看命令",
     type="application",
     homepage="https://github.com/nekox41/nonebot-plugin-aawarframe",
     config=Config,
-    supported_adapters=None,
+    supported_adapters={"~qq"},
 )
 
 from .bootstrap import setup as setup_runtime  # noqa: E402

@@ -124,6 +124,7 @@ class Card(BaseModel):
     cycle_items: list[CycleDisplay] = Field(default_factory=list)
     fissure_items: list[FissureDisplay] = Field(default_factory=list)
     fissure_mode: str = ""
+    fissure_filters: list[str] = Field(default_factory=list)
     item_total: int = 0
     weekly_mode: bool = False
     rotation_expiry: datetime | None = None
@@ -199,8 +200,6 @@ class Card(BaseModel):
             for title, attributes in [("普通词条", board.ordinary), ("融合词条", board.spliced)]:
                 lines.append(title)
                 lines.extend(f"{a.name}：正面 {a.positive} / 负面 {a.negative}" for a in attributes)
-        if self.stale:
-            lines.append("【过期缓存】上游暂不可用，请留意数据时间。")
         if self.archimedea_expiry:
             lines.append(f"本期剩余 {self.archimedea_remaining}")
         lines.extend(self.notes)
@@ -219,17 +218,34 @@ class Card(BaseModel):
                 )
         if self.market_board:
             board = self.market_board
-            if board.description:
-                lines.append(board.description)
             if board.rank is not None:
-                lines.append(f"等级：{board.rank} / {board.max_rank}")
+                lines.append(
+                    f"等级：{board.rank} / {board.max_rank if board.max_rank is not None else '—'}"
+                )
+            if board.subtype:
+                lines.append(board.subtype)
             for title, orders in [("卖家", board.sell), ("买家", board.buy)]:
                 lines.append(title)
                 for order in orders:
-                    status = "游戏中" if order.user.status == "ingame" else "在线"
-                    lines.append(
-                        f"{order.user.name} · {status} · 库存 {order.quantity} · 每次 {order.per_trade} · 单价 {order.platinum / order.per_trade:g} 白金"
+                    user = order.user
+                    status = (
+                        "游戏中"
+                        if user and user.status == "ingame"
+                        else "在线"
+                        if user and user.status == "online"
+                        else "—"
                     )
+                    details = [
+                        user.name if user else "—",
+                        status,
+                        f"库存 {order.quantity} / 每次 {order.per_trade}",
+                        f"单价 {order.platinum / order.per_trade:g} / 总价 {order.platinum} 白金",
+                    ]
+                    if order.rank is not None and order.rank != board.rank:
+                        details.append(f"等级 {order.rank}")
+                    if order.subtype and order.subtype != board.subtype:
+                        details.append(order.subtype)
+                    lines.append(" · ".join(details))
                 if not orders:
                     lines.append("暂无符合条件的在线挂单。")
         if self.operation_board:
@@ -259,6 +275,8 @@ class Card(BaseModel):
                 if cycle.available
                 else f"{cycle.name}：暂时无法获取状态"
             )
+        if self.fissure_filters:
+            lines.append(" · ".join(self.fissure_filters))
         if self.fissure_mode and not self.fissure_items:
             lines.append("当前暂无任务。")
         for item in self.fissure_items:
@@ -293,12 +311,17 @@ class Card(BaseModel):
         for location, jobs in self.bounty_locations.items():
             lines.append(f"{location}：" + "、".join(jobs))
         for section in self.sections:
-            lines.append(section.title)
+            if section.title:
+                lines.append(section.title)
             if section.columns:
                 lines.append(" | ".join(section.columns))
             lines.extend(" | ".join(row) for row in section.rows)
             lines.extend(section.notes)
-        lines.append(f"来源：{self.source}")
-        display_time = self.fetched_at.astimezone(timezone(timedelta(hours=8)))
-        lines.append(f"获取时间：{display_time:%Y-%m-%d %H:%M:%S}")
+        if self.page_number is not None and self.total_pages is not None:
+            lines.append(f"第 {self.page_number}/{self.total_pages} 页")
+        if self.stale:
+            lines.append("【过期缓存】")
+            lines.append(f"来源：{self.source}")
+            display_time = self.fetched_at.astimezone(timezone(timedelta(hours=8)))
+            lines.append(f"获取时间：{display_time:%Y-%m-%d %H:%M:%S}")
         return "\n".join(lines)

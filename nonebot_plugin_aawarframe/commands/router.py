@@ -12,7 +12,9 @@ from ..models.errors import UserInputError, WikiChallengeError
 from ..protocols.message import Message, MessageSegment
 from ..rendering.viewmodels import fallback_text, wiki_text
 from ..services.bounties import BOUNTY_FEATURES
+from ..services.fissures import filter_fissure_card
 from ..services.translation import translate_item
+from ..subscriptions.rules import FISSURE_FEATURES, fissure_rule_for_feature
 from .parsing import (
     parse_bounty_index,
     parse_market_query,
@@ -88,6 +90,14 @@ async def dispatch(
             )
         elif feature == "riven_values":
             card = runtime.riven_values.query(*parse_riven_values(arguments))
+        elif feature in FISSURE_FEATURES:
+            try:
+                rule = fissure_rule_for_feature(feature, arguments)
+            except ValueError as exc:
+                raise UserInputError(
+                    f"用法：{FISSURE_FEATURES[feature]} [纪元] [任务] [地区]"
+                ) from exc
+            card = filter_fissure_card(await runtime.world.query(feature), rule)
         elif feature in BOUNTY_FEATURES:
             title = next(
                 cmd.name for cmd in runtime.control.settings.commands if cmd.feature == feature

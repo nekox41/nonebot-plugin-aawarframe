@@ -32,18 +32,19 @@ from nonebot_plugin_aawarframe.rendering.renderer import CardRenderer
 from nonebot_plugin_aawarframe.rendering.viewmodels import paginate
 
 
+@pytest.mark.parametrize("theme", ["lacuna", "relay", "slice"])
 @pytest.mark.parametrize("feature", sorted({*PREVIEW_CARDS, "steel_fissures", "railjack_fissures"}))
-def test_claude_template_renders_each_preview_feature(feature):
-    renderer = CardRenderer()
+def test_claude_template_renders_each_preview_feature(feature, theme):
+    renderer = CardRenderer(theme=theme)
     card = get_preview_card(feature)
     assert renderer._template_name(card) == f"{feature}/claude.html"
 
     template = renderer.environment.get_template(f"{feature}/claude.html")
     html = template.render(**renderer.template_context(card))
     assert html.lstrip().startswith("<!doctype html>")
-    assert '<html lang="zh-CN">' in html
+    assert f'<html lang="zh-CN" data-theme="{theme}">' in html
     assert "Content-Security-Policy" in html
-    assert "By. Aameow" in html
+    assert "By. Aameow" not in html
     assert "北京时间" not in html
     assert '<header class="card__header claude-header"><h1>' in html
     assert "WARFRAME · 国际服" not in html
@@ -120,7 +121,7 @@ async def test_render_concurrency_cache_and_singleflight(monkeypatch):
 
     async def render(html, **kwargs):
         nonlocal running, maximum, calls
-        assert kwargs["width"] == 1000
+        assert kwargs["width"] == 1200
         calls += 1
         running += 1
         maximum = max(maximum, running)
@@ -160,7 +161,7 @@ async def test_command_rejects_unknown_parameters_and_isolates_upstream(monkeypa
         world=SimpleNamespace(query=AsyncMock(side_effect=OSError("offline")))
     )
     monkeypatch.setattr(router, "get_runtime", lambda: runtime)
-    assert "不接受参数" in (await router.dispatch("fissures", "extra")).extract_plain_text()
+    assert "用法：裂缝" in (await router.dispatch("fissures", "extra")).extract_plain_text()
     runtime.world.query.assert_not_awaited()
     assert "暂时不可用" in (await router.dispatch("fissures")).extract_plain_text()
 
@@ -195,6 +196,20 @@ def test_fallback_is_concise_and_preserves_provenance():
     assert len(text) <= 1800
     assert "仅显示部分结果" in text
     assert "过期缓存" in text and "来源：fixture" in text and "获取时间：" in text
+
+
+def test_ordinary_text_fallback_has_no_routine_provenance():
+    from nonebot_plugin_aawarframe.rendering.viewmodels import fallback_text
+
+    card = Card(
+        title="有效结果",
+        source="fixture",
+        sections=[Section(title="奖励", rows=[["Endo", "100"]])],
+    )
+    text = fallback_text(card)
+    assert "Endo | 100" in text
+    assert "来源：" not in text and "获取时间：" not in text
+    assert text == card.text()
 
 
 async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monkeypatch, tmp_path):
@@ -370,7 +385,7 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
         ),
         pytest.param(
             Card(title="地球", source="fixture", bounty_mode=True, page_number=1, total_pages=1),
-            1000,
+            1200,
             id="地球赏金",
         ),
         pytest.param(
@@ -381,7 +396,7 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
                 page_number=1,
                 total_pages=1,
             ),
-            1000,
+            1200,
             id="词条",
         ),
         pytest.param(
@@ -535,7 +550,7 @@ async def test_jpeg_render_passes_native_format_and_quality(monkeypatch):
         kwargs = render.await_args.kwargs
         assert kwargs["image_format"] == "jpeg"
         assert kwargs["quality"] == 92
-        assert kwargs["width"] == 1000
+        assert kwargs["width"] == 1200
         assert kwargs["height"] is None
     finally:
         await renderer.close()
@@ -619,7 +634,7 @@ def test_shared_layout_macro_renders_centered_title_and_pagination():
     html = template.render(card=Card(title="模板测试", source="fixture"), page=1, total=3)
     assert '<header class="card__header claude-header"><h1>模板测试</h1></header>' in html
     assert "1 / 3 页" in html
-    assert "By. Aameow" in html
+    assert "By. Aameow" not in html
 
 
 def test_asset_fingerprint_tracks_css_and_html_changes(monkeypatch, tmp_path):
@@ -1092,7 +1107,7 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
     assert '<img class="market-item__image" src="data:image/png;base64,ZmFrZQ=="' in html
     assert "川流不息 Prime" in html
     assert "等级 8 / 10" in html
-    assert "战甲技能效率 MOD" in html
+    assert "战甲技能效率 MOD" not in html
     assert html.index("<h2>卖家</h2>") < html.index("<h2>买家</h2>")
     assert html.index("SellerInGame") < html.index("BuyerOnline")
     assert "游戏中" in html
@@ -1101,43 +1116,52 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
     assert "—" in html
     assert "等级 8" in html
     assert "Prime" in html
-    assert '<td class="market-orders__unit-price">2.5 <small>pl</small></td>' in html
-    assert '<td class="market-orders__total-price">5 <small>pl</small></td>' in html
-    assert '<td class="market-orders__unit-price">4 <small>pl</small></td>' in html
-    assert '<td class="market-orders__total-price">16 <small>pl</small></td>' in html
-    assert ">12</td>" in html
-    assert ">2</td>" in html
+    assert '<td class="market-orders__unit-price">2.5</td>' in html
+    assert '<td class="market-orders__total-price">5</td>' in html
+    assert '<td class="market-orders__unit-price">4</td>' in html
+    assert '<td class="market-orders__total-price">16</td>' in html
+    assert '<td class="market-orders__number">12 / 2</td>' in html
+    assert '<td class="market-orders__number">20 / 4</td>' in html
+    assert "<th>玩家 / 状态</th>" in html and "<th>库存 / 每次</th>" in html
     assert "market-orders__unit-price" in html
+    assert "单价 / 白金" in html and "总价 / 白金" in html
+    assert "<span>最低卖单 · 单价</span><strong>2.5</strong>" in html
+    assert "<span>最高买单 · 单价</span><strong>4</strong>" in html
+    assert "挂单快照" not in html and "非已成交价格" not in html
+    assert "数据暂未更新" not in html and 'class="card__footer"' not in html
+    stale = renderer.html(card.model_copy(update={"stale": True}))
+    assert "数据暂未更新" in stale
+    assert "挂单快照" not in stale and "非已成交价格" not in stale
 
 
 @pytest.mark.parametrize(
     ("feature", "width"),
     [
-        ("arbitration", 1000),
-        ("archimedea", 1000),
+        ("arbitration", 1200),
+        ("archimedea", 1200),
         ("archon", 1200),
-        ("attributes", 1000),
-        ("bounties", 1000),
-        ("card", 1000),
-        ("challenge_bounties", 1000),
-        ("commands", 1000),
+        ("attributes", 1200),
+        ("bounties", 1200),
+        ("card", 1200),
+        ("challenge_bounties", 1200),
+        ("commands", 1200),
         ("cycles", 1200),
         ("fissures", 1200),
         ("invasions", 1200),
-        ("market", 1000),
-        ("nightwave", 1000),
+        ("market", 1200),
+        ("nightwave", 1200),
         ("parts", 1200),
         ("railjack_fissures", 1200),
         ("relics", 1200),
-        ("riven_analysis", 1000),
-        ("riven_market", 1000),
-        ("riven_values", 1000),
+        ("riven_analysis", 1200),
+        ("riven_market", 1200),
+        ("riven_values", 1200),
         ("sortie", 1200),
         ("steel_fissures", 1200),
         ("trend", 1200),
-        ("void_trader", 1000),
-        ("weekly", 1000),
-        ("weekly_incarnons", 1220),
+        ("void_trader", 1200),
+        ("weekly", 1200),
+        ("weekly_incarnons", 1200),
     ],
 )
 async def test_jpeg_viewport_matches_card_template(monkeypatch, feature, width):
@@ -1198,7 +1222,7 @@ def test_claude_riven_market_template_renders_prices_statuses_and_stats():
     assert 'riven-stat--negative">弹匣容量 -24%' in html
     assert 'riven-stat--neutral">无负面' in html
     assert "任意负面" in html and "暂未更新" in html and "测试备注" in html
-    assert "<span>2 / 3 页</span>" in html
+    assert html.count("2 / 3 页") == 1
 
     card.riven_market_board.listings = [listing]
     assert 'class="riven-listings riven-listings--single"' in template.render(
@@ -1448,7 +1472,7 @@ def test_claude_sortie_template_renders_reward_countdown_and_ordered_tasks():
     assert "雅兰达中继站" in html
     assert "operation-task__field--modifier" not in html.split("歼灭", 1)[1].split("间谍", 1)[0]
     assert "数据暂未更新" in html
-    assert "By. Aameow" in html
+    assert "By. Aameow" not in html
 
 
 def test_claude_archon_template_renders_blue_shard_and_optional_modifiers():
@@ -1647,7 +1671,7 @@ def test_claude_relics_template_renders_dynamic_chance_columns_and_prices():
     assert 'data-ref="item-1"' in html
     assert 'data-slug="forma-blueprint"' in html
     assert "数据暂未更新" in html
-    assert "By. Aameow" in html
+    assert "By. Aameow" not in html
 
 
 def test_claude_relics_template_renders_unvaulted_and_empty_rewards():
@@ -1736,3 +1760,63 @@ def test_claude_relic_and_parts_templates_load_shared_styles_and_macros():
             macro,
         )
     renderer.environment.get_template("shared/features/relics-claude.css")
+
+
+async def test_theme_switch_keeps_cache_and_inflight_pages_isolated(monkeypatch):
+    import asyncio
+
+    import nonebot_plugin_htmlrender
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = []
+
+    async def render(document, **kwargs):
+        theme = next(
+            name
+            for name in ("relay", "lacuna", "slice")
+            if f'<html lang="zh-CN" data-theme="{name}">' in document
+        )
+        calls.append(theme)
+        if len(calls) == 1:
+            started.set()
+            await release.wait()
+        return theme.encode()
+
+    monkeypatch.setattr(nonebot_plugin_htmlrender, "render_html", render)
+    renderer = CardRenderer()
+    card = Card(
+        title="长列表",
+        source="fixture",
+        sections=[Section(title="任务", rows=[[str(i)] for i in range(40)])],
+    )
+    pages = len(paginate(card))
+    assert pages > 1
+    task = asyncio.create_task(renderer.render(card))
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        renderer.theme = "relay"
+        release.set()
+        assert await task == [b"lacuna"] * pages
+        assert await renderer.render(card) == [b"relay"] * pages
+        renderer.theme = "lacuna"
+        assert await renderer.render(card) == [b"lacuna"] * pages
+        assert calls == ["lacuna"] * pages + ["relay"] * pages
+    finally:
+        release.set()
+        await asyncio.gather(task, return_exceptions=True)
+        await renderer.close()
+
+
+@pytest.mark.parametrize("theme", ["lacuna", "relay", "slice"])
+def test_riven_ranking_preview_has_compact_data_and_one_pagination(theme):
+    card = get_preview_card("riven_ranking")
+    assert len(card.sections[0].rows) == 10
+    html = CardRenderer(theme=theme).html(card)
+    assert f'<html lang="zh-CN" data-theme="{theme}">' in html
+    assert "PC 周成交 · 白金" in html
+    for label in ("排名", "武器", "中位价↓", "均价", "热度（相对）", "陶瓷匕首", "650"):
+        assert label in html
+    assert html.count("1 / 12 页") == 1
+    assert html.count("未洗紫卡中位价排行</h1>") == 1
+    assert "挂单快照" not in html and "非已成交价格" not in html

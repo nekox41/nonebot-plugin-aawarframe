@@ -33,7 +33,7 @@ class BountyDisplay(BaseModel):
     task_pools: list[list[str]] = Field(default_factory=list)
     task_pool_note: str = ""
     reward_labels: list[str] = Field(default_factory=lambda: [f"阶段 {i}" for i in range(1, 6)])
-    reward_caption: str = "五阶段单次奖励概率参考；不含额外奖励次数。"
+    reward_caption: str = ""
     task_pool_title: str = "五阶段可能任务池"
     node: str = ""
     mission: str = ""

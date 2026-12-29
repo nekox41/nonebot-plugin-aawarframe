@@ -20,28 +20,10 @@ from .charts import trend_chart
 from .viewmodels import paginate
 
 ROOT = Path(__file__).parent
-RENDER_CACHE_VERSION = 10
+RENDER_CACHE_VERSION = 11
 RENDER_WIDTH = 1200
-COMPACT_RENDER_WIDTH = 1000
-INCARNON_RENDER_WIDTH = 1220
-COMPACT_FEATURES = frozenset(
-    {
-        "arbitration",
-        "archimedea",
-        "attributes",
-        "bounties",
-        "card",
-        "challenge_bounties",
-        "commands",
-        "market",
-        "nightwave",
-        "riven_analysis",
-        "riven_market",
-        "riven_values",
-        "void_trader",
-        "weekly",
-    }
-)
+THEMES = frozenset({"relay", "lacuna", "slice"})
+DEFAULT_THEME = "lacuna"
 MAX_IMAGE_BYTES = 20_000_000
 JPEG_QUALITY_LEVELS = (92, 86, 80, 74, 70)
 VOLATILE_FIELDS = {
@@ -69,14 +51,17 @@ class CardRenderer:
         self,
         concurrency: int = 2,
         *,
+        theme: str = DEFAULT_THEME,
         now_provider: Callable[[], datetime] = utcnow,
         cache_clock: Callable[[], float] = monotonic,
     ):
+        self.theme = theme
         self.environment = Environment(
             loader=FileSystemLoader(ROOT / "html"),
             autoescape=select_autoescape(default=True),
             undefined=StrictUndefined,
         )
+        self.environment.globals["theme"] = DEFAULT_THEME
         self.environment.filters["beijing"] = lambda value: value.astimezone(
             timezone(timedelta(hours=8))
         )
@@ -92,6 +77,16 @@ class CardRenderer:
         self.active_renders = 0
         self.max_concurrent_renders = 0
         self.render_durations: deque[float] = deque(maxlen=512)
+
+    @property
+    def theme(self) -> str:
+        return self._theme
+
+    @theme.setter
+    def theme(self, value: str) -> None:
+        if value not in THEMES:
+            raise ValueError("Unknown render theme")
+        self._theme = value
 
     def _asset_fingerprint(self) -> str:
         digest = sha256()
@@ -187,9 +182,29 @@ class CardRenderer:
         return f"{feature}/claude.html"
 
     def template_context(
-        self, card: Card, page: int | None = None, total: int | None = None
+        self,
+        card: Card,
+        page: int | None = None,
+        total: int | None = None,
+        *,
+        theme: str | None = None,
     ) -> dict:
+        selected = self.theme if theme is None else theme
+        if selected not in THEMES:
+            raise ValueError("Unknown render theme")
+        board = card.market_board
+        sell = [order.platinum / order.per_trade for order in board.sell] if board else []
+        buy = [order.platinum / order.per_trade for order in board.buy] if board else []
+
+        def price(value: float) -> str:
+            return f"{value:.2f}".rstrip("0").rstrip(".")
+
         return {
+            "theme": selected,
+            "market_summary": {
+                "sell": price(min(sell)) if sell else None,
+                "buy": price(max(buy)) if buy else None,
+            },
             "card": card,
             "page": page or card.page_number or 1,
             "total": total or card.total_pages or 1,
@@ -208,10 +223,12 @@ class CardRenderer:
         card: Card,
         page: int | None = None,
         total: int | None = None,
+        *,
+        theme: str | None = None,
     ) -> str:
         template = self._template_name(card)
         return self.environment.get_template(template).render(
-            **self.template_context(card, page, total)
+            **self.template_context(card, page, total, theme=theme)
         )
 
     def _deadlines(self, card: Card) -> list[tuple[str, datetime]]:
@@ -250,6 +267,7 @@ class CardRenderer:
         page: int,
         total: int,
         now: datetime,
+        theme: str | None = None,
     ) -> str:
         if self.asset_fingerprint is None:
             raise RuntimeError("Template fingerprint has not been initialized")
@@ -267,6 +285,7 @@ class CardRenderer:
             buckets.append((name, ceil(seconds / 10)))
         payload = {
             "renderer": self.asset_fingerprint,
+            "theme": theme if theme is not None else self.theme,
             "template": self._template_name(card),
             "page": page,
             "total": total,
@@ -314,6 +333,7 @@ class CardRenderer:
         # Pagination and model copies can be sizeable for large result sets.
         # Keep them, along with cache-key serialization and template I/O,
         # outside the NoneBot event loop.
+        theme = self.theme  # One snapshot per render, including its cache key.
         pages = await asyncio.to_thread(self._pages, card)
         await self._get_asset_fingerprint()
         images = []
@@ -321,7 +341,9 @@ class CardRenderer:
             page_number = page.page_number or index
             total_pages = page.total_pages or len(pages)
             now = self.now_provider()
-            key = await asyncio.to_thread(self._cache_key, page, page_number, total_pages, now)
+            key = await asyncio.to_thread(
+                self._cache_key, page, page_number, total_pages, now, theme
+            )
 
             async def load(
                 current_page=page,
@@ -344,17 +366,12 @@ class CardRenderer:
                             current_page,
                             current_page_number,
                             current_total,
+                            theme=theme,
                         )
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
 
-                        feature = self._feature_name(current_page)
-                        compact = feature in COMPACT_FEATURES or current_page.subscription_notice
-                        width = COMPACT_RENDER_WIDTH if compact else RENDER_WIDTH
-                        if feature == "weekly" and any(
-                            len(section.columns) == 6 for section in current_page.sections
-                        ):
-                            width = INCARNON_RENDER_WIDTH
+                        width = RENDER_WIDTH
                         for quality in JPEG_QUALITY_LEVELS:
                             image = await render_html(
                                 document,
