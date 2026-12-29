@@ -30,9 +30,10 @@ class Config(BaseModel):
     aawarframe_admin_enabled: bool = True
     aawarframe_admin_host: str = "127.0.0.1"
     aawarframe_admin_port: int = Field(default=8443, ge=1024, le=65535)
-    # 灰机 Wiki 凭据只从 NoneBot 配置文件读取，不迁入 SQLite，也不通过 WebUI 返回。
+    # 灰机 Wiki 凭据与独立代理只从 NoneBot 配置文件读取，不迁入 SQLite，也不通过 WebUI 返回。
     aawarframe_wiki_username: str | None = None
     aawarframe_wiki_password: str | None = Field(default=None, repr=False)
+    aawarframe_wiki_proxy: str | None = Field(default=None, repr=False)
 
 
 class RuntimeConfig(BaseModel):
@@ -65,6 +66,7 @@ class RuntimeConfig(BaseModel):
             "aawarframe_admin_port",
             "aawarframe_wiki_username",
             "aawarframe_wiki_password",
+            "aawarframe_wiki_proxy",
         ):
             values.pop(field, None)
         return cls.model_validate(values)
@@ -125,7 +127,11 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
             "aawarframe_market_ttl",
         }
         reportable_fields = set(RuntimeConfig.model_fields) - internal_fields
-        host_only_fields = {"aawarframe_wiki_username", "aawarframe_wiki_password"}
+        host_only_fields = {
+            "aawarframe_wiki_username",
+            "aawarframe_wiki_password",
+            "aawarframe_wiki_proxy",
+        }
         provided_fields = set(getattr(legacy, "model_fields_set", set()))
         imported_fields = sorted(provided_fields & reportable_fields)
         defaulted_fields = sorted(reportable_fields - provided_fields)
@@ -203,6 +209,7 @@ def load_runtime_config(registry, legacy: Config) -> RuntimeConfig:
                 "aawarframe_admin_port",
                 "aawarframe_wiki_username",
                 "aawarframe_wiki_password",
+                "aawarframe_wiki_proxy",
             )
             if key in raw
         )

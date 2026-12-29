@@ -48,12 +48,15 @@ class Runtime:
         *,
         wiki_username: str | None = None,
         wiki_password: str | None = None,
+        wiki_proxy: str | None = None,
     ):
         if isinstance(config, Config):
             if wiki_username is None:
                 wiki_username = config.aawarframe_wiki_username
             if wiki_password is None:
                 wiki_password = config.aawarframe_wiki_password
+            if wiki_proxy is None:
+                wiki_proxy = config.aawarframe_wiki_proxy
             config = RuntimeConfig.from_legacy(config)
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
@@ -78,7 +81,7 @@ class Runtime:
             proxy=str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None,
             market_queue_path=config.aawarframe_cache_dir / "market-http-queue.sqlite3",
         )
-        # 普通 HTTP 请求共用网络代理；Wiki 使用独立直连客户端。
+        # 普通 HTTP 请求共用网络代理；Wiki 使用独立客户端，可单独配置代理（如本机 WARP）。
         self.world_http = self.http
         self.world_provider = WorldStateProvider(self.http, config.aawarframe_cache_dir)
         self.images = ItemImages(self.http)
@@ -99,10 +102,14 @@ class Runtime:
         self.trend = TrendService(self.market)
         self.riven_market_provider = RivenMarketProvider(self.http)
         self.riven_market = RivenMarketService(self.riven_market_provider)
+        wiki_proxy_value = (wiki_proxy or "").strip() or (
+            str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None
+        )
         self.wiki_http = WikiHttpClient(
             config.aawarframe_http_timeout,
             username=wiki_username,
             password=wiki_password,
+            proxy=wiki_proxy_value,
         )
         self.wiki_provider = WikiProvider(self.wiki_http)
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
@@ -191,7 +198,7 @@ _runtime: Runtime | None = None
 def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
-        # 业务运行参数仍以 SQLite 为准；灰机 Wiki 账号密码按约定每次启动从 NoneBot 配置读取。
+        # 业务运行参数仍以 SQLite 为准；灰机 Wiki 账号密码与独立代理每次启动从 NoneBot 配置读取。
         host_config = get_plugin_config(Config)
         pointer = Path("data/aawarframe/bootstrap.json")
         if pointer.is_file():
@@ -210,6 +217,7 @@ def get_runtime() -> Runtime:
             grq,
             wiki_username=host_config.aawarframe_wiki_username,
             wiki_password=host_config.aawarframe_wiki_password,
+            wiki_proxy=host_config.aawarframe_wiki_proxy,
         )
     return _runtime
 

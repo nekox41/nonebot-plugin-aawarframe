@@ -133,13 +133,20 @@ def test_command_and_alias_registration(monkeypatch):
 def test_wiki_credentials_read_from_nonebot_config_without_leaking_to_sqlite():
     from nonebot_plugin_aawarframe.config import Config, RuntimeConfig
 
-    cfg = Config(aawarframe_wiki_username="alice", aawarframe_wiki_password="secret-pw")
+    cfg = Config(
+        aawarframe_wiki_username="alice",
+        aawarframe_wiki_password="secret-pw",
+        aawarframe_wiki_proxy="socks5h://127.0.0.1:40000",
+    )
     assert cfg.aawarframe_wiki_username == "alice"
     assert cfg.aawarframe_wiki_password == "secret-pw"
+    assert cfg.aawarframe_wiki_proxy == "socks5h://127.0.0.1:40000"
     assert "secret-pw" not in repr(cfg)
+    assert "40000" not in repr(cfg)
     runtime_cfg = RuntimeConfig.from_legacy(cfg)
     assert not hasattr(runtime_cfg, "aawarframe_wiki_password")
     assert not hasattr(runtime_cfg, "aawarframe_wiki_username")
+    assert not hasattr(runtime_cfg, "aawarframe_wiki_proxy")
 
 
 async def test_wiki_auth_failure_message_suggests_nonebot_config(monkeypatch):

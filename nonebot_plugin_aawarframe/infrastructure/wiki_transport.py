@@ -5,10 +5,9 @@
 import httpx
 from curl_cffi.requests import AsyncSession
 
-# Cloudflare 当前对 chrome 指纹返回挑战页；safari17_0 / firefox133 / edge101 实测可通过。
-WIKI_IMPERSONATE = "safari17_0"
-# 仅保留调用方明确传入的 Cookie；未传时绝不携带会话 Cookie，避免 CDN 回源触发 huiji-gate。
-_ANONYMOUS_MARKER = "__cf_bm="
+# Cloudflare 当前对 chrome 与旧 safari17_0 指纹返回挑战页；safari18_0 实测可通过。
+WIKI_IMPERSONATE = "safari18_0"
+# 仅透传调用方明确传入的真实 Cookie；无 Cookie 时不发送 Cookie 头，避免伪造/空 Cookie 触发风控或 huiji-gate。
 FORWARDED_HEADERS = ("accept", "accept-encoding", "accept-language", "user-agent", "content-type")
 
 
@@ -33,9 +32,7 @@ class WikiCurlTransport(httpx.AsyncBaseTransport):
             # curl_cffi 会把 session cookie jar 合并进请求；每次清空 jar 并只透传
             # 调用方显式给出的 Cookie 头，保证匿名请求完全不带 huiji_session。
             cookies_jar.clear()
-        if cookie_header is None:
-            headers["cookie"] = _ANONYMOUS_MARKER
-        else:
+        if cookie_header:
             headers["cookie"] = cookie_header
 
         response = await self.session.request(

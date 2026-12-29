@@ -44,7 +44,8 @@
 | 字段 | 默认值 / 校验 | 当前状态 | 目标归属 |
 |---|---|---|---|
 | `aawarframe_cache_dir` | `data/aawarframe`；Path | 首次启动确定数据目录，随后由 bootstrap 指针定位；WebUI 只读展示 | 系统 / 数据目录；迁移或更改目录必须有独立、可验证的搬迁流程 |
-| `aawarframe_network_proxy` | `None`；HttpUrl 或空值 | WebUI 可修改；普通 HTTP、市场、世界状态、图片等使用，Wiki 使用独立直连客户端 | 网络设置；若 URL 含用户名/密码，必须脱敏显示，读取接口不得回显凭据 |
+| `aawarframe_network_proxy` | `None`；HttpUrl 或空值 | WebUI 可修改；普通 HTTP、市场、世界状态、图片等使用；Wiki 未单独设置 `aawarframe_wiki_proxy` 时回退使用 | 网络设置；若 URL 含用户名/密码，必须脱敏显示，读取接口不得回显凭据 |
+| `aawarframe_wiki_proxy` | `None`；字符串（支持 `socks5h://`） | 宿主配置；Wiki 客户端专用代理，不迁入 SQLite，不在 WebUI 返回 | 宿主配置；机房直连 IP 触发 Cloudflare 挑战时配合本机 WARP 等出口使用 |
 | `aawarframe_worldstate_proxy` | 旧版可选 URL | 仅作为迁移识别字段；不自动迁入全局代理，避免改变旧配置的代理作用范围 | 迁移报告中提示用户人工确认后重新配置 |
 | `aawarframe_http_timeout` | `30`；大于 0 且不超过 60 秒 | WebUI 可修改并立即应用；同时还存在 `Control.Settings.options.http_timeout` 的重复副本 | 网络设置；合并为唯一权威字段，删除重复存储 |
 | `aawarframe_render_theme` | `lacuna`（月瓷）；另支持 `relay`、`slice` | WebUI 可修改；立即生效 | 渲染主题 |

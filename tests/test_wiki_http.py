@@ -357,3 +357,28 @@ async def test_partial_password_only_falls_back_to_anonymous():
         assert not http.authenticated_enabled
     finally:
         await http.close()
+
+
+async def test_default_client_passes_proxy_to_wiki_transport(monkeypatch):
+    from nonebot_plugin_aawarframe.infrastructure import wiki_http
+
+    seen = {}
+    fake_transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, json=["Te", [], [], []])
+    )
+
+    def build_transport(*, impersonate, proxy):
+        seen["impersonate"] = impersonate
+        seen["proxy"] = proxy
+        return fake_transport
+
+    monkeypatch.setattr(wiki_http, "WikiCurlTransport", build_transport)
+    http = WikiHttpClient(proxy="socks5h://127.0.0.1:40000")
+    try:
+        assert http.proxy == "socks5h://127.0.0.1:40000"
+        assert seen == {
+            "impersonate": "safari18_0",
+            "proxy": "socks5h://127.0.0.1:40000",
+        }
+    finally:
+        await http.close()

@@ -264,6 +264,7 @@ def test_wiki_credentials_never_migrate_into_persisted_sqlite_config(tmp_path, m
     legacy = Config(
         aawarframe_wiki_username="huiji_user",
         aawarframe_wiki_password="super-secret-password",
+        aawarframe_wiki_proxy="socks5h://wiki-only-proxy.internal:40000",
     )
 
     settings = load_runtime_config(registry, legacy)
@@ -272,6 +273,8 @@ def test_wiki_credentials_never_migrate_into_persisted_sqlite_config(tmp_path, m
     stored = json.dumps(registry.values, ensure_ascii=False)
     assert "huiji_user" not in stored
     assert "super-secret-password" not in stored
+    assert "wiki-only-proxy.internal" not in stored
     report = registry.values["config_migration_report"][0]
     assert "aawarframe_wiki_username" not in report["ignored_fields"]
     assert "aawarframe_wiki_password" not in report["ignored_fields"]
+    assert "aawarframe_wiki_proxy" not in report["ignored_fields"]

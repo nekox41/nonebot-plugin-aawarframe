@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
+import pytest
 
 from nonebot_plugin_aawarframe.infrastructure.wiki_http import WIKI_HEADERS
 from nonebot_plugin_aawarframe.infrastructure.wiki_transport import (
@@ -87,7 +88,8 @@ async def test_transport_impersonate_is_not_chrome(monkeypatch):
         lambda **kwargs: session,
     )
     transport = WikiCurlTransport()
-    assert transport.impersonate in {"safari17_0", "firefox133", "edge101"}
+    assert transport.impersonate == "safari18_0"
+    assert WIKI_IMPERSONATE == "safari18_0"
 
 
 async def test_anonymous_request_never_leaks_session_cookie(monkeypatch):
@@ -103,5 +105,23 @@ async def test_anonymous_request_never_leaks_session_cookie(monkeypatch):
     )
     async with httpx.AsyncClient(transport=WikiCurlTransport()) as client:
         await client.get("https://warframe.huijiwiki.com/api.php")
-        cookie = session.request.await_args.kwargs["headers"]["cookie"]
-        assert "huiji_session" not in cookie
+        headers = {k.lower(): v for k, v in session.request.await_args.kwargs["headers"].items()}
+        assert "cookie" not in headers
+        assert "huiji_session" not in str(headers)
+
+
+@pytest.mark.parametrize("proxy", [None, "socks5h://127.0.0.1:40000"])
+async def test_transport_passes_proxy_to_session_request(monkeypatch, proxy):
+    payload = SimpleNamespace(
+        status_code=200,
+        headers={"content-type": "application/json"},
+        content=b'["Te",[],[],[]]',
+    )
+    session = _mock_session(payload)
+    monkeypatch.setattr(
+        "nonebot_plugin_aawarframe.infrastructure.wiki_transport.AsyncSession",
+        lambda **kwargs: session,
+    )
+    async with httpx.AsyncClient(transport=WikiCurlTransport(proxy=proxy)) as client:
+        await client.get("https://warframe.huijiwiki.com/api.php")
+        assert session.request.await_args.kwargs["proxy"] == proxy

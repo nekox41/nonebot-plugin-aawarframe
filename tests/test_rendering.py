@@ -212,7 +212,9 @@ def test_ordinary_text_fallback_has_no_routine_provenance():
     assert text == card.text()
 
 
-async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monkeypatch, tmp_path):
+async def test_network_proxy_routes_regular_http_and_wiki_proxy_is_independent(
+    monkeypatch, tmp_path
+):
     from nonebot_plugin_aawarframe import bootstrap
     from nonebot_plugin_aawarframe.config import Config
 
@@ -230,24 +232,60 @@ async def test_network_proxy_routes_all_regular_http_and_keeps_wiki_direct(monke
             self.closed = True
 
     class FakeWikiHttp(FakeHttp):
-        def __init__(self, timeout, *, username=None, password=None):
-            super().__init__(timeout, proxy=None)
+        def __init__(self, timeout, *, username=None, password=None, proxy=None):
+            super().__init__(timeout, proxy=proxy)
 
     monkeypatch.setattr(bootstrap, "HttpClient", FakeHttp)
     monkeypatch.setattr(bootstrap, "WikiHttpClient", FakeWikiHttp)
     runtime = bootstrap.Runtime(
-        Config(aawarframe_cache_dir=tmp_path, aawarframe_network_proxy="http://proxy.example:3128")
+        Config(
+            aawarframe_cache_dir=tmp_path,
+            aawarframe_network_proxy="http://proxy.example:3128",
+            aawarframe_wiki_proxy="socks5h://127.0.0.1:40000",
+        )
     )
     assert runtime.world_provider.http.proxy == "http://proxy.example:3128/"
     assert runtime.market_provider.http.proxy == "http://proxy.example:3128/"
     assert runtime.riven_market_provider.http.proxy == "http://proxy.example:3128/"
     assert runtime.images.http.proxy == "http://proxy.example:3128/"
     assert runtime.world_provider.http is runtime.market_provider.http
-    assert runtime.wiki_http.proxy is None
+    assert runtime.wiki_http.proxy == "socks5h://127.0.0.1:40000"
     assert runtime.http.market_queue_path == tmp_path / "market-http-queue.sqlite3"
     assert runtime.wiki_http.market_queue_path is None
     await runtime.close()
     assert all(client.closed for client in clients)
+
+
+async def test_wiki_proxy_falls_back_to_network_proxy_then_direct(monkeypatch, tmp_path):
+    from nonebot_plugin_aawarframe import bootstrap
+    from nonebot_plugin_aawarframe.config import Config
+
+    class FakeHttp:
+        def __init__(self, timeout, *, proxy=None, market_queue_path=None):
+            self.proxy = proxy
+            self.client = SimpleNamespace(timeout=None)
+
+        async def close(self):
+            pass
+
+    class FakeWikiHttp(FakeHttp):
+        def __init__(self, timeout, *, username=None, password=None, proxy=None):
+            super().__init__(timeout, proxy=proxy)
+
+    monkeypatch.setattr(bootstrap, "HttpClient", FakeHttp)
+    monkeypatch.setattr(bootstrap, "WikiHttpClient", FakeWikiHttp)
+    runtime = bootstrap.Runtime(
+        Config(
+            aawarframe_cache_dir=tmp_path / "fallback",
+            aawarframe_network_proxy="http://proxy.example:3128",
+        )
+    )
+    assert runtime.wiki_http.proxy == "http://proxy.example:3128/"
+    await runtime.close()
+
+    direct = bootstrap.Runtime(Config(aawarframe_cache_dir=tmp_path / "direct"))
+    assert direct.wiki_http.proxy is None
+    await direct.close()
 
 
 def test_network_proxy_rejects_invalid_protocol():

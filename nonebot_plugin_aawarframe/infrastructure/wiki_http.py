@@ -96,14 +96,16 @@ class WikiHttpClient:
         client: httpx.AsyncClient | None = None,
         impersonate: str = WIKI_IMPERSONATE,
         max_cf_retries: int = 4,
+        proxy: str | None = None,
     ):
         self.username = (username or "").strip()
         self.password = password or ""
         self.impersonate = impersonate
+        self.proxy = proxy or None
         self.max_cf_retries = max(0, max_cf_retries)
         self.client = client or httpx.AsyncClient(
             timeout=timeout,
-            transport=WikiCurlTransport(impersonate=impersonate),
+            transport=WikiCurlTransport(impersonate=impersonate, proxy=self.proxy),
             limits=httpx.Limits(max_connections=1, max_keepalive_connections=1),
         )
         self.queue: asyncio.Queue[tuple[str, dict, asyncio.Future]] = asyncio.Queue()

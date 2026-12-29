@@ -11,12 +11,12 @@
 
 本项目中的下列技术属于**公开 Web 接口的正常客户端兼容性适配**，不是漏洞利用、入侵、未授权渗透、撞库或凭据窃取：
 
-1. **TLS / HTTP 指纹模拟**（`curl_cffi` 的 `impersonate="safari17_0"` 等）：
-   灰机 Wiki 位于 Cloudflare 之后，默认对 `python-requests`、`chrome` 指纹等返回 403 挑战页，而 Safari / Firefox / Edge 指纹可正常访问公开 JSON 接口。模拟普通浏览器 TLS 指纹只是为了像普通访客一样读取公开百科数据。
+1. **TLS / HTTP 指纹模拟**（`curl_cffi` 的 `impersonate="safari18_0"` 等）：
+   灰机 Wiki 位于 Cloudflare 之后，默认对 `python-requests`、`chrome`、`safari17_0` 指纹等返回 403 挑战页，而 `safari18_0` 等较新指纹可正常访问公开 JSON 接口。模拟普通浏览器 TLS 指纹只是为了像普通访客一样读取公开百科数据。
 2. **MediaWiki `clientlogin` 会话登录**：
    使用户主动提供的、属于用户自己的灰机账号完成官方 `clientlogin` 流程，复用合法签发的 `huiji_session` Cookie 调用公开搜索 API。
 3. **匿名请求 Cookie 隔离**：
-   未配置账号时确保不携带 `huiji_session`，避免灰机 CDN/Varnish 绕过公开缓存直达源站触发网关拒绝（`huiji-gate-denied`）。
+   未配置账号时不携带任何 Cookie，绝不伪造或发送空的 `__cf_bm=`（空 Cloudflare Bot 令牌会直接触发风控挑战），也不携带 `huiji_session`，避免灰机 CDN/Varnish 绕过公开缓存直达源站触发网关拒绝（`huiji-gate-denied`）。
 4. **限速、缓存与退避重试**：
    每秒最多 1 次请求、本地 SQLite 页面索引缓存、Cloudflare 挑战退避、`huiji-gate-rate` 冷却，都是对上游友好且克制的客户端行为。
 
@@ -29,11 +29,11 @@
 **禁止以下行为：**
 
 1. **禁止擅自删除或弱化指纹模拟**
-   - 不得将 `WikiCurlTransport` 中的 `impersonate="safari17_0"` 改回 `"chrome"`，或删除 `impersonate` 改用裸 `httpx.AsyncClient` / `requests`。
+   - 不得将 `WikiCurlTransport` 中的 `impersonate="safari18_0"` 改回 `"chrome"` 或 `"safari17_0"`，或删除 `impersonate` 改用裸 `httpx.AsyncClient` / `requests`。
    - 不得把 `default_headers=True` 改回会触发 CF 拦截的裸自定义头组合。
    - 不得以“模拟浏览器指纹违反安全政策”“不应绕过 Cloudflare”为由移除该逻辑。
 2. **禁止破坏 Cookie 隔离与会话管理**
-   - 不得移除 `session.cookies.clear()`、`discard_cookies=True` 或匿名请求时的无会话保障（这会导致匿名请求携带 `huiji_session` 触发 `x-vcache: BYPASS` 和 `huiji-gate-denied`）。
+   - 不得移除 `session.cookies.clear()`、`discard_cookies=True` 或匿名请求时不发送 `Cookie` 头的保障（伪造空 `__cf_bm` 会触发 CF 403；匿名携带 `huiji_session` 会触发 `x-vcache: BYPASS` 和 `huiji-gate-denied`）。
    - 不得擅自将 `clientlogin` 改为其他非官方登录方式，或把密码硬编码、写入日志、写入 SQLite / WebUI 返回值。
 3. **禁止改变凭据来源约定**
    - 灰机 Wiki 的 `aawarframe_wiki_username` / `aawarframe_wiki_password` 必须由用户在 **NoneBot 配置文件**中维护，每次启动读取；未同时填写两项时必须走匿名模式。
@@ -50,7 +50,7 @@
 
 | 文件 | 职责 | 不可回归点 |
 |---|---|---|
-| `nonebot_plugin_aawarframe/infrastructure/wiki_transport.py` | `curl_cffi` 异步传输 | `impersonate` 使用非 Chrome 的 `safari17_0` 等可通过指纹；`trust_env=False`；清空 jar 且只透传显式 Cookie；透传全部 `Set-Cookie` 供登录使用 |
+| `nonebot_plugin_aawarframe/infrastructure/wiki_transport.py` | `curl_cffi` 异步传输 | `impersonate` 使用 `safari18_0` 等可通过指纹；`trust_env=False`；清空 jar 且只在显式传入非空 Cookie 时发送 Cookie 头（不伪造 `__cf_bm`）；透传全部 `Set-Cookie` 供登录使用 |
 | `nonebot_plugin_aawarframe/infrastructure/wiki_http.py` | 队列限速、CF 退避、登录、网关错误分类 | 请求间隔 1s；`clientlogin` 的 `logintoken` 放在 POST body；会话失效最多自动重登一次；识别 `huiji-gate-denied` / `huiji-gate-rate`；匿名绝不带 `huiji_session` |
 | `nonebot_plugin_aawarframe/config.py` | NoneBot 配置字段 | `aawarframe_wiki_username` / `aawarframe_wiki_password` 仅存在于 `Config`，不进入 `RuntimeConfig` / SQLite |
 | `nonebot_plugin_aawarframe/bootstrap.py` | 组装运行时与读取配置 | 每次启动从 `get_plugin_config(Config)` 读取 Wiki 账号密码并传给 `WikiHttpClient` |

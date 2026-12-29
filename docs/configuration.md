@@ -46,7 +46,7 @@ QQ 官方群资料接口可返回群名称等基本资料，但当前接口资�
 ## 网络与缓存策略
 
 - HTTP 请求超时默认 30 秒，可在 WebUI 调整。
-- 网络代理对世界状态、Warframe Market、紫卡市场、图片及其他普通 HTTP 请求生效；Wiki API 使用独立直连客户端，不经过代理。
+- 网络代理对世界状态、Warframe Market、紫卡市场、图片及其他普通 HTTP 请求生效；Wiki API 使用独立客户端，优先使用 `AAWARFRAME_WIKI_PROXY`（支持 `socks5h://`），未配置时回退到网络代理，两者都未配置时直连。
 - 世界状态快照固定缓存 300 秒。裂缝、赏金、周期、奸商和订阅等所有世界状态消费者均通过同一个 Provider 读取；缓存过期后会合并并发请求、获取新快照并更新缓存，再执行对应业务渲染。
 - Warframe Market 订单、成交统计及紫卡市场搜索固定缓存 60 秒；物品目录按上游版本缓存。
 - Wiki 搜索优先查询本地 SQLite 页面索引，命中直接返回；未命中才请求 Wiki API 并保存返回页面。Wiki API 请求间隔固定 1 秒，不提供用户配置入口。
@@ -60,6 +60,13 @@ AAWARFRAME_WIKI_USERNAME=你的灰机用户名
 AAWARFRAME_WIKI_PASSWORD=你的灰机密码
 ```
 
-- **填写完整账号和密码**：插件每次启动读取这两项配置，首次查询时通过 MediaWiki `clientlogin` 登录并复用 `huiji_session` 会话；遇到会话失效或网关拒绝时自动重新登录一次。请求使用 Safari TLS 指纹模拟（`safari17_0`）通过 Cloudflare，遇偶发挑战自动退避重试。
+- **填写完整账号和密码**：插件每次启动读取这两项配置，首次查询时通过 MediaWiki `clientlogin` 登录并复用 `huiji_session` 会话；遇到会话失效或网关拒绝时自动重新登录一次。请求使用 Safari TLS 指纹模拟（`safari18_0`）通过 Cloudflare，遇偶发挑战自动退避重试。请求绝不伪造或发送空的 `__cf_bm` Cookie，未登录/未携带真实会话时不发送 `Cookie` 头。
 - **未配置或只填了一项**：自动走不登录（纯匿名）模式，请求绝不携带任何 `huiji_session` Cookie，可返回 CDN 已缓存的公开搜索结果；若源站返回 `huiji-gate-denied` 或 `huiji-gate-rate`，机器人会提示在配置文件中配置账号密码或稍后重试。
-- **凭据边界**：账号密码只从 NoneBot 配置文件读取，每次启动生效（修改后需重启 NoneBot），不会写入 SQLite 数据库、迁移报告，也不会在 WebUI 接口中返回。
+- **机房 IP 或严格 Cloudflare 风控环境**：如果服务器直连 IP 仍返回 403 浏览器验证挑战，可为 Wiki 单独配置出口代理（推荐本机 Cloudflare WARP 的 SOCKS5 代理），不影响其他业务请求：
+
+  ```dotenv
+  AAWARFRAME_WIKI_PROXY=socks5h://127.0.0.1:40000
+  ```
+
+  未设置 `AAWARFRAME_WIKI_PROXY` 时回退使用全局 `AAWARFRAME_NETWORK_PROXY`；两者都未设置则直连。
+- **凭据边界**：账号密码与 Wiki 独立代理只从 NoneBot 配置文件读取，每次启动生效（修改后需重启 NoneBot），不会写入 SQLite 数据库、迁移报告，也不会在 WebUI 接口中返回。
