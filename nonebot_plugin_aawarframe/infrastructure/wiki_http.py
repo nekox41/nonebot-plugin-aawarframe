@@ -211,14 +211,12 @@ class WikiHttpClient:
         last_exc: WikiChallengeError | None = None
         for attempt in range(self.max_cf_retries + 1):
             try:
-                return await self._send_once(
-                    method, url, headers, cookie_header, data=data
-                )
+                return await self._send_once(method, url, headers, cookie_header, data=data)
             except WikiChallengeError as exc:
                 last_exc = exc
                 if attempt >= self.max_cf_retries:
                     break
-                await asyncio.sleep(min(2 ** attempt, 8))
+                await asyncio.sleep(min(2**attempt, 8))
         raise last_exc or WikiChallengeError("Wiki API Cloudflare 验证重试耗尽")
 
     async def login(self) -> None:
@@ -226,13 +224,17 @@ class WikiHttpClient:
             return
         base_headers = {"Accept": "application/json", "Accept-Language": "zh-CN"}
         # 1. 获取 logintoken 和初始匿名会话 Cookie。
-        token_url = WIKI_API + "?" + urlencode(
-            {
-                "action": "query",
-                "meta": "tokens",
-                "type": "login",
-                "format": "json",
-            }
+        token_url = (
+            WIKI_API
+            + "?"
+            + urlencode(
+                {
+                    "action": "query",
+                    "meta": "tokens",
+                    "type": "login",
+                    "format": "json",
+                }
+            )
         )
         token_resp = await self._send_with_cf_retry("GET", token_url, base_headers, "")
         token_resp.raise_for_status()
@@ -303,9 +305,7 @@ class WikiHttpClient:
                 code = gate_error.get("code", "huiji-gate-denied")
                 if code == "huiji-gate-rate":
                     # 限流错误也会被 CDN 缓存；退避一段时间，避免连续重试加重限额。
-                    self._next_request = max(
-                        self._next_request, monotonic() + 60
-                    )
+                    self._next_request = max(self._next_request, monotonic() + 60)
                 # 登录会话被网关拒绝（会话失效）时清掉旧会话重新登录一次。
                 if use_login and relogin == 0 and code == "huiji-gate-denied":
                     self._session_cookie = ""

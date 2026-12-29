@@ -25,9 +25,7 @@ class WikiCurlTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         headers = {
-            name: request.headers[name]
-            for name in FORWARDED_HEADERS
-            if name in request.headers
+            name: request.headers[name] for name in FORWARDED_HEADERS if name in request.headers
         }
         cookie_header = request.headers.get("cookie")
         cookies_jar = getattr(self.session, "cookies", None)
@@ -66,9 +64,7 @@ class WikiCurlTransport(httpx.AsyncBaseTransport):
             if key.lower()
             not in {"content-encoding", "content-length", "transfer-encoding", "set-cookie"}
         ]
-        response_headers.extend(
-            (key, value) for key, value in items if key.lower() == "set-cookie"
-        )
+        response_headers.extend((key, value) for key, value in items if key.lower() == "set-cookie")
         return httpx.Response(
             response.status_code,
             headers=response_headers,

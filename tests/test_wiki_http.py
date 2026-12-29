@@ -21,7 +21,9 @@ async def test_fifo_rate_limit_without_search_cache():
     async def handle(request):
         calls.append((request.url.path, request.url.params["search"], monotonic()))
         assert "AAWarframe/" in request.headers["User-Agent"]
-        assert "https://github.com/nekox41/nonebot-plugin-aawarframe" in request.headers["User-Agent"]
+        assert (
+            "https://github.com/nekox41/nonebot-plugin-aawarframe" in request.headers["User-Agent"]
+        )
         assert request.headers["Accept-Encoding"] == "gzip, deflate, br, zstd"
         return httpx.Response(200, json=[request.url.params["search"], [], [], []])
 
@@ -171,7 +173,9 @@ async def test_cf_challenge_recovers_on_retry():
         calls.append(request)
         if len(calls) == 1:
             return httpx.Response(403, headers={"Cf-Mitigated": "challenge"})
-        return httpx.Response(200, json=["Te", ["Te"], ["d"], ["https://warframe.huijiwiki.com/wiki/Te"]])
+        return httpx.Response(
+            200, json=["Te", ["Te"], ["d"], ["https://warframe.huijiwiki.com/wiki/Te"]]
+        )
 
     http = WikiHttpClient(
         max_cf_retries=2,
@@ -231,7 +235,9 @@ async def test_login_flow_posts_token_and_uses_session_cookie():
                 json={"clientlogin": {"status": "PASS", "username": "user1"}},
             )
         assert request.headers.get("Cookie", "").find("huiji_session=auth_sess") >= 0
-        return httpx.Response(200, json=["Valkyr", ["Valkyr"], ["d"], ["https://warframe.huijiwiki.com/wiki/Valkyr"]])
+        return httpx.Response(
+            200, json=["Valkyr", ["Valkyr"], ["d"], ["https://warframe.huijiwiki.com/wiki/Valkyr"]]
+        )
 
     http = WikiHttpClient(
         username="user1",
@@ -253,9 +259,7 @@ async def test_login_failure_raises_wiki_auth_error():
     def handle(request):
         if request.url.params.get("meta") == "tokens":
             return httpx.Response(200, json={"query": {"tokens": {"logintoken": "tok"}}})
-        return httpx.Response(
-            200, json={"clientlogin": {"status": "FAIL", "message": "wrong"}}
-        )
+        return httpx.Response(200, json={"clientlogin": {"status": "FAIL", "message": "wrong"}})
 
     http = WikiHttpClient(
         username="user1",
@@ -286,9 +290,7 @@ async def test_gate_denied_relogs_in_once_with_credentials():
         state["search"] += 1
         if "huiji_session=sess2" in request.headers.get("Cookie", ""):
             return httpx.Response(200, json=["Te", [], [], []])
-        return httpx.Response(
-            200, json={"error": {"code": "huiji-gate-denied", "info": "denied"}}
-        )
+        return httpx.Response(200, json={"error": {"code": "huiji-gate-denied", "info": "denied"}})
 
     http = WikiHttpClient(
         username="u",
@@ -308,9 +310,7 @@ async def test_anonymous_gate_denied_raises_wiki_gate_error_without_relogin():
 
     def handle(request):
         calls.append(request)
-        return httpx.Response(
-            200, json={"error": {"code": "huiji-gate-denied", "info": "denied"}}
-        )
+        return httpx.Response(200, json={"error": {"code": "huiji-gate-denied", "info": "denied"}})
 
     http = WikiHttpClient(client=httpx.AsyncClient(transport=httpx.MockTransport(handle)))
     http.interval = 0.01
@@ -349,7 +349,9 @@ async def test_partial_password_only_falls_back_to_anonymous():
     http = WikiHttpClient(
         username=None,
         password="only-pass",
-        client=httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[]))),
+        client=httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
+        ),
     )
     try:
         assert not http.authenticated_enabled

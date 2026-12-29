@@ -53,7 +53,11 @@ async def test_decompressed_body_is_not_decoded_twice_and_public_headers_forward
     async with httpx.AsyncClient(transport=WikiCurlTransport()) as client:
         response = await client.get(
             "https://warframe.huijiwiki.com/api.php",
-            headers={**WIKI_HEADERS, "Cookie": "huiji_session=explicit", "Authorization": "private"},
+            headers={
+                **WIKI_HEADERS,
+                "Cookie": "huiji_session=explicit",
+                "Authorization": "private",
+            },
         )
         assert response.json() == ["Te", [], [], []]
         assert response.headers["cf-cache-status"] == "HIT"
