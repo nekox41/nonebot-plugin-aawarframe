@@ -17,7 +17,6 @@ from nonebot_plugin_aawarframe.services.vendor_rotations import (
 )
 from nonebot_plugin_aawarframe.services.weekly_report import (
     WeeklyReport,
-    descent,
     report_card,
     summarize,
 )
@@ -166,16 +165,16 @@ def test_archon_decision_only_and_single_report():
     assert "蔚蓝执刑官源力石" in report_card(None, None, MON + timedelta(weeks=1)).text()
 
 
-def test_descent_uses_active_expiry_not_list_order():
-    def entry(days, name):
-        return {
-            "Activation": (MON + timedelta(days=days)).isoformat(),
-            "Expiry": (MON + timedelta(days=days + 7)).isoformat(),
-            "Challenges": [{"Index": 1, "Type": "DT_BOSS", "Challenge": name}],
-        }
-
-    snapshot = Snapshot(source="test", data={"Descents": [entry(7, "Next"), entry(0, "Phorid")]})
-    assert descent(snapshot, NOW) == [["01  首领 · Phorid"]]
+def test_descendia_is_rewards_only_and_expires():
+    c = report_card(None, None, NOW)
+    sec = next(s for s in c.sections if s.title == "沉沦之地")
+    assert len([r for r in sec.rows if r[0] == "普通"]) == 8
+    assert len([r for r in sec.rows if r[0] == "钢铁"]) == 8
+    assert ["普通", "现金", "×90,000"] in sec.rows
+    assert all("任务" not in str(row) for row in sec.rows)
+    following = report_card(None, None, MON + timedelta(weeks=1))
+    section = next(s for s in following.sections if s.title == "沉沦之地")
+    assert not section.rows and section.notes
 
 
 async def test_dispatch_and_source_failure(monkeypatch):
@@ -240,19 +239,45 @@ def test_current_descendia_stage_rewards_not_old_or_fixed_stops():
         Revision(NOW, raw.replace("Week Of: 12/28", "Week Of: 12/21")), MON, NOW
     )
     assert not descendia_offers(Revision(MON - timedelta(seconds=1), raw), MON, NOW)
-    s = Snapshot(
-        source="test",
-        data={
-            "Descents": [
-                {
-                    "Activation": MON.isoformat(),
-                    "Expiry": (MON + timedelta(weeks=1)).isoformat(),
-                    "Challenges": [{"Index": 7, "Type": "DT_PROTOFRAME"}],
-                }
-            ]
-        },
+
+
+def test_decision_poster_splits_chips_and_keeps_raw_calendar_keys_out():
+    from nonebot_plugin_aawarframe.services.weekly_rewards import calendar_rows
+
+    rows = Section(
+        title="1. 镜像防御 · 低语者", rows=[["偏差", "带刺钥符", ""], ["精英风险", "重装火炮", ""]]
     )
-    assert descent(s, NOW) == []
-    assert descent(s, NOW, {7: ["钢铁：Omni Forma 蓝图"]}) == [
-        ["07  原型战甲", "钢铁：Omni Forma 蓝图"]
-    ]
+    c = Card(title="t", source="test", sections=[rows])
+    assert summarize("深层科研", c)[0] == [["1. 镜像防御", "偏差：带刺钥符", "精英风险：重装火炮"]]
+    data = {
+        "KnownCalendarSeasons": [
+            {
+                "Activation": MON.isoformat(),
+                "Expiry": (MON + timedelta(weeks=1)).isoformat(),
+                "Days": [
+                    {
+                        "day": 195,
+                        "events": [
+                            {
+                                "type": "CET_REWARD",
+                                "reward": "/Lotus/StoreItems/Types/BoosterPacks/CalendarRivenPack",
+                            },
+                            {
+                                "type": "CET_REWARD",
+                                "reward": "/Lotus/StoreItems/Upgrades/Mods/FusionBundles/CircuitSilverSteelPathFusionBundle",
+                            },
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    rows, art = calendar_rows(Snapshot(source="test", data=data), NOW)
+    assert (
+        rows == [["07.14", "随机裂罅 Mod", "内融核心 ×6,000"]] and art["内融核心 ×6,000"] == "Endo"
+    )
+    card = report_card(None, None, NOW)
+    for theme in ("lacuna", "relay", "slice"):
+        html = CardRenderer().html(card, theme=theme)
+        assert 'class="atlas-grid"' in html and 'class="route-rack"' in html and "普通路线" in html
+        assert "DT_" not in html and "CalendarRivenPack" not in html

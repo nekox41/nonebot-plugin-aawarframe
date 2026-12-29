@@ -32,6 +32,7 @@ ART_COLUMNS = frozenset(
     )
 )
 MAX_PER_PAGE = 32
+MAX_WEEKLY_ART = 96
 MAX_FILE = 24576
 MAX_DISK = 384
 MAX_AGE = timedelta(days=14).total_seconds()
@@ -51,6 +52,20 @@ def starter_images():
         return {}
 
 
+@lru_cache(maxsize=1)
+def weekly_images():
+    # Separate, source-attributed curated item thumbnails, indexed by exact game name.
+    try:
+        data = json.loads(Path(__file__).with_name("weekly-art.json").read_text())
+        return {
+            k: v
+            for k, v in data["thumbs"].items()
+            if isinstance(k, str) and isinstance(v, str) and 0 < len(v) <= MAX_FILE * 2
+        }
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+
+
 def item_keys(card):
     found = dict(card.art_keys)
 
@@ -58,6 +73,14 @@ def item_keys(card):
         if label:
             found.setdefault(label, key or label)
 
+    if card.trend_board:
+        add(card.trend_board.name)
+    if card.market_board and not card.market_board.image:
+        add(card.market_board.name)
+    if card.riven_values_board:
+        add(card.riven_values_board.name)
+    if card.riven_market_board:
+        add(card.riven_market_board.weapon)
     if card.bounty_detail:
         for job in card.bounty_items:
             for reward in job.rewards:
@@ -78,11 +101,20 @@ def item_keys(card):
             for name in inv.attacker_rewards + inv.defender_rewards:
                 add(name)
     for section in card.sections:
-        for row in section.rows:
+        rows = section.rows
+        if section.highlighted_rows:
+            rows = [rows[i] for i in section.highlighted_rows if 0 <= i < len(rows)] + rows
+        for row in rows:
             for col, val in zip(section.columns, row):
+                if col == "可选奖励":
+                    for item in val.split(" / "):
+                        add(item)
+                elif col == "任务 / 可选奖励" and len(row) > 1 and "奖励" in row[1]:
+                    for item in val.splitlines():
+                        add(item)
                 if col in ART_COLUMNS:
                     add(val)
-    return list(found.items())[:MAX_PER_PAGE]
+    return list(found.items())[: MAX_WEEKLY_ART if card.weekly_report else MAX_PER_PAGE]
 
 
 def exact_item(grq, key):
@@ -106,6 +138,13 @@ def exact_item(grq, key):
     ids = index.names.get(normalize_name(key), ())
     if len(ids) == 1:
         return grq.get("Items", next(iter(ids)))
+    if len(ids) > 1:
+        # Multiple catalogue variants need not be ambiguous visually. Only accept
+        # an image shared by all candidates with an image, never pick a near match.
+        variants = [grq.get("Items", i) for i in ids]
+        with_art = [v for v in variants if v and v.metadata.get("imageName")]
+        if with_art and len({v.metadata["imageName"] for v in with_art}) == 1:
+            return with_art[0]
     return None
 
 
@@ -164,9 +203,28 @@ class RewardArtwork:
 
     async def _one(self, label, key, result):
         try:
+            clean_key = key.strip()
+            if re.fullmatch(r"[\d,]+ (?:现金(?:匣)?|内融核心)", clean_key):
+                clean_key = "Endo" if "内融核心" in clean_key else "Credits"
+            direct = (await asyncio.to_thread(weekly_images)).get(clean_key)
+            if direct:
+                result[label] = "data:image/webp;base64," + direct
+                return
             resource = await asyncio.to_thread(exact_item, self.grq, key)
+            if not resource and key.endswith("蓝图"):
+                # Show the exact underlying part as artwork, never change the blueprint label.
+                resource = await asyncio.to_thread(
+                    exact_item, self.grq, key.removesuffix("蓝图").strip()
+                )
             if not resource and label != key:
                 resource = await asyncio.to_thread(exact_item, self.grq, label)
+            if resource:
+                curated = (await asyncio.to_thread(weekly_images)).get(
+                    (getattr(resource, "names", {}) or {}).get("en", "")
+                )
+                if curated:
+                    result[label] = "data:image/webp;base64," + curated
+                    return
             filename = resource.metadata.get("imageName") if resource else None
             if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", filename):
                 return

@@ -18,10 +18,12 @@ from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, Snapshot, utcnow
 from .charts import trend_chart
 from .viewmodels import paginate
+from .weekly_cache import WeeklyImages, art_fingerprint
 
 ROOT = Path(__file__).parent
 RENDER_CACHE_VERSION = 11
 RENDER_WIDTH = 1200
+WEEKLY_WIDTH = 1800
 THEMES = frozenset({"relay", "lacuna", "slice"})
 DEFAULT_THEME = "lacuna"
 MAX_IMAGE_BYTES = 20_000_000
@@ -53,17 +55,21 @@ class CardRenderer:
         *,
         theme: str = DEFAULT_THEME,
         artwork=None,
+        weekly_cache_dir=None,
         now_provider: Callable[[], datetime] = utcnow,
         cache_clock: Callable[[], float] = monotonic,
     ):
         self.theme = theme
         self.artwork = artwork
+        self.weekly_images = WeeklyImages(weekly_cache_dir)
+        self.weekly_cache = AsyncTTLCache[Snapshot](604800, 0, max_entries=12, clock=cache_clock)
         self.environment = Environment(
             loader=FileSystemLoader(ROOT / "html"),
             autoescape=select_autoescape(default=True),
             undefined=StrictUndefined,
         )
         self.environment.globals["theme"] = DEFAULT_THEME
+        self.environment.filters["week_open"] = lambda end: end - timedelta(days=7)
         self.environment.filters["beijing"] = lambda value: value.astimezone(
             timezone(timedelta(hours=8))
         )
@@ -93,6 +99,7 @@ class CardRenderer:
     def _asset_fingerprint(self) -> str:
         digest = sha256()
         digest.update(str(RENDER_CACHE_VERSION).encode())
+        digest.update(art_fingerprint(ROOT))
         root = ROOT / "html"
         if root.exists():
             assets = sorted(
@@ -295,7 +302,9 @@ class CardRenderer:
             "template": self._template_name(card),
             "page": page,
             "total": total,
-            "fetched_at_minute": int(card.fetched_at.timestamp() // 60),
+            "fetched_at_minute": 0
+            if card.weekly_report
+            else int(card.fetched_at.timestamp() // 60),
             "time_buckets": buckets,
             "card": data,
         }
@@ -353,6 +362,8 @@ class CardRenderer:
                 self._cache_key, page, page_number, total_pages, now, theme
             )
 
+            full_art = [True]
+
             async def load(
                 current_page=page,
                 current_page_number=page_number,
@@ -371,6 +382,8 @@ class CardRenderer:
                         # are CPU/filesystem work, so run them in a worker.
                         if self.artwork is not None:
                             artwork = await self.artwork.collect(current_page)
+                            if current_page.weekly_report:
+                                full_art[0] = all(name in artwork for name in current_page.art_keys)
                             current_page = current_page.model_copy(update={"artwork": artwork})
                         document = await asyncio.to_thread(
                             self.html,
@@ -382,7 +395,7 @@ class CardRenderer:
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
 
-                        width = RENDER_WIDTH
+                        width = WEEKLY_WIDTH if current_page.weekly_report else RENDER_WIDTH
                         for quality in JPEG_QUALITY_LEVELS:
                             image = await render_html(
                                 document,
@@ -407,12 +420,36 @@ class CardRenderer:
                         self.render_durations.append(perf_counter() - started)
 
             cache = self.page_cache if card.page_number is not None else self.cache
+            loader = load
+            if page.weekly_report and page.rotation_expiry:
+                cache = self.weekly_cache
+
+                async def weekly_load(current=page, cache_key=key, generate=load):
+                    complete = current.render_cache_until == current.rotation_expiry
+                    expiry = current.rotation_expiry
+                    if complete and self.now_provider() < expiry:
+                        saved = await asyncio.to_thread(
+                            self.weekly_images.read, expiry, theme, cache_key
+                        )
+                        if saved is not None:
+                            return Snapshot(data=saved, source=cache_key)
+                    snapshot = await generate()
+                    if complete and full_art[0] and self.now_provider() < expiry:
+                        await asyncio.to_thread(
+                            self.weekly_images.save, expiry, theme, cache_key, snapshot.data
+                        )
+                    return snapshot
+
+                loader = weekly_load
             images.append(
                 (
                     await cache.get(
                         key,
-                        load,
-                        ttl=lambda: self._cache_ttl(cache, page, self.now_provider()),
+                        loader,
+                        ttl=lambda: min(
+                            self._cache_ttl(cache, page, self.now_provider()),
+                            cache.ttl if full_art[0] else 180,
+                        ),
                     )
                 ).data
             )
@@ -421,3 +458,4 @@ class CardRenderer:
     async def close(self) -> None:
         await self.cache.close()
         await self.page_cache.close()
+        await self.weekly_cache.close()

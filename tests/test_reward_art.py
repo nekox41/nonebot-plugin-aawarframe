@@ -75,6 +75,6 @@ async def test_packaged_starter_art_needs_no_disk_cache_or_network(tmp_path):
     c = Card(title="test", source="test", art_keys={"信条·铁晶磁轨炮": "/Lotus/Weapons/query"})
     a = RewardArtwork(grq, None, tmp_path)
     result = await a.collect(c)
-    assert 30 <= len(starter_images()) <= 60
+    assert 30 <= len(starter_images()) <= 120
     assert result["信条·铁晶磁轨炮"].startswith("data:image/webp;base64,")
     assert not list(tmp_path.iterdir())

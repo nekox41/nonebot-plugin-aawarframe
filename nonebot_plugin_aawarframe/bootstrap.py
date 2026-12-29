@@ -118,9 +118,10 @@ class Runtime:
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
         self.reward_art = RewardArtwork(self.grq, self.images, config.aawarframe_cache_dir / "reward-art")
         self.vendors = VendorRotations(self.http, self.reward_art.localize)
-        self.weekly_report = WeeklyReport(self.world_provider, self.vendors)
+        self.weekly_report = WeeklyReport(self.world_provider, self.vendors, directory=config.aawarframe_cache_dir / "weekly-report")
         self.renderer = CardRenderer(
-            config.aawarframe_render_concurrency, theme=config.aawarframe_render_theme, artwork=self.reward_art
+            config.aawarframe_render_concurrency, theme=config.aawarframe_render_theme, artwork=self.reward_art,
+            weekly_cache_dir=config.aawarframe_cache_dir / "weekly-report" / "images",
         )
         self.subscriptions = SubscriptionService(
             config.aawarframe_cache_dir,
@@ -177,6 +178,7 @@ class Runtime:
             ("Wiki 服务", self.wiki_provider.close),
             ("Wiki HTTP", self.wiki_http.close),
             ("渲染器", self.renderer.close),
+            ("周报", self.weekly_report.close),
             ("轮换商店", self.vendors.close),
             ("世界状态服务", self.world_provider.close),
             ("市场服务", self.market_provider.close),

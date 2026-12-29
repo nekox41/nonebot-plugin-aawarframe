@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, Section, Snapshot, utcnow
+from .weekly_rewards import descent_rows, vendor_name
 
 log = logging.getLogger(__name__)
 API = "https://wiki.warframe.com/api.php"
@@ -375,13 +376,14 @@ class VendorRotations:
         snap = await self.cache.get(("natahgasa", start), load)
         labels, art = [], {}
         for name, amount, first, second in snap.data:
-            translated = self.localize(name)
+            translated = vendor_name(name, self.localize)
             art[translated] = name
             price = " + ".join(
                 f"{n:,} {self.localize(currency)}" for n, currency in [first, second]
             )
-            labels.append([translated if amount == 1 else f"{translated} ×{amount:,}", price])
-            art[labels[-1][0]] = name
+            amount = amount * 200 if name == "Vosfor Cache" else amount
+            art[translated] = "Vosfor" if name == "Vosfor Cache" else name
+            labels.append([translated, f"×{amount:,}" if amount > 1 else "", price])
         return Card(
             title="娜塔喀萨",
             source="Warframe Wiki",
@@ -401,21 +403,16 @@ class VendorRotations:
                 data=descendia_offers(revision, start, self.now()), source="The Descendia"
             )
 
-        result = await self.cache.get(("descendia_rewards", start), load)
+        try:
+            result = await self.cache.get(("descendia_rewards", start), load)
+            floors = result.data
+        except Exception:
+            log.warning("Dated Descendia reward report unavailable", exc_info=True)
+            floors = {}
         if self.now() >= end:
             return None
-        rendered, art = {}, {}
-        for floor, pair in result.data.items():
-            cells = []
-            for mode, entry in zip(("普通", "钢铁"), pair):
-                if entry:
-                    name, count, blueprint = entry
-                    item = self.localize(name) + (" 蓝图" if blueprint else "")
-                    label = item + (f" ×{count:,}" if count > 1 else "")
-                    art[mode + "：" + label] = name
-                    cells.append(mode + "：" + label)
-            rendered[floor] = cells
-        return end, rendered, art
+        rows, art = descent_rows(start, floors, self.localize)
+        return end, rows, art
 
     async def close(self):
         await asyncio.gather(self.cache.close(), self.history.close())
