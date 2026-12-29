@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from math import ceil
 from pathlib import Path
@@ -344,11 +345,8 @@ class SubscriptionService:
             label = self._market_labels.get(item_id, item_id)
             if isinstance(order.get("rank"), int):
                 label += f"（{order['rank']} 级）"
-            name = sub.rule.get("name") or sub.rule["user"]
-            detail = (
-                f"你订阅的{label}出现了比【{name}】的售价 "
-                f"{price} 白金更低的订单，价格为 {order['platinum']} 白金。"
-            )
+            # 只保存公开卖单信息，不把被监控账号及其报价发给其他订阅人。
+            detail = f"{label} · 新卖单价格 {order['platinum']} 白金"
             self.store.enqueue(
                 sub.id, "market-new-order:" + order_id, now, now, "出现更低价的新卖单", detail
             )
@@ -364,6 +362,8 @@ class SubscriptionService:
             rule = sub.rule
             key = (rule["slug"], tuple(rule["positives"]), rule.get("negative"))
             rivens.setdefault(key, []).append(sub)
+        # 同一拍卖可命中多个独立查询。等这一轮查询齐备再同步入队，避免分批提醒。
+        matches = []
         for key, group in rivens.items():
             clock = ("riven", *key)
             if now - self._market_checked.get(clock, now - RIVEN_INTERVAL) < RIVEN_INTERVAL:
@@ -377,12 +377,15 @@ class SubscriptionService:
                     raise ValueError("Market 紫卡搜索为过期缓存")
                 for sub in group:
                     events, status = riven_events(snapshot.data, now, sub.rule)
-                    self.store.observe(sub.id, events, now)
-                    self.store.set_status(sub.id, status)
+                    matches.append((sub.id, events, status))
             except Exception:
                 logger.warning("紫卡条件订阅失败：%s", key, exc_info=True)
                 for sub in group:
                     self.store.set_status(sub.id, "紫卡市场暂不可用")
+
+        for sub_id, events, status in matches:
+            self.store.observe(sub_id, events, now)
+            self.store.set_status(sub_id, status)
 
     def _notification_card(self, delivery: Delivery, now: datetime) -> Card:
         title = delivery.title or "订阅提醒"
@@ -429,20 +432,29 @@ class SubscriptionService:
                         )
         return card
 
-    async def prepare_delivery(self, delivery, now: datetime) -> Message:
-        """核心仅生成待发送的数据，平台插件经 API 领取后发送并回执。"""
+    async def event_body(self, delivery: Delivery, now: datetime) -> Message:
+        """群发正文仅包含事件信息。旧版 Market 队列可能存有个人监控账号。"""
+        if delivery.kind == "market_user" and " · 新卖单价格 " not in delivery.detail:
+            delivery = replace(delivery, detail="出现更低价的新卖单，请查看 Market。")
+        return await self._render_body(replace(delivery, rule={}), now)
+
+    async def _render_body(self, delivery: Delivery, now: datetime) -> Message:
         card = self._notification_card(delivery, now)
-        message = Message(MessageSegment.at(delivery.user_id))
         if self.renderer is not None:
             try:
-                images = await self.renderer.render(card)
+                async with asyncio.timeout(25):
+                    images = await self.renderer.render(card)
                 if not images:
                     raise ValueError("卡片渲染结果为空")
-                message += MessageSegment.image(images[0])
-                return message
+                return Message(MessageSegment.image(image) for image in images)
             except Exception:
                 logger.exception("订阅图片生成失败，回退文本")
-        message += MessageSegment.text("\n" + fallback_text(card))
+        return Message(MessageSegment.text("\n" + fallback_text(card)))
+
+    async def prepare_delivery(self, delivery: Delivery, now: datetime) -> Message:
+        """兼容单条领取的内部 API。群发由路由在临发送时添加提及。"""
+        message = Message(MessageSegment.at(delivery.user_id))
+        message += await self._render_body(delivery, now)
         return message
 
     async def _tick(self, now: datetime | None = None) -> None:
@@ -455,8 +467,6 @@ class SubscriptionService:
         await self._world_tick(subscriptions, now)
         await self._market_tick(subscriptions, now)
         self.store.expire(now)
-        # 发送不在核心进行。协议插件通过 /v1/notifications/claim 取待发送消息，
-        # 向对应平台 API 发送后再调用 /v1/notifications/{id}/ack。
 
     async def close(self) -> None:
         if self.task is not None:

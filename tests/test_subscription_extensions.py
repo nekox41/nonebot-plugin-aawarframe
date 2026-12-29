@@ -314,7 +314,8 @@ async def test_market_new_orders_use_cached_account_sells_and_deduplicate(tmp_pa
     pending = service.store.claim_due(datetime.now(UTC), {"bot"}, protocol="onebot")
     assert len(pending) == 1
     assert "川流不息Prime（0 级）" in pending[0].detail
-    assert "售价 50 白金更低的订单，价格为 40 白金" in pending[0].detail
+    assert "新卖单价格 40 白金" in pending[0].detail
+    assert "alice" not in pending[0].detail and "50 白金" not in pending[0].detail
     await service._tick(now + timedelta(seconds=30))
     request.assert_awaited_once_with("/orders/user/alice")
     await service._tick(now + timedelta(minutes=1))

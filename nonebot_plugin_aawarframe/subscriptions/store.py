@@ -42,6 +42,20 @@ class Delivery:
     title: str = ""
     detail: str = ""
     rule: dict = field(default_factory=dict)
+    event_key: str = ""
+
+    @property
+    def event(self) -> tuple[str, str]:
+        return self.kind, self.event_key
+
+    @property
+    def target(self) -> tuple[str, str, str]:
+        return target_key(self.bot_id, self.group_id)
+
+
+def target_key(bot: str, group: str) -> tuple[str, str, str]:
+    protocol = "qq" if group.startswith(("qq-group:", "qq-channel:")) else "onebot"
+    return protocol, bot, group
 
 
 def _utc(value: float) -> datetime:
@@ -552,9 +566,14 @@ class SubscriptionStore:
                     "next_attempt_at=?, attempts=attempts+1 WHERE id=?",
                     (now.timestamp() + 60, row["id"]),
                 )
+        return self._deliveries(rows)
+
+    @staticmethod
+    def _deliveries(rows) -> list[Delivery]:
         return [
             Delivery(
                 id=row["id"],
+                event_key=row["event_key"],
                 subscription_id=row["subscription_id"],
                 bot_id=row["bot_id"],
                 group_id=row["group_id"],
@@ -568,6 +587,92 @@ class SubscriptionStore:
             )
             for row in rows
         ]
+
+    def claim_groups(self, now: datetime, online, busy, capacity: int) -> list[list[Delivery]]:
+        """每个空闲群只领取队首事件的全部匹配行。重试等待中的队首也不能被超车。"""
+        if not online or capacity <= 0:
+            return []
+        stamp = now.timestamp()
+        with self.lock, self.db:
+            self.db.execute(
+                "UPDATE subscription_deliveries SET status='pending' "
+                "WHERE status='sending' AND next_attempt_at<=?",
+                (stamp,),
+            )
+            rows = self.db.execute(
+                "SELECT d.*,s.bot_id,s.group_id,s.user_id,s.kind,s.rule_json "
+                "FROM subscription_deliveries d JOIN subscriptions s ON s.id=d.subscription_id "
+                "WHERE d.status IN ('pending','sending') AND d.due_at<=? "
+                "ORDER BY d.due_at,d.id",
+                (stamp,),
+            )
+            heads = {}
+            for row in rows:
+                target = target_key(row["bot_id"], row["group_id"])
+                if target[:2] not in online or target in busy:
+                    continue
+                event = (row["kind"], row["event_key"])
+                first, members = heads.setdefault(target, (event, []))
+                if first == event:
+                    members.append(row)
+
+            groups = []
+            for _, members in heads.values():
+                if any(r["status"] != "pending" or r["next_attempt_at"] > stamp for r in members):
+                    continue
+                groups.append(self._deliveries(members))
+                self.db.executemany(
+                    "UPDATE subscription_deliveries SET status='sending', "
+                    "next_attempt_at=?, attempts=attempts+1 WHERE id=?",
+                    [(stamp + 60, r["id"]) for r in members],
+                )
+                if len(groups) == capacity:
+                    break
+            return groups
+
+    def live_claims(self, items: list[Delivery], now: datetime) -> list[Delivery]:
+        """检查原订阅、领取次数及租约，不能用可复用的显示编号判断。"""
+        stamp = now.timestamp()
+        with self.lock:
+            return [
+                item
+                for item in items
+                if self.db.execute(
+                    "SELECT 1 FROM subscription_deliveries d "
+                    "JOIN subscriptions s ON s.id=d.subscription_id "
+                    "WHERE d.id=? AND s.id=? AND d.attempts=? AND d.status='sending' "
+                    "AND d.next_attempt_at>? AND d.event_key=?",
+                    (item.id, item.subscription_id, item.attempts, stamp, item.event_key),
+                ).fetchone()
+            ]
+
+    def pending_events(self) -> set[tuple[str, str]]:
+        with self.lock:
+            return {
+                tuple(row)
+                for row in self.db.execute(
+                    "SELECT DISTINCT s.kind,d.event_key FROM subscription_deliveries d "
+                    "JOIN subscriptions s ON s.id=d.subscription_id "
+                    "WHERE d.status IN ('pending','sending')"
+                )
+            }
+
+    def finish_group(self, items: list[Delivery], now: datetime, *, error="", skipped=False):
+        """同一次群发送在一个事务中回执，已取消或重新领取的行不受影响。"""
+        with self.lock, self.db:
+            for item in self.live_claims(items, now):
+                if error:
+                    self._fail(item.id, item.attempts, now, error)
+                else:
+                    self.db.execute(
+                        "UPDATE subscription_deliveries SET status=?,sent_at=?,last_error=NULL "
+                        "WHERE id=?",
+                        (
+                            "skipped" if skipped else "sent",
+                            None if skipped else now.timestamp(),
+                            item.id,
+                        ),
+                    )
 
     def delivery_attempts(self, delivery_id: int) -> int:
         with self.lock:
@@ -588,18 +693,20 @@ class SubscriptionStore:
             )
 
     def mark_failed(self, delivery_id: int, attempts: int, now: datetime, error: str) -> None:
-        delay = min(60, 5 * 2 ** max(0, attempts - 1))
         with self.lock, self.db:
-            self.db.execute(
-                "UPDATE subscription_deliveries SET status=?,next_attempt_at=?,"
-                "last_error=? WHERE id=?",
-                (
-                    "failed" if attempts >= 5 else "pending",
-                    now.timestamp() + delay,
-                    error[:200],
-                    delivery_id,
-                ),
-            )
+            self._fail(delivery_id, attempts, now, error)
+
+    def _fail(self, delivery_id: int, attempts: int, now: datetime, error: str):
+        delay = min(60, 5 * 2 ** max(0, attempts - 1))
+        self.db.execute(
+            "UPDATE subscription_deliveries SET status=?,next_attempt_at=?,last_error=? WHERE id=?",
+            (
+                "failed" if attempts >= 5 else "pending",
+                now.timestamp() + delay,
+                error[:200],
+                delivery_id,
+            ),
+        )
 
     def close(self) -> None:
         with self.lock:

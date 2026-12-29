@@ -2,11 +2,13 @@
 
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pytest
 
 from nonebot_plugin_aawarframe import router
+from nonebot_plugin_aawarframe.commands import router as commands
+from nonebot_plugin_aawarframe.subscriptions.service import SubscriptionService
 from nonebot_plugin_aawarframe.subscriptions.sources import Event
 from nonebot_plugin_aawarframe.subscriptions.store import SubscriptionStore
 
@@ -14,36 +16,27 @@ UTC = timezone.utc
 
 
 @pytest.mark.asyncio
-async def test_notification_failure_uses_attempt_count_claimed_by_store(monkeypatch):
-    bot = SimpleNamespace(type="OneBot V11", self_id="bot")
-    item = SimpleNamespace(id=12, attempts=1, bot_id="bot", group_id="100")
-    store = SimpleNamespace(
-        claim_due=Mock(
-            side_effect=lambda now, ids, protocol=None: [item] if protocol == "onebot" else []
-        ),
-        mark_failed=Mock(),
-        mark_sent=Mock(),
+async def test_notification_failure_uses_attempt_count_claimed_by_store(tmp_path, monkeypatch):
+    bot = SimpleNamespace(
+        type="OneBot V11",
+        self_id="bot",
+        send_group_msg=AsyncMock(side_effect=RuntimeError("send failed")),
     )
-    runtime = SimpleNamespace(subscriptions=SimpleNamespace(store=store))
-    monkeypatch.setattr(router, "get_bots", lambda: {"bot": bot})
-    monkeypatch.setattr(router, "get_runtime", lambda: runtime)
-    monkeypatch.setattr(router, "deliver", AsyncMock(side_effect=RuntimeError("send failed")))
-
-    class StopLoop(Exception):
-        pass
-
-    async def stop_sleep(_seconds):
-        raise StopLoop
-
-    monkeypatch.setattr(router.asyncio, "sleep", stop_sleep)
-
-    with pytest.raises(StopLoop):
-        await router.notifications()
-
-    args = store.mark_failed.call_args.args
-    assert args[0] == item.id
-    assert args[1] == item.attempts
-    assert args[3] == "RuntimeError"
+    service = SubscriptionService(tmp_path, provider=None)
+    store = service.store
+    monkeypatch.setattr(router, "get_runtime", lambda: SimpleNamespace(subscriptions=service))
+    now = datetime.now(UTC)
+    try:
+        sub, _ = store.subscribe("bot", "100", "200")
+        store.enqueue(sub.id, "night", now, now)
+        (group,) = store.claim_groups(now, {("onebot", "bot")}, set(), 1)
+        await router._send_group(bot, group, store, {})
+        bot.send_group_msg.assert_awaited_once()
+        row = store.db.execute("SELECT * FROM subscription_deliveries").fetchone()
+        assert (row["status"], row["attempts"], row["last_error"]) == ("pending", 1, "RuntimeError")
+        assert row["next_attempt_at"] >= now.timestamp() + 5
+    finally:
+        await service.close()
 
 
 def test_delivery_retries_exactly_five_claimed_attempts(tmp_path):
@@ -75,3 +68,63 @@ def test_delivery_retries_exactly_five_claimed_attempts(tmp_path):
 
     assert store.claim_due(now + timedelta(days=1), {"bot"}, protocol="onebot") == []
     store.close()
+
+
+@pytest.mark.parametrize(
+    ("adapter", "group", "method"),
+    [
+        ("OneBot V11", "100", "send_group_msg"),
+        ("QQ", "qq-group:100", "send_to_group"),
+        ("QQ", "qq-channel:100", "send_to_channel"),
+    ],
+)
+@pytest.mark.parametrize("when", ["before_render", "during_render", "resubscribe"])
+async def test_cancel_claimed_notification(tmp_path, monkeypatch, adapter, group, method, when):
+    send = AsyncMock()
+    bot = SimpleNamespace(type=adapter, self_id="bot", **{method: send})
+    scope = ("bot", group, "200")
+    service = SubscriptionService(tmp_path, provider=None)
+    runtime = SimpleNamespace(
+        subscriptions=service, control=SimpleNamespace(group_enabled=lambda *_: True)
+    )
+    monkeypatch.setattr(router, "get_runtime", lambda: runtime)
+    monkeypatch.setattr(commands, "get_runtime", lambda: runtime)
+    store = service.store
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+
+    monkeypatch.setattr(router, "_now", lambda: now)
+
+    def claim(subscription):
+        store.enqueue(subscription.id, "event", now, now)
+        (item,) = store.claim_due(now, {"bot"}, protocol=router.protocol(bot))
+        return item
+
+    async def cancel():
+        return await commands.dispatch("unsubscribe", str(sub.number), subscriber=scope)
+
+    async def render(_card):
+        if when != "before_render":
+            await cancel()
+            if when == "resubscribe":
+                store.subscribe(*scope)
+        return [b"image"]
+
+    try:
+        sub, _ = store.subscribe(*scope)
+        item = claim(sub)
+        service.renderer = SimpleNamespace(render=AsyncMock(side_effect=render))
+        if when == "before_render":
+            await cancel()
+        await router.deliver(bot, item)
+        assert not store.has_subscription(sub.id)
+        send.assert_not_awaited()
+        assert service.renderer.render.await_count == (when != "before_render")
+
+        if when == "resubscribe":
+            (replacement,) = store.list_for(*scope)
+            assert replacement.number == sub.number and replacement.id != sub.id
+            service.renderer = SimpleNamespace(render=AsyncMock(return_value=[b"image"]))
+            await router.deliver(bot, claim(replacement))
+            send.assert_awaited_once()
+    finally:
+        await service.close()

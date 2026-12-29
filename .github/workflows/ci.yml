@@ -53,3 +53,16 @@ jobs:
           mkdir -p dist/ci
           python -m build --sdist --wheel --outdir dist/ci
           python -m twine check dist/ci/*
+      - name: Smoke test standalone installer from built wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/aawf-cli-smoke"
+          "$RUNNER_TEMP/aawf-cli-smoke/bin/python" -m pip install --no-deps dist/ci/*.whl
+          "$RUNNER_TEMP/aawf-cli-smoke/bin/aawarframe-install-browser" --help
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile
+
+          archive, = Path("dist/ci").glob("*.tar.gz")
+          with tarfile.open(archive) as source:
+              assert any(name.endswith("/aawarframe_browser_cli.py") for name in source.getnames())
+          PY
