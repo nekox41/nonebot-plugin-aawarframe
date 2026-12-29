@@ -9,6 +9,7 @@ from nonebot_plugin_aawarframe.services.vendor_rotations import (
     TENET,
     Revision,
     VendorRotations,
+    descendia_offers,
     nata_offers,
     values,
     weekly,
@@ -209,3 +210,49 @@ async def test_dispatch_and_source_failure(monkeypatch):
     assert card.sections[0].notes == ["本周数据暂缺。"]
     assert "用法" in str(await router.dispatch("tenet_exchange", "额外"))
     assert (await router.dispatch("acrithis_shop")).title == "acrithis_shop"
+
+
+def test_current_descendia_stage_rewards_not_old_or_fixed_stops():
+    raw = """===This Week's Missions (12/28/2026)===
+{| class="wikitable"
+! colspan="6" |Week Of: 12/28/2026
+|-
+!#
+!Mission Title
+!Penance
+!Notes
+!Normal Reward
+!Steel Path Reward
+|-
+|2
+|Phorid
+| -
+|
+|3x 10,000 {{Resource|Credits}} Cache
+|{{Resource|Omni Forma}} Blueprint
+|}
+==Mechanics==
+{{Resource|not a current drop}}"""
+    offers = descendia_offers(Revision(NOW, raw), MON, NOW)
+    assert offers == {2: (("Credits", 30000, False), ("Omni Forma", 1, True))}
+    assert not descendia_offers(Revision(NOW, raw.replace("12/28", "12/21", 1)), MON, NOW)
+    assert not descendia_offers(
+        Revision(NOW, raw.replace("Week Of: 12/28", "Week Of: 12/21")), MON, NOW
+    )
+    assert not descendia_offers(Revision(MON - timedelta(seconds=1), raw), MON, NOW)
+    s = Snapshot(
+        source="test",
+        data={
+            "Descents": [
+                {
+                    "Activation": MON.isoformat(),
+                    "Expiry": (MON + timedelta(weeks=1)).isoformat(),
+                    "Challenges": [{"Index": 7, "Type": "DT_PROTOFRAME"}],
+                }
+            ]
+        },
+    )
+    assert descent(s, NOW) == []
+    assert descent(s, NOW, {7: ["钢铁：Omni Forma 蓝图"]}) == [
+        ["07  原型战甲", "钢铁：Omni Forma 蓝图"]
+    ]

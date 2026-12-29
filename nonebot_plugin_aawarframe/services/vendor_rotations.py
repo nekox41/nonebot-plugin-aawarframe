@@ -194,6 +194,64 @@ def nata_offers(current, catalogue, start, now):
     )
 
 
+def descendia_offers(revision, start, now):
+    """Read only the explicitly dated current table; never interpret the possible reward pool."""
+    if not start <= revision.timestamp <= now:
+        return {}
+    dates = {f"{start.month}/{start.day}/{start.year}", start.strftime("%m/%d/%Y")}
+    blocks = re.findall(
+        r"^===This Week's Missions \(([^)]+)\)===\s*(.*?)(?=^==|\Z)",
+        revision.content,
+        re.M | re.S,
+    )
+    if len(blocks) != 1 or blocks[0][0] not in dates:
+        return {}
+    table = re.search(r"^\{\|[^\n]*\n(.*?)^\|\}", blocks[0][1], re.M | re.S)
+    if not table:
+        return {}
+    parts = re.split(r"^\|-\s*$", table[1], flags=re.M)
+    when = re.search(r"Week Of:\s*(\d+/\d+/\d+)", parts[0])
+    if not when or when[1] not in dates or len(parts) < 3:
+        return {}
+    headings = [v[1:].strip() for v in parts[1].strip().splitlines() if v.startswith("!")]
+    if headings != ["#", "Mission Title", "Penance", "Notes", "Normal Reward", "Steel Path Reward"]:
+        return {}
+
+    def reward(cell):
+        # Keep the item, explicit amount and blueprint distinction. Unknown markup is not rendered.
+        match = re.fullmatch(
+            r"(?:(\d{1,3})[x×]\s+)?(?:(\d[\d,]*)\s+)?"
+            r"\{\{(?:Resource|Arcane|Mod|Weapon)\|([^|{}<>\n]{1,95})\}\}"
+            r"(?:\s+(Blueprint|Cache))?",
+            cell.strip(),
+            re.I,
+        )
+        if not match:
+            return None
+        name = match[3].strip()
+        if not name:
+            return None
+        count = int(match[1] or 1) * int((match[2] or "1").replace(",", ""))
+        if not 1 <= count <= 10_000_000:
+            return None
+        return name, count, (match[4] or "").lower() == "blueprint"
+
+    result = {}
+    seen = set()
+    for line in parts[2:]:
+        cells = [v[1:].strip() for v in line.strip().splitlines() if v.startswith("|")]
+        if len(cells) != 6 or not (number := cells[0].strip("'")).isdecimal():
+            return {}
+        floor = int(number)
+        if not 1 <= floor <= 21 or floor in seen:
+            return {}
+        seen.add(floor)
+        pair = reward(cells[-2]), reward(cells[-1])
+        if any(pair):
+            result[floor] = pair
+    return result
+
+
 class VendorRotations:
     def __init__(self, http, localize=lambda name: name, now=utcnow):
         self.http, self.localize, self.now = http, localize, now
@@ -332,6 +390,32 @@ class VendorRotations:
             art_keys=art,
             stale=snap.stale,
         )
+
+    async def descendia(self):
+        now = self.now()
+        start, end, _ = window("acrithis_shop", now)
+
+        async def load():
+            revision = await self.revision("The Descendia")
+            return Snapshot(
+                data=descendia_offers(revision, start, self.now()), source="The Descendia"
+            )
+
+        result = await self.cache.get(("descendia_rewards", start), load)
+        if self.now() >= end:
+            return None
+        rendered, art = {}, {}
+        for floor, pair in result.data.items():
+            cells = []
+            for mode, entry in zip(("普通", "钢铁"), pair):
+                if entry:
+                    name, count, blueprint = entry
+                    item = self.localize(name) + (" 蓝图" if blueprint else "")
+                    label = item + (f" ×{count:,}" if count > 1 else "")
+                    art[mode + "：" + label] = name
+                    cells.append(mode + "：" + label)
+            rendered[floor] = cells
+        return end, rendered, art
 
     async def close(self):
         await asyncio.gather(self.cache.close(), self.history.close())

@@ -59,7 +59,7 @@ def readable(value):
     return text.replace("_", " ").strip()
 
 
-def descent(snapshot, now):
+def descent(snapshot, now, rewards=None):
     active = [
         x
         for x in snapshot.data.get("Descents", [])
@@ -74,10 +74,14 @@ def descent(snapshot, now):
         if type(index) is not int or not 1 <= index <= 21 or index in seen or not typ:
             continue
         seen.add(index)
+        # Sanctuary and final boss stages are fixed. Only list them if their current rewards vary.
+        drops = (rewards or {}).get(index, [])
+        if typ == "PROTOFRAME" and not drops:
+            continue
         name = TYPES.get(typ) or readable(typ.title())
         mod = readable(str(row.get("Challenge") or ""))
-        lines.append((index, f"{index:02}  {name}" + (" · " + mod if mod else "")))
-    return [[line] for _, line in sorted(lines)]
+        lines.append((index, [f"{index:02}  {name}" + (" · " + mod if mod else ""), *drops]))
+    return [line for _, line in sorted(lines)]
 
 
 def summarize(title, source):
@@ -144,7 +148,7 @@ def summarize(title, source):
     return rows, art
 
 
-def report_card(snapshot, shop, now, nata=None):
+def report_card(snapshot, shop, now, nata=None, descent_rewards=None):
     start, end = week_bounds(now)
     card = Card(
         title="始源星系周报",
@@ -202,7 +206,14 @@ def report_card(snapshot, shop, now, nata=None):
                     art = nata.art_keys
                     cached = nata.stale
             elif title == "沉沦之地":
-                rows = descent(snapshot, now) if snapshot else []
+                drops = {}
+                if descent_rewards and descent_rewards[0] == end:
+                    _, drops, art = descent_rewards
+                rows = (
+                    descent(snapshot, now, drops)
+                    if snapshot
+                    else [[f"{n:02} 层", *v] for n, v in sorted(drops.items())]
+                )
                 cached = bool(snapshot and snapshot.stale)
             elif snapshot or title in {"钢铁之路商店", "言录使商店"}:
                 source = builders[title]()
@@ -242,9 +253,10 @@ class WeeklyReport:
             except Exception:
                 log.warning("Weekly report source unavailable", exc_info=True)
 
-        world, shop, nata = await asyncio.gather(
+        world, shop, nata, floors = await asyncio.gather(
             attempt(self.provider.fetch),
             attempt(lambda: self.vendors.query("acrithis_shop")),
             attempt(self.vendors.natahgasa),
+            attempt(lambda: self.vendors.descendia()),
         )
-        return await asyncio.to_thread(report_card, world, shop, self.now(), nata)
+        return await asyncio.to_thread(report_card, world, shop, self.now(), nata, floors)
