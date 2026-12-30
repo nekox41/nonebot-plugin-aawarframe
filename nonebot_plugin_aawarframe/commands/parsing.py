@@ -51,16 +51,26 @@ def parse_fissure_mode(text: str) -> FissureMode:
         raise UserInputError(FISSURE_USAGE) from None
 
 
-def help_command_names(commands) -> list[str]:
-    names = []
-    for command in commands:
-        if command.feature == "fissures":
-            names.extend(
-                f"{command.name} {argument}".strip() for argument in FISSURE_MODE_ARGUMENTS.values()
-            )
-        elif command.feature not in {"steel_fissures", "railjack_fissures"}:
-            names.append(command.name)
-    return names
+ARBITRATION_MODES = {"今日": "today_arbitration", "高效": "efficient_arbitration"}
+ARBITRATION_USAGE = "用法：仲裁 / 仲裁 今日 / 仲裁 高效 / 仲裁 任务类型（例如：仲裁 生存）"
+
+
+def arbitration_query(arguments: str) -> tuple[str, str]:
+    """Resolve named modes while preserving the existing mission-type filter."""
+    tokens = arguments.split(maxsplit=1)
+    if tokens and tokens[0] in ARBITRATION_MODES:
+        if len(tokens) != 1:
+            raise UserInputError(ARBITRATION_USAGE)
+        return ARBITRATION_MODES[tokens[0]], ""
+    return "arbitration", arguments.strip()
+
+
+def riven_ranking_mode(arguments: str) -> tuple[bool, str]:
+    """The leading 已洗 selects the rolled board, not a weapon-name lookup."""
+    tokens = arguments.strip().split(maxsplit=1)
+    if tokens and tokens[0] == "已洗":
+        return True, tokens[1] if len(tokens) > 1 else ""
+    return False, arguments.strip()
 
 
 def parse_market_query(text: str) -> MarketQuery:
@@ -130,25 +140,27 @@ def parse_riven_page(text: str) -> int:
     if not value:
         return 1
     if len(value) > 6 or not value.isascii() or not value.isdigit() or int(value) < 1:
-        raise UserInputError("用法：zk 2 或 zk已洗 2，可追加“热度”；页码必须是正整数。")
+        raise UserInputError(
+            "用法：紫卡排行 2 或 紫卡排行 已洗 2，可追加“热度”；页码必须是正整数。"
+        )
     return int(value)
 
 
 def parse_riven_ranking(text: str) -> tuple[int, str]:
     tokens = text.split()
     if tokens.count("热度") > 1:
-        raise UserInputError("用法：zk 3 热度 或 zk已洗 3 热度；默认按中位价排序。")
+        raise UserInputError("用法：紫卡排行 3 热度 或 紫卡排行 已洗 3 热度；默认按中位价排序。")
     sort_by = "popularity" if "热度" in tokens else "median"
     tokens = [token for token in tokens if token != "热度"]
     if len(tokens) > 1:
-        raise UserInputError("用法：zk 3 热度 或 zk已洗 3 热度；默认按中位价排序。")
+        raise UserInputError("用法：紫卡排行 3 热度 或 紫卡排行 已洗 3 热度；默认按中位价排序。")
     return parse_riven_page(tokens[0] if tokens else ""), sort_by
 
 
 def parse_riven_statistics_query(text: str) -> str:
     query = text.strip()
     if not query:
-        raise UserInputError("用法：zk 武器名称，例如：zk 伯斯顿。")
+        raise UserInputError("用法：紫卡排行 武器名称，例如：紫卡排行 伯斯顿。")
     if len(query) > 200:
         raise UserInputError("武器名称过长（最多 200 字符）。")
     return query

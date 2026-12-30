@@ -89,9 +89,9 @@ DEFAULT_COMMANDS = [
     ("突击", set(), "sortie"),
     ("奸商", set(), "void_trader"),
     ("周报", {"每周周报"}, "weekly_report"),
-    ("信条兑换", {"信条武器"}, "tenet_exchange"),
-    ("终幕兑换", {"终幕武器"}, "coda_exchange"),
-    ("言录使商店", {"言录使"}, "acrithis_shop"),
+    ("信条", set(), "tenet_exchange"),
+    ("终幕", set(), "coda_exchange"),
+    ("言录使", set(), "acrithis_shop"),
     ("入侵", set(), "invasions"),
     ("执刑官", set(), "archon"),
     ("时光", set(), "temporal"),
@@ -111,8 +111,6 @@ DEFAULT_COMMANDS = [
     ("扎里曼", set(), "zariman_bounties"),
     ("1999", set(), "hex_bounties"),
     ("仲裁", set(), "arbitration"),
-    ("今日仲裁", set(), "today_arbitration"),
-    ("高效仲裁", set(), "efficient_arbitration"),
     ("wm", set(), "market"),
     ("趋势", set(), "trend"),
     ("部件", set(), "parts"),
@@ -121,8 +119,7 @@ DEFAULT_COMMANDS = [
     ("词条", set(), "riven_attributes"),
     ("wk", set(), "wiki"),
     ("翻译", set(), "translate"),
-    ("zk", set(), "riven_ranking"),
-    ("zk已洗", set(), "rolled_riven_ranking"),
+    ("紫卡排行", set(), "riven_ranking"),
     ("紫卡数值", set(), "riven_values"),
     ("分析", set(), "riven_analysis"),
     ("订阅", set(), "subscribe"),
@@ -157,7 +154,15 @@ class Control:
         raw["options"] = options
         scheme, revision = registry.read_setting("command_scheme", 0)
         if scheme < 4:
-            self._migrate_fissure_commands(raw["commands"])
+            self._merge_command_access(
+                raw["commands"], "fissures", {"steel_fissures", "railjack_fissures"}
+            )
+        if scheme < 5:
+            for feature, variants in (
+                ("arbitration", {"today_arbitration", "efficient_arbitration"}),
+                ("riven_ranking", {"rolled_riven_ranking"}),
+            ):
+                self._merge_command_access(raw["commands"], feature, variants)
         features = {cmd.feature for cmd in default.commands}
         raw["commands"] = [item for item in raw["commands"] if item["feature"] in features]
         known = {item["feature"] for item in raw["commands"]}
@@ -200,40 +205,78 @@ class Control:
                 item.update(name=names[feature], aliases=aliases)
         elif scheme == 2:
             self._migrate_riven_values_name(raw["commands"])
+        if scheme < 5:
+            self._retire_query_names(raw["commands"])
         self.settings = Settings.model_validate(raw)
-        if scheme < 4:
+        if scheme < 5:
             self.revision = registry.write_setting(
                 "control", self.settings.model_dump(), self.revision
             )
-            registry.write_setting("command_scheme", 4, revision)
+            registry.write_setting("command_scheme", 5, revision)
         self.apply = None
         self._compile()
 
     @staticmethod
-    def _migrate_fissure_commands(commands):
-        """A combined query must not widen the old per-mode permissions."""
-        modes = {"fissures", "steel_fissures", "railjack_fissures"}
+    def _merge_command_access(commands: list[dict], feature: str, variants: set[str]) -> None:
+        """Do not grant a combined command access that an old mode did not have."""
+        modes = {feature, *variants}
         previous = {item["feature"]: item for item in commands if item["feature"] in modes}
-        if not (previous.keys() - {"fissures"}):
+        if variants.isdisjoint(previous):
             return
-        normal = previous.get("fissures")
+        normal = previous.get(feature)
         if normal is None:
-            normal = Command(feature="fissures", name="裂缝", enabled=False).model_dump()
+            name = next(name for name, _, key in DEFAULT_COMMANDS if key == feature)
+            normal = Command(feature=feature, name=name, enabled=False).model_dump()
             commands.append(normal)
 
         def signature(item):
             acl = ACL.model_validate(item.get("acl", {}))
-            return item.get("enabled", True), {
-                key: frozenset(values) for key, values in acl.model_dump().items()
-            }
+            return (
+                item.get("enabled", True),
+                item.get("prefix", "nonebot"),
+                {key: frozenset(values) for key, values in acl.model_dump().items()},
+            )
 
         if previous.keys() != modes or any(
             signature(item) != signature(normal) for item in previous.values()
         ):
             normal["enabled"] = False
             logger.warning(
-                "旧裂缝命令的权限/启用设置不同，已停用统一裂缝命令；请在管理台核对后启用。"
+                "旧命令的权限、前缀或开关不同，已停用统一命令 %s；请核对后启用。", feature
             )
+
+    @staticmethod
+    def _retire_query_names(commands: list[dict]) -> None:
+        """Remove retired defaults without stealing another feature's custom name."""
+        retired = {
+            "信条兑换",
+            "信条武器",
+            "终幕兑换",
+            "终幕武器",
+            "言录使商店",
+            "今日仲裁",
+            "高效仲裁",
+            "zk",
+            "zk已洗",
+        }
+        defaults = {key: name for name, _, key in DEFAULT_COMMANDS}
+        for item in commands:
+            item["aliases"] = [a for a in item.get("aliases", []) if a not in retired]
+        for item in commands:
+            if item["name"] in retired:
+                occupied = {
+                    n
+                    for other in commands
+                    if other is not item
+                    for n in (other["name"], *other["aliases"])
+                }
+                base = defaults[item["feature"]]
+                name, suffix = base, 1
+                while name in occupied:
+                    suffix += 1
+                    name = f"{base}{suffix}"
+                item["name"] = name
+            item["aliases"] = [a for a in item["aliases"] if a != item["name"]]
 
     @staticmethod
     def _migrate_riven_values_name(commands):

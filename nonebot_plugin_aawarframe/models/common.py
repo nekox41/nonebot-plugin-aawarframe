@@ -108,6 +108,7 @@ class Card(BaseModel):
     trend_board: TrendBoard | None = None
     attribute_rows: list[tuple[str, str]] = Field(default_factory=list)
     riven_market_board: RivenMarketBoard | None = None
+    command_hint: str = ""
     command_names: list[str] = Field(default_factory=list)
     riven_values_board: RivenValuesBoard | None = None
     trader_board: TraderBoard | None = None
@@ -155,7 +156,7 @@ class Card(BaseModel):
         if self.attribute_rows:
             return "\n".join(f"{short}：{name}" for short, name in self.attribute_rows)
         if self.command_names:
-            return "\n".join(self.command_names)
+            return "\n".join(filter(None, [*self.command_names, self.command_hint]))
         lines = [self.title]
         if (self.vendor_kind or self.weekly_report) and self.rotation_expiry:
             refresh = self.rotation_expiry.astimezone(timezone(timedelta(hours=8)))

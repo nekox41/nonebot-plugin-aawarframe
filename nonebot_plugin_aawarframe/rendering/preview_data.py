@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
+from ..commands.help import directory_hint
 from ..models.arbitration import ArbitrationBoard, ArbitrationEntry
 from ..models.bounties import BountyDisplay, BountyReward
 from ..models.common import (
@@ -496,12 +497,12 @@ PREVIEW_CARDS: dict[str, Card] = {
     ),
     "commands": _card(
         "AaWarframe 命令列表",
+        command_hint=directory_hint("帮助"),
         command_names=[
             "平原",
             "裂缝",
-            "裂缝 普通",
-            "裂缝 钢铁",
-            "裂缝 九重天",
+            "仲裁",
+            "紫卡排行",
             "钢精",
             "wm",
             "遗物",
