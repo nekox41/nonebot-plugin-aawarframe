@@ -989,7 +989,7 @@ def test_arbitration_rankings_show_exact_hourly_rate_and_unknown_legacy():
         context["theme"] = theme
         html = renderer.environment.get_template("arbitration/claude.html").render(**context)
         assert "1745.2" in html and "期望生息 / 时" in html
-        assert "F · 旧" in html and "— <small" in html
+        assert 'F<small class="grade-badge__source">旧</small>' in html and "— <small" in html
         assert "1745.2" in card.text()
 
 

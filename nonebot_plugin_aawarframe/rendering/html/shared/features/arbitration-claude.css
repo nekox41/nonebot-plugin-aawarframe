@@ -18,3 +18,5 @@
 .arbitration-entry__details{display:grid;grid-template-columns:1.08fr 1fr .8fr;gap:12px;align-items:center}.arbitration-entry__details>div{min-width:0;overflow-wrap:anywhere}
 .arbitration-entry__place span,.arbitration-entry__mission span{display:block;color:var(--muted);font-size:29px}
 .arbitration-entry__stats{display:flex;align-items:center;justify-content:flex-end;gap:8px;text-align:right}.vitus-rate{font-size:33px;font-weight:750}.vitus-rate small{display:block;font-weight:550;font-size:24px;color:var(--muted)}
+
+.grade-badge__source{font-size:17px;font-weight:550;color:var(--muted);line-height:1}

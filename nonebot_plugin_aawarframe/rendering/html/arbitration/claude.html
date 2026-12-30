@@ -87,7 +87,7 @@
               <span>{{ item.faction }}</span>
             </div>
             <div class="arbitration-entry__stats">
-              <span class="grade-badge grade-badge--{{ item.grade | lower }}">{{ item.grade }}{% if item.rating_source == 'legacy' %} · 旧{% endif %}</span>
+              <span class="grade-badge grade-badge--{{ item.grade | lower }}">{{ item.grade }}{% if item.rating_source == 'legacy' %}<small class="grade-badge__source">旧</small>{% endif %}</span>
               <span class="vitus-rate">{{ '%.1f' | format(item.vitus_per_hour) if item.vitus_per_hour is not none else '—' }} <small aria-label="Vitus / 小时">{{ '人工生息 / 时' if item.rating_source == 'manual' else '期望生息 / 时' }}</small></span>
             </div>
           </div>
