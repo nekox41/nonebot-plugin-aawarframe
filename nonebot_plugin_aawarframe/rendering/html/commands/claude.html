@@ -5,7 +5,10 @@
 {% block content %}
   {% if card.command_names %}
   <ul class="command-grid">
-    {% for name in card.command_names %}<li><span class="command-key">{{ name }}</span></li>{% endfor %}
+    {% for name in card.command_names %}
+    {% set command = name.split(' ', 1) %}
+    <li><span class="command-key">{{ command[0] }}{% if command|length > 1 %} <small>{{ command[1] }}</small>{% endif %}</span></li>
+    {% endfor %}
   </ul>
   {% else %}
   <p class="claude-empty">暂无可用命令。</p>
