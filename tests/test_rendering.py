@@ -11,7 +11,7 @@ import pytest
 
 from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
-from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, FissureDisplay, Section
+from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, Section
 from nonebot_plugin_aawarframe.models.market import MarketBoard, MarketUser, Order
 from nonebot_plugin_aawarframe.models.operations import (
     InvasionDisplay,
@@ -46,7 +46,10 @@ def test_claude_template_renders_each_preview_feature(feature, theme):
     assert "Content-Security-Policy" in html
     assert "By. Aameow" not in html
     assert "北京时间" not in html
-    assert '<header class="card__header claude-header"><h1>' in html
+    if feature in {"fissures", "steel_fissures", "railjack_fissures"}:
+        assert '<header class="fs-header">' in html and 'class="fs-title"' in html
+    else:
+        assert '<header class="card__header claude-header"><h1>' in html
     assert "WARFRAME · 国际服" not in html
     assert 'class="header-label"' not in html
 
@@ -418,7 +421,7 @@ async def test_render_does_not_cache_when_transition_passes_during_screenshot(mo
             Card(
                 title="裂缝", source="fixture", fissure_mode="normal", page_number=1, total_pages=1
             ),
-            1200,
+            720,
             id="裂缝",
         ),
         pytest.param(
@@ -781,145 +784,72 @@ def test_claude_cycles_template_uses_hero_layout_for_one_item():
     assert 'class="cycles cycles--single"' in html
 
 
-def _claude_fissure(
-    tier: str,
-    tier_key: str,
-    node: str,
-    *,
-    mission: str = "歼灭",
-    faction: str = "Grineer",
-    remaining: str = "12 分钟",
-    remaining_short: str = "12:00",
-    urgent: bool = False,
-) -> FissureDisplay:
-    return FissureDisplay(
-        tier=tier,
-        tier_key=tier_key,
-        node=node,
-        planet="地球",
-        mission=mission,
-        faction=faction,
-        remaining=remaining,
-        remaining_short=remaining_short,
-        expiry=datetime(2026, 12, 9, 12, 34, 56, tzinfo=timezone.utc),
-        urgent=urgent,
-    )
-
-
 @pytest.mark.parametrize(
-    ("template_name", "mode", "header"),
+    ("feature", "mode", "header"),
     [
-        ("fissures/claude.html", "normal", "虚空裂缝"),
-        ("steel_fissures/claude.html", "steel", "钢铁裂缝"),
-        ("railjack_fissures/claude.html", "railjack", "九重天裂缝"),
+        ("normal_fissures", "normal", "普通裂缝"),
+        ("steel_fissures", "steel", "钢铁裂缝"),
+        ("railjack_fissures", "railjack", "九重天风暴"),
     ],
 )
-def test_claude_fissure_templates_render_shared_board(template_name, mode, header):
-    renderer = CardRenderer()
-    card = Card(
-        title=header,
-        source="fixture",
-        fissure_mode=mode,
-        item_total=7,
-        fissure_items=[
-            _claude_fissure("古纪", "VoidT1", "T1 Node"),
-            _claude_fissure("中纪", "VoidT2", "T2 Node"),
-            _claude_fissure("后纪", "VoidT3", "T3 Node"),
-            _claude_fissure("前纪", "VoidT4", "T4 Node"),
-            _claude_fissure("全能", "VoidT6", "T6 Node"),
-            _claude_fissure("安魂", "VoidT5", "T5 Node"),
-            _claude_fissure("未知等级", "unknown", "Unknown Node"),
-        ],
-    )
-
-    html = renderer.environment.get_template(template_name).render(
-        **renderer.template_context(card)
-    )
-
-    assert f"<h1>{header}</h1>" in html
-    assert "共 7 个进行中任务" in html
-    assert 'data-tier="unknown"' in html
-    assert "其他" in html
-    assert "Unknown Node" in html
-    assert "12:00" in html
-    assert "20:34:56 结束" in html
-
-    positions = {
-        key: html.index(f'data-tier="{key}"')
-        for key in ("VoidT1", "VoidT2", "VoidT3", "VoidT4", "VoidT5", "VoidT6")
-    }
-    left_column = html.index('data-column="left"')
-    right_column = html.index('data-column="right"')
-    if mode == "railjack":
-        wide_column = html.index('data-column="wide"')
-        assert left_column < positions["VoidT1"] < positions["VoidT2"] < right_column
-        assert right_column < positions["VoidT3"] < positions["VoidT4"] < wide_column
-        assert wide_column < positions["VoidT5"] < positions["VoidT6"]
-    else:
-        assert left_column < positions["VoidT1"] < positions["VoidT2"] < positions["VoidT3"]
-        assert positions["VoidT3"] < right_column
-        assert right_column < positions["VoidT4"] < positions["VoidT6"] < positions["VoidT5"]
-    assert positions["VoidT5"] < html.index('data-tier="unknown"')
+@pytest.mark.parametrize("theme", ["lacuna", "relay", "slice"])
+def test_claude_fissure_templates_render_shared_board(feature, mode, header, theme):
+    renderer = CardRenderer(theme=theme)
+    card = get_preview_card(feature)
+    html = renderer.html(card)
+    assert f'<h1 class="fs-title">{header}</h1>' in html
+    assert f'class="card fs-card fs-card--single fs-card--{mode}"' in html
+    assert html.count('class="fs-row"') == card.fissures_vm.group.count
+    assert html.count('class="fs-counter-pill ') == 1
+    assert 'class="fs-grid-2plus1"' not in html
+    assert 'class="fs-footer-brand">AaWarframe</span>' in html
+    assert renderer.render_width(card) == 720
+    assert not any(ban in html for ban in ("速刷", "星图全模式实时总览", "2+1 视图"))
 
 
-def test_claude_fissure_rows_prioritize_short_time_and_mark_urgent():
-    renderer = CardRenderer()
-    card = Card(
-        title="虚空裂缝",
-        source="fixture",
-        fissure_mode="normal",
-        item_total=2,
-        fissure_items=[
-            _claude_fissure(
-                "古纪",
-                "VoidT1",
-                "Urgent Node",
-                remaining="2 分钟",
-                remaining_short="",
-                urgent=True,
-            ),
-            _claude_fissure(
-                "古纪",
-                "VoidT1",
-                "Regular Node",
-                remaining="1 小时 20 分钟",
-                remaining_short="01:20",
-            ),
-        ],
-    )
-
-    html = renderer.environment.get_template("fissures/claude.html").render(
-        **renderer.template_context(card)
-    )
-
-    urgent_row = html.split('class="fissure-row fissure-row--urgent"', 1)[1].split("</article>", 1)[
-        0
-    ]
-    assert "2 分钟" in urgent_row
-    assert "20:34:56 结束" in urgent_row
-    assert "即将结束" in urgent_row
-    assert "01:20" in html
-    assert "1 小时 20 分钟" not in html
-    assert "Urgent Node" in urgent_row
+@pytest.mark.parametrize("theme", ["lacuna", "relay", "slice"])
+def test_fissure_overview_render_integrated_dom_and_time_bands(theme):
+    renderer = CardRenderer(theme=theme)
+    card = get_preview_card("fissures")
+    html = renderer.html(card)
+    assert renderer.render_width(card) == 1120
+    assert '<h1 class="fs-title">虚空裂缝</h1>' in html
+    assert 'class="card fs-card fs-card--overview"' in html
+    assert 'class="fs-grid-2plus1"' in html
+    assert 'class="fs-panel fs-panel--railjack fs-panel--span-full"' in html
+    assert 'class="fs-list fs-list--2col"' in html
+    assert html.count('class="fs-row"') == 11
+    for cls in (
+        "fs-pod",
+        "fs-pod-type",
+        "fs-pod-icon",
+        "fs-pod-region",
+        "fs-sub",
+        "fs-node-prefix",
+        "fs-node-name",
+        "fs-sub-sep",
+        "fs-faction-dot",
+        "fs-bar-track",
+    ):
+        assert f'class="{cls}' in html
+    assert html.count('class="fs-tau-badge">TAU</span>') == 2
+    assert "熔城" in html and "佩里塔" in html
+    assert "1h 15m" in html
+    for urgency in ("normal", "warn", "urgent"):
+        assert f'class="fs-timer-text fs-timer-text--{urgency}"' in html
+        assert f'class="fs-bar-fill fs-bar-fill--{urgency}"' in html
+    for mode in ("normal", "steel", "railjack"):
+        assert f'class="fs-counter-pill fs-counter-pill--{mode}"' in html
+    assert 'class="fs-footer-brand">AaWarframe</span>' in html
+    assert not any(ban in html for ban in ("速刷", "星图全模式实时总览", "2+1 视图", "Fast"))
 
 
 def test_claude_fissure_template_shows_empty_state_without_columns():
     renderer = CardRenderer()
-    card = Card(
-        title="虚空裂缝",
-        source="fixture",
-        fissure_mode="normal",
-        item_total=0,
-        fissure_items=[],
-    )
-
-    html = renderer.environment.get_template("fissures/claude.html").render(
-        **renderer.template_context(card)
-    )
-
-    assert "当前暂无任务" in html
-    assert 'data-column="left"' not in html
-    assert 'data-column="right"' not in html
+    card = Card(title="虚空裂缝", source="fixture", fissure_mode="normal", item_total=0)
+    html = renderer.html(card)
+    assert "当前暂无活跃任务" in html
+    assert 'class="fs-empty"' in html and 'class="fs-grid-2plus1"' not in html
 
 
 def test_claude_fissure_templates_use_shared_structure_and_styles():
@@ -928,8 +858,12 @@ def test_claude_fissure_templates_use_shared_structure_and_styles():
         source, _, _ = renderer.environment.loader.get_source(
             renderer.environment, f"{feature}/claude.html"
         )
-        assert "{% from 'shared/fissures_claude.html' import fissure_board %}" in source
-        assert "{% include 'shared/features/fissures-claude.css' %}" in source
+        assert "shared/fissures_claude.html" in source
+        assert "render_fissures_single" in source
+        if feature == "fissures":
+            assert "{% include 'shared/features/fissures-claude.css' %}" in source
+        else:
+            assert "{% extends 'fissures/claude.html' %}" in source
         renderer.environment.get_template(f"{feature}/claude.html")
     renderer.environment.get_template("shared/fissures_claude.html")
     renderer.environment.get_template("shared/features/fissures-claude.css")
@@ -1184,18 +1118,19 @@ def test_claude_market_template_renders_item_and_sell_buy_orders():
         ("challenge_bounties", 1200),
         ("commands", 1200),
         ("cycles", 1200),
-        ("fissures", 1200),
+        ("fissures", 1120),
+        ("normal_fissures", 720),
         ("invasions", 1200),
         ("market", 1200),
         ("nightwave", 1200),
         ("parts", 1200),
-        ("railjack_fissures", 1200),
+        ("railjack_fissures", 720),
         ("relics", 1200),
         ("riven_analysis", 1200),
         ("riven_market", 1200),
         ("riven_values", 1200),
         ("sortie", 1200),
-        ("steel_fissures", 1200),
+        ("steel_fissures", 720),
         ("trend", 1200),
         ("void_trader", 1200),
         ("weekly", 1200),
