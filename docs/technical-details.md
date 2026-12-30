@@ -6,6 +6,8 @@
 
 发布前，CI 会运行 `scripts/build_resources.py`。脚本从项目使用的数据源获取游戏物品、掉落表、市场目录和其他基础数据，校验后生成离线资源包。
 
+Tau 星图节点在构建时用 [WFCD Node 数据](https://github.com/WFCD/warframe-items/blob/master/data/json/Node.json) 与 [简体中文名称](https://github.com/WFCD/warframe-items/blob/master/data/json/i18n/zh.json) 补齐旧星图资源；派系键经 [WFCD 世界状态映射](https://github.com/WFCD/warframe-worldstate-data/blob/master/data/factionsData.json) 交叉验证，中文名称参考 [官方更新 45](https://forums.warframe.com/topic/1534725-%E6%9B%B4%E6%96%B0-45%EF%BC%9A%E3%80%8Atau%E3%80%8B/)。构建复用已有 WFCD 下载，运行时可从本地物品目录按精确节点 ID 补齐缺项；未知 ID 或未核实的派系不猜测。
+
 离线包会随 Python 包一起发布。机器人启动时先从本地恢复这份资源，不需要在每次启动时重新下载整套游戏目录。运行中需要更新的数据仍由对应服务按需获取。
 
 ## 数据访问

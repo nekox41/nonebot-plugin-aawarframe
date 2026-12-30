@@ -98,7 +98,7 @@ def test_untranslated_live_tau_ids_are_distinct_unknown_nodes_not_fake_names(mon
                     "Activation": now.isoformat(),
                     "Expiry": (now + timedelta(minutes=30)).isoformat(),
                 }
-                for key in ("TauNode155", "TauNode104", "SolNode1")
+                for key in ("TauNode99991", "TauNode99992", "SolNode1")
             ]
         },
     )
@@ -108,11 +108,11 @@ def test_untranslated_live_tau_ids_are_distinct_unknown_nodes_not_fake_names(mon
     assert "真实译名" in {item.node for item in card.fissure_items}
     assert resolver.node_info("SolNode1")["systemName"] == "火星"
     html = CardRenderer().html(card)
-    assert "TauNode155" not in html and "TauNode104" not in html
-    assert "Tau 155" in html and "Tau 104" in html
+    assert "TauNode99991" not in html and "TauNode99992" not in html
+    assert "Tau 99991" in html and "Tau 99992" in html
     assert "未知任务" in html and "未知星球" in html
     assert "真实译名" in html
-    grq.translate.assert_any_call("Node", "TauNode155")
+    grq.translate.assert_any_call("Node", "TauNode99991")
 
 
 def test_private_subscription_fields_cannot_enter_public_weekly_cache():
