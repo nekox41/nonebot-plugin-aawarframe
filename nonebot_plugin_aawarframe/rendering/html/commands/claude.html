@@ -3,8 +3,7 @@
 {% include 'shared/features/reference-claude.css' %}
 {% endblock %}
 {% block heading %}
-<header class="card__header claude-header command-heading">
-  <h1>{{ card.title }}</h1>
+<header class="card__header claude-header"><h1>{{ card.title }}</h1>
   {% if card.command_hint %}<span class="command-hint">{{ card.command_hint }}</span>{% endif %}
 </header>
 {% endblock %}
