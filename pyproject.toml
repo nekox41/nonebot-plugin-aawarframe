@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nonebot-plugin-aawarframe"
-version = "0.26.0"
+version = "0.27.0"
 description = "Aa 的 Warframe 助手：仅支持 QQ 官方机器人"
 readme = "README.md"
 requires-python = "==3.12.*"
