@@ -136,3 +136,58 @@ def test_private_subscription_fields_cannot_enter_public_weekly_cache():
         weekly_mode=True,
     )
     assert feature_key(mine) is None and classify(mine, now) is None
+
+
+def test_fissure_css_contract_and_three_theme_token_coverage():
+    import re
+
+    renderer = CardRenderer()
+    css, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, "shared/features/fissures-claude.css"
+    )
+    template, _, _ = renderer.environment.loader.get_source(
+        renderer.environment, "shared/fissures_claude.html"
+    )
+    required = set(re.findall(r"\bfs-[a-z0-9-]+", template))
+    required.discard("fs-tier--")
+    required.discard("fs-timer-text--")
+    required.discard("fs-bar-fill--")
+    required.discard("fs-faction-dot--")
+    required.discard("fs-panel--")
+    required.discard("fs-counter-pill--")
+    required.discard("fs-card--")
+    assert all("." + cls in css for cls in required), required
+    theme_tokens = []
+    for theme in THEMES:
+        match = re.search(r':root\[data-theme="' + theme + r'"\]\s*\{([^}]+)\}', css)
+        assert match is not None
+        theme_tokens.append(set(re.findall(r"--fs-[a-z-]+(?=:)", match[1])))
+    assert len(theme_tokens[0]) == 18 and all(tokens == theme_tokens[0] for tokens in theme_tokens)
+    for tier in ("lith", "meso", "neo", "axi", "requiem", "omnia"):
+        assert ".fs-tier--" + tier in css
+    for faction in (
+        "grineer",
+        "corpus",
+        "infested",
+        "corrupted",
+        "murmur",
+        "sentient",
+        "tau",
+        "default",
+    ):
+        assert ".fs-faction-dot--" + faction in css
+    for urgency in ("normal", "warn", "urgent"):
+        assert ".fs-bar-fill--" + urgency in css and ".fs-timer-text--" + urgency in css
+    for mode in ("normal", "steel", "railjack"):
+        assert ".fs-panel--" + mode in css and ".fs-counter-pill--" + mode in css
+    for feature, width in (
+        ("fissures", 1120),
+        ("normal_fissures", 720),
+        ("steel_fissures", 720),
+        ("railjack_fissures", 720),
+    ):
+        card = get_preview_card(feature)
+        assert renderer.render_width(card) == width
+        assert "fissures_vm" in card.model_dump()
+    assert renderer.render_width(get_preview_card("subscription_fissure")) == 1200
+    assert renderer.render_width(get_preview_card("weekly_report")) == 1800
