@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nonebot-plugin-aawarframe"
-version = "0.27.1"
+version = "0.28.0"
 description = "Aa 的 Warframe 助手：仅支持 QQ 官方机器人"
 readme = "README.md"
 requires-python = "==3.12.*"
@@ -49,7 +49,7 @@ include = ["nonebot_plugin_aawarframe*"]
 
 [tool.setuptools.package-data]
 nonebot_plugin_aawarframe = [
-  "assets/offline.tar.gz", "assets/riven_stats.json", "assets/ocr/*",
+  "assets/offline.tar.gz", "assets/riven_stats.json", "assets/warframe_aliases.csv", "assets/ocr/*",
   "rendering/ASSET-NOTICE.md", "rendering/starter-art.json", "rendering/weekly-art.json", "rendering/html/*.html", "rendering/html/*/*.html",
   "rendering/html/shared/*.css", "rendering/html/shared/features/*.css"
 ]
