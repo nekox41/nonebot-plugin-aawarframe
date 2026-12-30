@@ -18,8 +18,8 @@ from ..services.translation import translate_item
 from ..services.vendor_rotations import FEATURES as VENDOR_FEATURES
 from ..subscriptions.rules import FISSURE_FEATURES, fissure_rule_for_feature
 from .parsing import (
-    FISSURE_MODE_ARGUMENTS,
     FISSURE_USAGE,
+    help_command_names,
     parse_bounty_index,
     parse_fissure_mode,
     parse_market_query,
@@ -42,18 +42,6 @@ async def response(card: Card, runtime) -> Message:
     except Exception:
         logger.exception("图片渲染失败，回退文本")
         return Message(MessageSegment.text(fallback_text(card)))
-
-
-def _help_command_names(commands) -> list[str]:
-    names = []
-    for command in commands:
-        if command.feature == "fissures":
-            names.extend(
-                f"{command.name} {argument}".strip() for argument in FISSURE_MODE_ARGUMENTS.values()
-            )
-        elif command.feature not in FISSURE_FEATURES:
-            names.append(command.name)
-    return names
 
 
 async def dispatch(
@@ -83,7 +71,7 @@ async def dispatch(
             card = Card(
                 title="帮助",
                 source="命令列表",
-                command_names=_help_command_names(runtime.control.settings.commands),
+                command_names=help_command_names(runtime.control.settings.commands),
             )
         elif feature == "riven_attributes":
             if arguments.strip():
