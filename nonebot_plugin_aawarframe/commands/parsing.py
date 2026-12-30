@@ -51,6 +51,18 @@ def parse_fissure_mode(text: str) -> FissureMode:
         raise UserInputError(FISSURE_USAGE) from None
 
 
+def help_command_names(commands) -> list[str]:
+    names = []
+    for command in commands:
+        if command.feature == "fissures":
+            names.extend(
+                f"{command.name} {argument}".strip() for argument in FISSURE_MODE_ARGUMENTS.values()
+            )
+        elif command.feature not in {"steel_fissures", "railjack_fissures"}:
+            names.append(command.name)
+    return names
+
+
 def parse_market_query(text: str) -> MarketQuery:
     try:
         tokens = shlex.split(text)
