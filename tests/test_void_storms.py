@@ -83,11 +83,15 @@ async def test_missing_storm_field_is_not_reported_as_empty(worldstate):
     ).status == DataStatus.PARSE_ERROR
 
 
-def test_railjack_command_alias(monkeypatch):
+def test_railjack_is_a_mode_not_a_standalone_command():
     from nonebot_plugin_aawarframe.admin.control import DEFAULT_COMMANDS
 
     registered = DEFAULT_COMMANDS
-    assert ("九重天", set(), "railjack_fissures") in registered
+    assert ("裂缝", set(), "fissures") in registered
+    assert not any(
+        feature in {"railjack_fissures", "steel_fissures"} for _, _, feature in registered
+    )
+    assert any(feature == "steel_path" for _, _, feature in registered)
 
 
 async def test_recorded_official_void_storms(monkeypatch):
@@ -103,3 +107,28 @@ async def test_recorded_official_void_storms(monkeypatch):
     assert card.status == DataStatus.OK
     assert len(card.fissure_items) == len(snapshot.data["VoidStorms"])
     assert not card.notes
+
+
+async def test_combined_recorded_official_snapshots_read_once(monkeypatch):
+    import json
+    from pathlib import Path
+
+    fixture = Path(__file__).parent / "fixtures"
+    normal = json.loads((fixture / "worldstate-recorded.json").read_text())["data"]
+    railjack = json.loads((fixture / "voidstorms-recorded.json").read_text())["data"]
+    now = datetime.fromtimestamp(max(normal["Time"], railjack["Time"]), timezone.utc)
+    snapshot = Snapshot(
+        source="recorded",
+        fetched_at=now,
+        data={**normal, "VoidStorms": railjack["VoidStorms"]},
+    )
+    monkeypatch.setattr("nonebot_plugin_aawarframe.services.worldstate.utcnow", lambda: now)
+    provider = SimpleNamespace(fetch=AsyncMock(return_value=snapshot))
+    card = await WorldStateService(provider).query("fissures", fissure_mode="all")
+    provider.fetch.assert_awaited_once()
+    assert [(g.mode, g.count) for g in card.fissures_vm.groups] == [
+        ("normal", 12),
+        ("steel", 12),
+        ("railjack", 6),
+    ]
+    assert card.item_total == 30 and card.status == DataStatus.OK

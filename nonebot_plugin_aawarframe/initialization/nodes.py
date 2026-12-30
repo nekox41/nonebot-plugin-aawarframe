@@ -4,6 +4,51 @@
 
 import re
 
+# Exact region/mode aliases used when the localized export is older than WorldState.
+_REGION_FALLBACKS = {
+    "fornax": "熔城",
+    "perita": "佩里塔",
+    "void": "虚空",
+    "mercury": "水星",
+    "venus": "金星",
+    "earth": "地球",
+    "mars": "火星",
+    "phobos": "火卫一",
+    "deimos": "火卫二",
+    "ceres": "谷神星",
+    "jupiter": "木星",
+    "europa": "欧罗巴",
+    "saturn": "土星",
+    "uranus": "天王星",
+    "neptune": "海王星",
+    "pluto": "冥王星",
+    "eris": "阋神星",
+    "sedna": "赛德娜",
+    "lua": "月球",
+    "zariman": "扎里曼号",
+    "kuva fortress": "赤毒要塞",
+    "earth proxima": "地球比邻星域",
+    "venus proxima": "金星比邻星域",
+    "saturn proxima": "土星比邻星域",
+    "neptune proxima": "海王星比邻星域",
+    "pluto proxima": "冥王星比邻星域",
+    "veil proxima": "面纱比邻星域",
+}
+_MISSION_FALLBACKS = {
+    "harvest": "收割",
+    "mt_harvest": "收割",
+    "convoy": "护送",
+    "mt_convoy": "护送",
+}
+
+
+def region_fallback(value: str) -> str:
+    return _REGION_FALLBACKS.get(value.rsplit("/", 1)[-1].strip().casefold(), value)
+
+
+def mission_fallback(value: str) -> str:
+    return _MISSION_FALLBACKS.get(value.rsplit("/", 1)[-1].strip().casefold(), value)
+
 
 def parse_schedule(text):
     rows = {}
@@ -34,13 +79,16 @@ def prepare_nodes(existing, regions, schedule, tiers, descriptions):
         old, raw = existing.get(key, {}), regions.get(key, {})
         mission = raw.get("missionType") or old.get("missionType")
         faction = raw.get("faction", old.get("faction"))
+        name = old.get("name") or raw.get("name", key).rsplit("/", 1)[-1]
+        region = old.get("systemName") or raw.get("systemName", "").rsplit("/", 1)[-1]
+        mission_name = descriptions["mission_types"].get(
+            mission, old.get("missionName") or mission or "未知"
+        )
         result[key] = {
-            "name": old.get("name") or raw.get("name", key).rsplit("/", 1)[-1],
-            "systemName": old.get("systemName") or raw.get("systemName", "").rsplit("/", 1)[-1],
+            "name": region_fallback(name),
+            "systemName": region_fallback(region),
             "missionType": mission,
-            "missionName": descriptions["mission_types"].get(
-                mission, old.get("missionName") or mission or "未知"
-            ),
+            "missionName": mission_fallback(mission_name),
             "faction": faction,
             "factionName": descriptions["factions"].get(
                 faction, old.get("factionName") or faction or "无派系"

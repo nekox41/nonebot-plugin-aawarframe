@@ -13,7 +13,10 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from .bootstrap import get_runtime
+from .commands.parsing import parse_fissure_mode
 from .commands.router import dispatch
+from .models.errors import UserInputError
+from .subscriptions.rules import FISSURE_FEATURES
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="AAWarframe Core API", version="1", docs_url=None, redoc_url=None)
@@ -34,6 +37,8 @@ class QueryRequest(BaseModel):
     user_id: str = Field(max_length=180)
     group_id: str | None = Field(default=None, max_length=240)
     image_base64: str | None = None
+    # Explicit new-style query, separate from the legacy v1 filter arguments.
+    fissure_mode: str | None = Field(default=None, max_length=4000)
 
 
 class ClaimsRequest(BaseModel):
@@ -58,7 +63,7 @@ def pack(message) -> dict:
             if isinstance(value, bytes):
                 payload = base64.b64encode(value).decode("ascii")
             elif isinstance(value, str) and value.startswith("base64://"):
-                payload = value[len("base64://"):]
+                payload = value[len("base64://") :]
             else:
                 raise ValueError("核心只允许返回二进制或 Base64 图片，不接受本地路径")
             segments.append({"type": "image", "data_base64": payload})
@@ -70,8 +75,13 @@ def pack(message) -> dict:
             raise ValueError(f"未知核心消息类型：{kind}")
     types = {segment["type"] for segment in segments}
     message_type = (
-        "image" if types == {"image"} else "text" if types == {"text"}
-        else "mixed" if segments else "none"
+        "image"
+        if types == {"image"}
+        else "text"
+        if types == {"text"}
+        else "mixed"
+        if segments
+        else "none"
     )
     return {"message_type": message_type, "segments": segments}
 
@@ -80,21 +90,54 @@ def pack(message) -> dict:
 async def route(payload: RouteRequest):
     runtime = get_runtime()
     parsed = runtime.control.route(
-        payload.text.lstrip(), set(payload.starts), payload.user_id, payload.group_id,
+        payload.text.lstrip(),
+        set(payload.starts),
+        payload.user_id,
+        payload.group_id,
     )
     if parsed is None:
         return {"matched": False}
     feature, arguments = parsed
+    if feature == "fissures":
+        # Old v1 query callers may still use an omitted argument for normal fissures.
+        arguments = arguments or "all"
+        return {
+            "matched": True,
+            "feature": feature,
+            "arguments": arguments,
+            "fissure_mode": arguments,
+        }
+    if feature in FISSURE_FEATURES:
+        return {"matched": False}
     return {"matched": True, "feature": feature, "arguments": arguments}
+
+
+def _fissure_query_arguments(payload: QueryRequest) -> tuple[str, bool]:
+    """Return arguments and whether the old v1 filter contract is requested."""
+    if payload.fissure_mode is not None:
+        if payload.feature != "fissures":
+            raise HTTPException(400, detail="fissure_mode 仅用于 fissures 查询")
+        return payload.fissure_mode, False
+    if payload.feature not in FISSURE_FEATURES:
+        return payload.arguments, False
+    if payload.feature != "fissures" or not payload.arguments.strip():
+        return payload.arguments, True
+    try:
+        parse_fissure_mode(payload.arguments)
+    except UserInputError:
+        return payload.arguments, True
+    return payload.arguments, False
 
 
 @app.post("/v1/query")
 async def query(payload: QueryRequest):
     runtime = get_runtime()
     control = runtime.control
-    if payload.feature not in {cmd.feature for cmd in control.settings.commands}:
+    # Retired feature IDs are accepted only here, under the unified command ACL.
+    permission_feature = "fissures" if payload.feature in FISSURE_FEATURES else payload.feature
+    if permission_feature not in {cmd.feature for cmd in control.settings.commands}:
         raise HTTPException(400, detail="未知查询功能")
-    if not control.permits_feature(payload.feature, payload.user_id, payload.group_id):
+    if not control.permits_feature(permission_feature, payload.user_id, payload.group_id):
         raise HTTPException(403, detail="当前用户无权使用此功能")
     if (
         payload.group_id
@@ -114,9 +157,16 @@ async def query(payload: QueryRequest):
             raise HTTPException(413, detail="图片超过 12 MB")
     scope = (
         (payload.bot_id, payload.group_id, payload.user_id)
-        if payload.group_id is not None else None
+        if payload.group_id is not None
+        else None
     )
-    message = await dispatch(payload.feature, payload.arguments, image, subscriber=scope)
+    arguments, legacy = _fissure_query_arguments(payload)
+    if legacy:
+        message = await dispatch(
+            payload.feature, arguments, image, subscriber=scope, legacy_fissure_query=True
+        )
+    else:
+        message = await dispatch(payload.feature, arguments, image, subscriber=scope)
     return pack(message)
 
 
@@ -126,21 +176,21 @@ async def claim(payload: ClaimsRequest):
     service = runtime.subscriptions
     now = datetime.now(timezone.utc)
     # 仅取本协议当前在线 bot 的通知。消息发送权完全留在协议插件。
-    deliveries = service.store.claim_due(
-        now, set(payload.bot_ids), protocol=payload.protocol
-    )
+    deliveries = service.store.claim_due(now, set(payload.bot_ids), protocol=payload.protocol)
     result = []
     for delivery in deliveries:
         try:
             message = await service.prepare_delivery(delivery, now)
-            result.append({
-                "id": delivery.id,
-                "bot_id": delivery.bot_id,
-                "group_id": delivery.group_id,
-                "user_id": delivery.user_id,
-                "attempts": delivery.attempts,
-                **pack(message),
-            })
+            result.append(
+                {
+                    "id": delivery.id,
+                    "bot_id": delivery.bot_id,
+                    "group_id": delivery.group_id,
+                    "user_id": delivery.user_id,
+                    "attempts": delivery.attempts,
+                    **pack(message),
+                }
+            )
         except Exception as exc:
             logger.exception("订阅通知格式化失败：%s", delivery.id)
             service.store.mark_failed(delivery.id, delivery.attempts, now, type(exc).__name__)
@@ -155,7 +205,9 @@ async def acknowledge(delivery_id: int, payload: AckRequest):
         service.store.mark_sent(delivery_id, now)
     else:
         service.store.mark_failed(
-            delivery_id, service.store.delivery_attempts(delivery_id), now,
+            delivery_id,
+            service.store.delivery_attempts(delivery_id),
+            now,
             payload.error or "platform_send_failed",
         )
     return {"ok": True}

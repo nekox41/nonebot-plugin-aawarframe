@@ -1,6 +1,6 @@
 """固定的 WebUI 预览数据；不依赖机器人命令、网络请求或运行时缓存。"""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from ..models.arbitration import ArbitrationBoard, ArbitrationEntry
 from ..models.bounties import BountyDisplay, BountyReward
@@ -20,13 +20,106 @@ from ..models.riven_market import RivenListing, RivenMarketBoard
 from ..models.riven_values import RivenAttribute, RivenValuesBoard
 from ..models.trend import TrendBoard, TrendPeriod, TrendPoint
 from ..models.void_trader import TraderBoard, TraderGroup, TraderItem
+from .viewmodels import (
+    FISSURE_TIERS,
+    FissureMode,
+    FissureRowViewModel,
+    FissuresCard,
+    FissureSingleMode,
+    FissuresOverviewViewModel,
+    FissuresSingleViewModel,
+    fissure_group_view,
+    fissure_row_view,
+)
 
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)
 LATER = datetime(2026, 11, 20, 18, 0, tzinfo=timezone.utc)
 
+# Preview keys are not separate chat commands. Normal shares the fissures template.
+FISSURE_PREVIEW_MODES: dict[str, FissureMode] = {
+    "fissures": "all",
+    "normal_fissures": "normal",
+    "steel_fissures": "steel",
+    "railjack_fissures": "railjack",
+}
+
 
 def _card(title: str, **values) -> Card:
     return Card(title=title, source="AaWarframe · WebUI 固定预览数据", fetched_at=NOW, **values)
+
+
+def _sample_fissure(
+    tier: str, node: str, region: str, mission: str, faction: str, minutes: int
+) -> tuple[FissureDisplay, FissureRowViewModel]:
+    expiry = NOW + timedelta(minutes=minutes)
+    item = FissureDisplay(
+        tier=FISSURE_TIERS[tier][1],
+        tier_key=tier,
+        node=node,
+        planet=region,
+        mission=mission,
+        faction=faction,
+        remaining=f"{minutes} 分钟",
+        remaining_short=f"{minutes // 60:02d}:{minutes % 60:02d}:00"
+        if minutes >= 60
+        else f"{minutes:02d}:00",
+        expiry=expiry,
+        urgent=minutes <= 5,
+    )
+    row = fissure_row_view(item, NOW, activation=expiry - timedelta(minutes=90))
+    assert row is not None
+    return item, row
+
+
+def _preview_fissures(mode: FissureMode) -> FissuresCard:
+    # Deliberately synthetic and fixed: three urgency bands, both Tau regions,
+    # long region names, and an odd number of railjack rows for the 2+1 layout.
+    samples: dict[FissureSingleMode, list[tuple[str, str, str, str, str, int]]] = {
+        "normal": [
+            ("VoidT1", "Hepit", "虚空", "捕获", "堕落者", 6),
+            ("VoidT2", "Ares", "火星", "破坏", "克隆尼", 14),
+            ("VoidT3", "Everest", "地球", "挖掘", "克隆尼", 75),
+            ("VoidT6", "熔城", "熔城", "生存", "Tau", 24),
+        ],
+        "steel": [
+            ("VoidT1", "Ukko", "虚空", "捕获", "堕落者", 12),
+            ("VoidT4", "Hydron", "塞德娜", "防御", "克隆尼", 7),
+            ("VoidT5", "Taveuni", "赤毒要塞", "生存", "克隆尼", 42),
+            ("VoidT6", "佩里塔", "佩里塔", "歼灭", "Tau", 18),
+        ],
+        "railjack": [
+            ("VoidT1", "Sover Strait", "地球比邻星域", "前哨战", "克隆尼", 8),
+            ("VoidT2", "Bifrost Echo", "金星比邻星域", "挥发", "科普斯", 20),
+            ("VoidT4", "R-9 Cloud", "面纱比邻星域", "奥菲斯", "Sentient", 54),
+        ],
+    }
+    pairs = {
+        group_mode: [_sample_fissure(*entry) for entry in entries]
+        for group_mode, entries in samples.items()
+    }
+    groups = {
+        group_mode: fissure_group_view(group_mode, [row for _, row in entries])
+        for group_mode, entries in pairs.items()
+    }
+    if mode == "all":
+        vm = FissuresOverviewViewModel(
+            normal=groups["normal"], steel=groups["steel"], railjack=groups["railjack"]
+        )
+        items = [item for entries in pairs.values() for item, _ in entries]
+        title = "虚空裂缝"
+    else:
+        vm = FissuresSingleViewModel(mode=mode, group=groups[mode])
+        items = [item for item, _ in pairs[mode]]
+        title = groups[mode].title
+    return FissuresCard(
+        title=title,
+        source="AaWarframe · WebUI 固定预览数据",
+        fetched_at=NOW,
+        fissure_mode=mode,
+        fissure_items=items,
+        item_total=len(items),
+        fissures_vm=vm,
+    )
 
 
 def _bounty(index: int = 1, *, challenge: bool = False) -> BountyDisplay:
@@ -143,36 +236,7 @@ PREVIEW_CARDS: dict[str, Card] = {
             ),
         ],
     ),
-    "fissures": _card(
-        "虚空裂缝",
-        fissure_mode="normal",
-        item_total=2,
-        fissure_items=[
-            FissureDisplay(
-                tier="古纪",
-                tier_key="VoidT1",
-                node="Everest",
-                planet="地球",
-                mission="挖掘",
-                faction="Grineer",
-                remaining="20 分钟",
-                remaining_short="20:00",
-                expiry=LATER,
-            ),
-            FissureDisplay(
-                tier="中纪",
-                tier_key="VoidT2",
-                node="Hydron",
-                planet="塞德娜",
-                mission="防御",
-                faction="Grineer",
-                remaining="8 分钟",
-                remaining_short="08:00",
-                expiry=LATER,
-                urgent=True,
-            ),
-        ],
-    ),
+    "fissures": _preview_fissures("all"),
     "arbitration": _card(
         "仲裁排期",
         arbitration_board=ArbitrationBoard(
@@ -433,10 +497,14 @@ PREVIEW_CARDS: dict[str, Card] = {
     "commands": _card(
         "AaWarframe 命令列表",
         command_names=[
-            "/warframe cycles",
-            "/warframe fissures",
-            "/warframe market",
-            "/warframe relics",
+            "平原",
+            "裂缝",
+            "裂缝 普通",
+            "裂缝 钢铁",
+            "裂缝 九重天",
+            "钢精",
+            "wm",
+            "遗物",
         ],
     ),
     "riven_market": _card(
@@ -616,10 +684,9 @@ def get_preview_card(feature: str) -> Card:
             page_number=1,
             total_pages=12,
         )
-    elif feature in {"steel_fissures", "railjack_fissures"}:
-        card = PREVIEW_CARDS["fissures"].model_copy(deep=True)
-        card.title = "钢铁裂缝" if feature == "steel_fissures" else "九重天裂缝"
-        card.fissure_mode = "steel" if feature == "steel_fissures" else "railjack"
+    elif feature in FISSURE_PREVIEW_MODES:
+        # Keep the typed VM; validating it as the base Card would discard it.
+        return _preview_fissures(FISSURE_PREVIEW_MODES[feature])
     else:
         if feature not in PREVIEW_CARDS:
             raise KeyError(feature)

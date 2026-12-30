@@ -5,7 +5,7 @@
 from datetime import datetime, timezone
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, Field, FiniteFloat, model_validator
+from pydantic import AliasChoices, BaseModel, BeforeValidator, Field, FiniteFloat, model_validator
 
 
 def parse_date(value: Any) -> datetime:
@@ -53,10 +53,24 @@ class Invasion(BaseModel):
     defender_reward: dict | list = Field(default_factory=dict, alias="DefenderReward")
 
 
+def optional_string(value: Any) -> str | None:
+    return value if isinstance(value, str) and value.strip() else None
+
+
+OptionalString = Annotated[str | None, BeforeValidator(optional_string)]
+
+
 class TimedMission(BaseModel):
     node: str = Field(alias="Node")
     activation: WorldDate = Field(alias="Activation")
     expiry: WorldDate = Field(alias="Expiry")
+    mission_type: OptionalString = Field(default=None, alias="MissionType")
+    region_name: OptionalString = Field(
+        default=None,
+        validation_alias=AliasChoices("RegionName", "SystemName", "systemName"),
+    )
+    node_name: OptionalString = Field(default=None, alias="NodeName")
+    faction: OptionalString = Field(default=None, alias="Faction")
 
 
 class Fissure(TimedMission):
@@ -66,6 +80,26 @@ class Fissure(TimedMission):
 
 class VoidStorm(TimedMission):
     modifier: str = Field(alias="ActiveMissionTier")
+
+
+def parse_optional_activation(value: Any) -> datetime | None:
+    # A valid expiry is still sufficient for a countdown when a source omits
+    # the activation or supplies a malformed activation. No start is invented.
+    try:
+        return parse_date(value)
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+OptionalActivation = Annotated[datetime | None, BeforeValidator(parse_optional_activation)]
+
+
+class FissureQueryRecord(Fissure):
+    activation: OptionalActivation = Field(default=None, alias="Activation")
+
+
+class VoidStormQueryRecord(VoidStorm):
+    activation: OptionalActivation = Field(default=None, alias="Activation")
 
 
 class SyndicateJob(BaseModel):

@@ -18,7 +18,10 @@ from ..services.translation import translate_item
 from ..services.vendor_rotations import FEATURES as VENDOR_FEATURES
 from ..subscriptions.rules import FISSURE_FEATURES, fissure_rule_for_feature
 from .parsing import (
+    FISSURE_USAGE,
+    help_command_names,
     parse_bounty_index,
+    parse_fissure_mode,
     parse_market_query,
     parse_relic_query,
     parse_riven_market,
@@ -47,6 +50,7 @@ async def dispatch(
     image: bytes | None = None,
     *,
     subscriber: tuple[str, str, str] | None = None,
+    legacy_fissure_query: bool = False,
 ) -> Message:
     runtime = get_runtime()
     try:
@@ -67,7 +71,7 @@ async def dispatch(
             card = Card(
                 title="帮助",
                 source="命令列表",
-                command_names=[cmd.name for cmd in runtime.control.settings.commands],
+                command_names=help_command_names(runtime.control.settings.commands),
             )
         elif feature == "riven_attributes":
             if arguments.strip():
@@ -92,7 +96,8 @@ async def dispatch(
             )
         elif feature == "riven_values":
             card = runtime.riven_values.query(*parse_riven_values(arguments))
-        elif feature in FISSURE_FEATURES:
+        elif feature in FISSURE_FEATURES and legacy_fissure_query:
+            # Internal v1 API compatibility only. Public commands accept a mode, not filters.
             try:
                 rule = fissure_rule_for_feature(feature, arguments)
             except ValueError as exc:
@@ -100,6 +105,10 @@ async def dispatch(
                     f"用法：{FISSURE_FEATURES[feature]} [纪元] [任务] [地区]"
                 ) from exc
             card = filter_fissure_card(await runtime.world.query(feature), rule)
+        elif feature == "fissures":
+            card = await runtime.world.query(feature, fissure_mode=parse_fissure_mode(arguments))
+        elif feature in FISSURE_FEATURES:
+            raise UserInputError(FISSURE_USAGE)
         elif feature in BOUNTY_FEATURES:
             title = next(
                 cmd.name for cmd in runtime.control.settings.commands if cmd.feature == feature

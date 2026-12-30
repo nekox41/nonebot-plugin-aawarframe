@@ -3,12 +3,15 @@
 # Author: Aameow
 
 import asyncio
+import logging
 import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..grq import GameResourceQuery
+
+logger = logging.getLogger(__name__)
 
 
 class ACL(BaseModel):
@@ -94,8 +97,6 @@ DEFAULT_COMMANDS = [
     ("时光", set(), "temporal"),
     ("深层", set(), "deep"),
     ("裂缝", set(), "fissures"),
-    ("钢铁裂缝", set(), "steel_fissures"),
-    ("九重天", set(), "railjack_fissures"),
     ("氏族", set(), "clan"),
     ("电波", set(), "nightwave"),
     ("日历", set(), "calendar"),
@@ -154,6 +155,9 @@ class Control:
             options.pop(key, None)
         options["http_timeout"] = options.get("http_timeout", 30)
         raw["options"] = options
+        scheme, revision = registry.read_setting("command_scheme", 0)
+        if scheme < 4:
+            self._migrate_fissure_commands(raw["commands"])
         features = {cmd.feature for cmd in default.commands}
         raw["commands"] = [item for item in raw["commands"] if item["feature"] in features]
         known = {item["feature"] for item in raw["commands"]}
@@ -183,7 +187,6 @@ class Control:
                 )
             occupied.update([cmd.name, *cmd.aliases])
             raw["commands"].append(cmd.model_dump())
-        scheme, revision = registry.read_setting("command_scheme", 0)
         if scheme < 2:
             names = {cmd.feature: cmd.name for cmd in default.commands}
             for item in raw["commands"]:
@@ -198,13 +201,39 @@ class Control:
         elif scheme == 2:
             self._migrate_riven_values_name(raw["commands"])
         self.settings = Settings.model_validate(raw)
-        if scheme < 3:
+        if scheme < 4:
             self.revision = registry.write_setting(
                 "control", self.settings.model_dump(), self.revision
             )
-            registry.write_setting("command_scheme", 3, revision)
+            registry.write_setting("command_scheme", 4, revision)
         self.apply = None
         self._compile()
+
+    @staticmethod
+    def _migrate_fissure_commands(commands):
+        """A combined query must not widen the old per-mode permissions."""
+        modes = {"fissures", "steel_fissures", "railjack_fissures"}
+        previous = {item["feature"]: item for item in commands if item["feature"] in modes}
+        if not (previous.keys() - {"fissures"}):
+            return
+        normal = previous.get("fissures")
+        if normal is None:
+            normal = Command(feature="fissures", name="裂缝", enabled=False).model_dump()
+            commands.append(normal)
+
+        def signature(item):
+            acl = ACL.model_validate(item.get("acl", {}))
+            return item.get("enabled", True), {
+                key: frozenset(values) for key, values in acl.model_dump().items()
+            }
+
+        if previous.keys() != modes or any(
+            signature(item) != signature(normal) for item in previous.values()
+        ):
+            normal["enabled"] = False
+            logger.warning(
+                "旧裂缝命令的权限/启用设置不同，已停用统一裂缝命令；请在管理台核对后启用。"
+            )
 
     @staticmethod
     def _migrate_riven_values_name(commands):

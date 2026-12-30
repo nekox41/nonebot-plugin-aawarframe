@@ -19,13 +19,16 @@ from ..models.common import Card, Snapshot, utcnow
 from ..services.public_weeklies import classify, feature_key, previewable_partial
 from .charts import trend_chart
 from .market_fragments import MarketFragments
-from .viewmodels import paginate
+from .viewmodels import fissures_viewmodel_from_card, paginate
 from .weekly_cache import WeeklyImages, art_fingerprint
 
 ROOT = Path(__file__).parent
 RENDER_CACHE_VERSION = 11
 RENDER_WIDTH = 1200
 WEEKLY_WIDTH = 1800
+FISSURES_OVERVIEW_WIDTH = 1120
+FISSURES_SINGLE_WIDTH = 720
+_FISSURE_TEMPLATES = {"fissures", "steel_fissures", "railjack_fissures"}
 THEMES = frozenset({"relay", "lacuna", "slice"})
 DEFAULT_THEME = "lacuna"
 MAX_IMAGE_BYTES = 20_000_000
@@ -219,6 +222,15 @@ class CardRenderer:
         feature = self._feature_name(card)
         return f"{feature}/claude.html"
 
+    def render_width(self, card: Card) -> int:
+        """Choose the actual canvas width shared with the corresponding template."""
+        feature = self._feature_name(card)
+        if feature in _FISSURE_TEMPLATES:
+            return FISSURES_OVERVIEW_WIDTH if card.fissure_mode == "all" else FISSURES_SINGLE_WIDTH
+        if feature == "weekly_report":
+            return WEEKLY_WIDTH
+        return RENDER_WIDTH
+
     def template_context(
         self,
         card: Card,
@@ -247,6 +259,9 @@ class CardRenderer:
                 "buy": price(max(buy)) if buy else None,
             },
             "card": card,
+            "vm": fissures_viewmodel_from_card(card)
+            if self._feature_name(card) in _FISSURE_TEMPLATES
+            else None,
             "page": page or card.page_number or 1,
             "total": total or card.total_pages or 1,
             "trend_charts": [(period, trend_chart(period)) for period in card.trend_board.periods]
@@ -319,6 +334,10 @@ class CardRenderer:
                 exclude={"fetched_at", "render_cache_until"},
             )
         )
+        # Legacy single-mode Card callers have no serialized VM. Key on the
+        # actual derived display too, including the rounded countdown and progress.
+        if self._feature_name(card) in _FISSURE_TEMPLATES and "fissures_vm" not in data:
+            data["fissures_vm"] = fissures_viewmodel_from_card(card).model_dump(mode="json")
         buckets = []
         for name, deadline in self._deadlines(card):
             if public_feature or name in {"rotation", "transition"}:
@@ -369,6 +388,7 @@ class CardRenderer:
             or card.riven_values_board
             or card.page_number is not None
             or card.cycle_items
+            or card.fissure_mode
             or card.bounty_mode
             or card.archimedea_mode
             or card.nightwave_mode
@@ -478,7 +498,7 @@ class CardRenderer:
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
 
-                        width = WEEKLY_WIDTH if current_page.weekly_report else RENDER_WIDTH
+                        width = self.render_width(current_page)
                         for quality in JPEG_QUALITY_LEVELS:
                             image = await render_html(
                                 document,

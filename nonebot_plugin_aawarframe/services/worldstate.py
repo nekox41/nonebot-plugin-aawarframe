@@ -7,6 +7,7 @@ import logging
 from ..models.common import Card, DataStatus, Snapshot, utcnow
 from ..models.errors import UserInputError
 from ..providers.worldstate import WorldStateProvider
+from ..rendering.viewmodels import FissureMode
 from ..worldstate.parsers.common import ParseError
 from .archimedea import build_archimedea
 from .bounties import BOUNTY_FEATURES, build_bounties, build_bounty_summary
@@ -15,7 +16,7 @@ from .cetus import build_cetus
 from .circuit import build_circuit
 from .clan import build_clan
 from .cycles import build_cycle, build_plains
-from .fissures import build_fissures, build_void_storms
+from .fissures import build_fissures, build_fissures_view, build_void_storms
 from .nightwave import build_nightwave
 from .operations import build_invasions, build_sortie
 from .steel_path import build_steel_path
@@ -27,7 +28,13 @@ class WorldStateService:
     def __init__(self, provider: WorldStateProvider):
         self.provider = provider
 
-    async def query(self, feature: str, *, bounty_index: int | None = None) -> Card:
+    async def query(
+        self,
+        feature: str,
+        *,
+        bounty_index: int | None = None,
+        fissure_mode: FissureMode | None = None,
+    ) -> Card:
         if feature == "steel_path":
             return build_steel_path(Snapshot(data={}, source="钢铁精华固定周轮换"), utcnow())
         snapshot = await self.provider.fetch()
@@ -52,6 +59,8 @@ class WorldStateService:
             if feature == "cetus":
                 return build_cetus(snapshot, now)
             if feature == "fissures":
+                if fissure_mode is not None:
+                    return build_fissures_view(snapshot, now, mode=fissure_mode)
                 return build_fissures(snapshot, now)
             if feature == "railjack_fissures":
                 return build_void_storms(snapshot, now)

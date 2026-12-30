@@ -26,7 +26,11 @@ async def main() -> None:
     nonebot.init(driver="~none", render={"provider": "playwright", "startup": "off"})
     assert nonebot.load_plugin("nonebot_plugin_aawarframe") is not None
     from nonebot_plugin_aawarframe.models.common import Card, Section
-    from nonebot_plugin_aawarframe.rendering.preview_data import PREVIEW_CARDS, get_preview_card
+    from nonebot_plugin_aawarframe.rendering.preview_data import (
+        FISSURE_PREVIEW_MODES,
+        PREVIEW_CARDS,
+        get_preview_card,
+    )
     from nonebot_plugin_aawarframe.rendering.renderer import (
         MAX_IMAGE_BYTES,
         RENDER_WIDTH,
@@ -37,7 +41,7 @@ async def main() -> None:
     # Exercise the actual feature routing and template context, not duplicate mock markup.
     fixtures = {
         key: get_preview_card(key)
-        for key in sorted(set(PREVIEW_CARDS) | {"steel_fissures", "railjack_fissures"})
+        for key in sorted(set(PREVIEW_CARDS) | set(FISSURE_PREVIEW_MODES))
     }
     fixtures["riven_ranking"] = Card(
         title="未洗紫卡中位价排行",
@@ -102,6 +106,10 @@ async def main() -> None:
         )
         for theme in sorted(THEMES):
             for feature, card in fixtures.items():
+                # Use the same viewport as the real screenshot path (including
+                # the two fissure widths and wide public weekly poster).
+                expected_width = renderer.render_width(card)
+                await page.set_viewport_size({"width": expected_width, "height": 600})
                 doc = renderer.html(card, theme=theme)
                 await page.set_content(doc, wait_until="load")
                 await page.evaluate("document.fonts.ready")
@@ -113,13 +121,27 @@ async def main() -> None:
                         let q=el.getBoundingClientRect();
                         return q.width>0&&q.height>0&&(q.right>r.right+1||q.left<r.left-1||q.bottom>r.bottom+1)
                     }).slice(0,6).map(e=>[String(e.className),e.textContent.slice(0,45)]);
-                    return {width:root.scrollWidth,height:root.scrollHeight,over};
+                    let fissureColumnsAligned = null;
+                    if (card.classList.contains("fs-card--overview")) {
+                        const normal = card.querySelector(".fs-panel--normal .fs-row");
+                        const steel = card.querySelector(".fs-panel--steel .fs-row");
+                        const storms = card.querySelectorAll(".fs-panel--railjack .fs-list--2col .fs-row");
+                        if (normal && steel && storms.length >= 2) {
+                            const n = normal.getBoundingClientRect(), s = steel.getBoundingClientRect();
+                            const left = storms[0].getBoundingClientRect(), right = storms[1].getBoundingClientRect();
+                            const aligned = (a, b) => Math.abs(a.left-b.left) <= 1 && Math.abs(a.width-b.width) <= 1;
+                            fissureColumnsAligned = aligned(n, left) && aligned(s, right);
+                        }
+                    }
+                    return {width:root.scrollWidth,height:root.scrollHeight,over,fissureColumnsAligned};
                 }""")
-                assert geometry["width"] == RENDER_WIDTH, (theme, feature, geometry)
+                assert geometry["width"] == expected_width, (theme, feature, geometry)
                 assert not geometry["over"], (theme, feature, geometry)
+                if card.fissure_mode == "all":
+                    assert geometry["fissureColumnsAligned"] is True, (theme, feature, geometry)
                 data = await page.locator("main.card").screenshot(type="jpeg", quality=92)
                 image = Image.open(io.BytesIO(data))
-                assert image.width == RENDER_WIDTH and len(data) < MAX_IMAGE_BYTES, (
+                assert image.width == expected_width and len(data) < MAX_IMAGE_BYTES, (
                     theme,
                     feature,
                     image.size,

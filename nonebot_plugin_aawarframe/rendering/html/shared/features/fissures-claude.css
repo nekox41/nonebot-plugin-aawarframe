@@ -1,27 +1,392 @@
-/* A tier is a sleeve holding short mission tickets; alert only when urgent. */
-.fissure-summary{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px;color:var(--muted);font-size:30px}
-.fissure-summary__mode,.fissure-filter{padding:4px 13px;border-radius:var(--radius);background:var(--accent-bg);color:var(--accent-strong);font-weight:750}
-.fissure-filter{background:var(--soft);font-size:28px}.fissure-summary__count{margin-inline-start:auto}
-.fissure-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
-.fissure-column{min-width:0;display:grid;gap:14px}.fissure-wide:not(:empty){margin-top:14px}
-.fissure-columns:not(:has(.fissure-column--right .fissure-tier)),.fissure-columns:not(:has(.fissure-column--left .fissure-tier)){grid-template-columns:1fr}
-.fissure-column:not(:has(.fissure-tier)),.fissure-wide:not(:has(.fissure-tier)){display:none}
-.fissure-tier{--tier:var(--chart-secondary);border:2px solid var(--line);border-radius:var(--radius);overflow:hidden}
-.fissure-tier--VoidT2{--tier:var(--green)}.fissure-tier--VoidT3,.fissure-tier--VoidT6{--tier:var(--accent-strong)}.fissure-tier--VoidT4{--tier:var(--gold)}.fissure-tier--VoidT5{--tier:var(--red)}
-.fissure-tier__header{display:flex;align-items:center;gap:13px;padding:10px 15px;background:linear-gradient(110deg,var(--soft),var(--paper));box-shadow:inset 5px 0 var(--tier)}
-.fissure-tier__header h3{font:750 38px/1.25 var(--title-font);color:var(--ink)}
-.fissure-seal{width:36px;height:41px;display:grid;place-items:center;color:var(--paper);font:800 26px/1 var(--number-font);background:var(--tier);clip-path:polygon(50% 0,98% 25%,98% 74%,50% 100%,2% 74%,2% 25%)}
-.fissure-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(205px,.8fr);grid-template-areas:"mission time" "location time";gap:6px 10px;padding:13px 15px;border-top:1px solid var(--line);align-items:center}
-.fissure-cell{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
-.fissure-cell strong{font-size:32px;line-height:1.25;overflow-wrap:anywhere}
-.fissure-cell span{font-size:27px;color:var(--muted)}
-.fissure-cell--mission{grid-area:mission}.fissure-cell--mission strong{font-size:36px}
-.fissure-cell--location{grid-area:location}.fissure-cell--location strong{font-weight:650}
-.fissure-cell--time{grid-area:time;flex-direction:column;align-items:flex-end;text-align:right;align-self:stretch;justify-content:center;padding-left:8px;border-left:1px dashed var(--line)}
-.fissure-time__remaining{font:750 36px/1.15 var(--number-font)!important;color:var(--accent-strong)}
-.fissure-time__remaining[data-clock]{white-space:nowrap;letter-spacing:-.035em}
-.fissure-time__expiry{font-size:25px!important}
-.fissure-urgent-label{display:inline-block;font-size:24px;line-height:1.3;font-weight:700;font-style:normal;color:var(--warning);border-radius:var(--radius);background:var(--warning-bg);padding:1px 8px}
-.fissure-row--urgent{box-shadow:inset 5px 0 var(--red)}.fissure-row--urgent .fissure-time__remaining{color:var(--red)}
-.fissure-empty__mark{display:none}
-@media(max-width:800px){.fissure-columns{grid-template-columns:1fr}}
+/* Fissure-only tokens: inherit the shared theme and keep mode/tier meaning stable. */
+:root,
+:root[data-theme="lacuna"] {
+  --fs-normal:#795b22;
+  --fs-steel:#9b3d4e;
+  --fs-railjack:#26656d;
+  --fs-lith:#795237;
+  --fs-meso:#526071;
+  --fs-neo:#795b22;
+  --fs-axi:#684b89;
+  --fs-requiem:#9e3e46;
+  --fs-omnia:#21696e;
+  --fs-grineer:#826038;
+  --fs-corpus:#3f628e;
+  --fs-infested:#527148;
+  --fs-corrupted:#856427;
+  --fs-murmur:#78568a;
+  --fs-sentient:#a44b51;
+  --fs-tau:#8b5333;
+  --fs-warn:#805616;
+  --fs-urgent:var(--red);
+}
+:root[data-theme="relay"] {
+  --fs-normal:var(--gold);
+  --fs-steel:#f2a0ab;
+  --fs-railjack:#91d9e5;
+  --fs-lith:#e0b79a;
+  --fs-meso:#bac9de;
+  --fs-neo:#f2c77b;
+  --fs-axi:#c8b0f0;
+  --fs-requiem:#f0a3a0;
+  --fs-omnia:#81dfca;
+  --fs-grineer:#dbba8b;
+  --fs-corpus:#9bc6ff;
+  --fs-infested:#a7d69b;
+  --fs-corrupted:#f2c77b;
+  --fs-murmur:#cfb4ed;
+  --fs-sentient:#f0a3a0;
+  --fs-tau:#edb389;
+  --fs-warn:#f2c77b;
+  --fs-urgent:var(--red);
+}
+:root[data-theme="slice"] {
+  --fs-normal:#795317;
+  --fs-steel:#a23954;
+  --fs-railjack:#226b78;
+  --fs-lith:#83573b;
+  --fs-meso:#53647e;
+  --fs-neo:#795317;
+  --fs-axi:#5c43a3;
+  --fs-requiem:#a53646;
+  --fs-omnia:#216a59;
+  --fs-grineer:#8a5b34;
+  --fs-corpus:#435eab;
+  --fs-infested:#386c45;
+  --fs-corrupted:#795317;
+  --fs-murmur:#7351a4;
+  --fs-sentient:#a53646;
+  --fs-tau:#8b4f2c;
+  --fs-warn:#865315;
+  --fs-urgent:var(--red);
+}
+
+/* The feature owns both the screenshot frame and the card width; no page overflow. */
+body.claude-page.fs-page--overview,
+body.claude-page.fissure-page:has(.fs-card--overview) { width:1120px; }
+body.claude-page.fs-page--single,
+body.claude-page.fissure-page:has(.fs-card--single) { width:720px; }
+.fs-card {
+  --fs-mode:var(--accent-strong);
+  --fs-panel-padding:14px;
+  --fs-panel-inset:calc(var(--fs-panel-padding) + 1px);
+  box-sizing:border-box;
+  position:relative;
+  min-width:0;
+  padding:24px 27px 20px;
+  border:1px solid var(--line);
+  color:var(--ink);
+  background:var(--paper);
+  font-size:16px;
+  line-height:1.4;
+}
+.fs-card--overview { width:1120px; }
+.fs-card--single { width:720px; }
+.fs-card--normal,.fs-panel--normal,.fs-counter-pill--normal { --fs-mode:var(--fs-normal); }
+.fs-card--steel,.fs-panel--steel,.fs-counter-pill--steel { --fs-mode:var(--fs-steel); }
+.fs-card--railjack,.fs-panel--railjack,.fs-counter-pill--railjack { --fs-mode:var(--fs-railjack); }
+:root[data-theme="lacuna"] .fs-card.card {
+  box-shadow:inset 0 0 0 4px color-mix(in srgb,var(--gold) 8%,var(--paper));
+}
+:root[data-theme="relay"] .fs-card.card::before { width:320px;height:160px; }
+:root[data-theme="slice"] .fs-card.card { border-top:5px solid var(--ink); }
+
+.fs-header {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px 18px;
+  padding-bottom:14px;
+  margin-bottom:18px;
+  border-bottom:1px solid var(--line);
+  min-width:0;
+}
+.fs-header > div:first-child {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:7px 12px;
+  min-width:0;
+}
+.fs-title {
+  color:var(--ink);
+  font:800 36px/1.18 var(--title-font);
+  margin:0;
+}
+:root[data-theme="lacuna"] .fs-header { border-color:var(--gold); }
+:root[data-theme="slice"] .fs-header { border-bottom:3px solid var(--ink); }
+.fs-counters {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  flex:none;
+}
+.fs-counter-pill {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  white-space:nowrap;
+  padding:5px 11px;
+  border:1px solid color-mix(in srgb,var(--fs-mode) 40%,var(--line));
+  border-radius:999px;
+  background:color-mix(in srgb,var(--fs-mode) 9%,var(--paper));
+  color:var(--fs-mode);
+  font-size:13.5px;
+  font-weight:750;
+  font-variant-numeric:tabular-nums;
+}
+.fs-counter-pill strong { font:800 17px/1 var(--number-font); }
+:root[data-theme="slice"] .fs-counter-pill { border-radius:0; border-left:3px solid var(--fs-mode); }
+
+.fs-grid-2plus1 {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:18px;
+  align-items:start;
+}
+.fs-panel {
+  min-width:0;
+  border:1px solid var(--line);
+  border-top:3px solid var(--fs-mode);
+  border-radius:var(--radius);
+  padding:12px var(--fs-panel-padding) 14px;
+  background:color-mix(in srgb,var(--fs-mode) 3%,var(--paper));
+}
+.fs-panel--span-full { grid-column:1 / -1; }
+.fs-panel-head {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 10px;
+  margin-bottom:12px;
+  min-width:0;
+}
+.fs-panel-title {
+  font:750 23px/1.25 var(--title-font);
+  color:var(--fs-mode);
+  margin:0;
+}
+.fs-panel-badge {
+  display:inline-block;
+  padding:2px 8px;
+  border:1px solid color-mix(in srgb,var(--fs-mode) 40%,var(--line));
+  border-radius:var(--radius);
+  color:var(--fs-mode);
+  background:color-mix(in srgb,var(--fs-mode) 8%,var(--paper));
+  font-size:12px;
+  font-weight:650;
+  line-height:1.35;
+  white-space:nowrap;
+}
+.fs-list { display:grid;gap:10px;min-width:0; }
+.fs-list--2col {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px 18px;
+}
+/* Expand the spanning grid to the outer panel edges, then inset each row by
+   the same padding + 1px border used by the two panels above. This makes
+   both lower column tracks and the actual ticket widths pixel-aligned. */
+.fs-panel--span-full .fs-list--2col { margin-inline:calc(-1 * var(--fs-panel-inset)); }
+.fs-panel--span-full .fs-list--2col > * { min-width:0;margin-inline:var(--fs-panel-inset); }
+.fs-list--2col > .fs-empty { grid-column:1 / -1; }
+.fs-empty {
+  padding:18px 8px;
+  min-width:0;
+  color:var(--muted);
+  text-align:center;
+  border:1px dashed var(--line);
+  border-radius:var(--radius);
+  font-size:14px;
+  line-height:1.5;
+}
+
+.fs-row {
+  display:grid;
+  grid-template-columns:48px minmax(0,1fr) 78px;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+  padding:8px;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:var(--paper);
+}
+.fs-tier {
+  --fs-tier:var(--muted);
+  display:grid;
+  place-items:center;
+  width:48px;
+  min-height:35px;
+  padding:4px 2px;
+  border:1px solid color-mix(in srgb,var(--fs-tier) 42%,var(--line));
+  border-radius:calc(var(--radius) + 2px);
+  color:var(--fs-tier);
+  background:color-mix(in srgb,var(--fs-tier) 10%,var(--paper));
+  text-align:center;
+  font-size:13.5px;
+  font-weight:800;
+  white-space:nowrap;
+}
+.fs-tier--lith { --fs-tier:var(--fs-lith); }
+.fs-tier--meso { --fs-tier:var(--fs-meso); }
+.fs-tier--neo { --fs-tier:var(--fs-neo); }
+.fs-tier--axi { --fs-tier:var(--fs-axi); }
+.fs-tier--requiem { --fs-tier:var(--fs-requiem); }
+.fs-tier--omnia { --fs-tier:var(--fs-omnia); }
+:root[data-theme="slice"] .fs-tier { border-radius:0;border-bottom:3px solid var(--fs-tier); }
+
+.fs-main { display:grid;gap:4px;min-width:0; }
+.fs-pod {
+  display:flex;
+  align-items:stretch;
+  width:max-content;
+  max-width:100%;
+  min-width:0;
+  border:1px solid var(--line);
+  border-radius:calc(var(--radius) + 2px);
+  overflow:hidden;
+}
+.fs-pod-type,.fs-pod-region {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  min-width:0;
+  padding:5px 7px;
+  color:var(--ink);
+  font-size:13.5px;
+  font-weight:750;
+  line-height:1.2;
+  white-space:nowrap;
+}
+.fs-pod-type {
+  flex:0 1 auto;
+  border-right:1px solid var(--line);
+  background:color-mix(in srgb,var(--fs-mode) 10%,var(--paper));
+}
+.fs-pod-type > span{
+  min-width:0;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.fs-pod-icon {
+  display:inline-block;
+  flex:0 0 13.5px;
+  width:13.5px;
+  height:13.5px;
+  color:var(--fs-mode);
+}
+.fs-pod-region { flex:1 1 auto;background:var(--paper); }
+.fs-pod-region-text {
+  display:block;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.fs-tau-badge {
+  flex:none;
+  padding:2px 4px;
+  border:1px solid color-mix(in srgb,var(--fs-tau) 45%,var(--line));
+  border-radius:calc(var(--radius) / 2);
+  background:color-mix(in srgb,var(--fs-tau) 10%,var(--paper));
+  color:var(--fs-tau);
+  font:800 9px/1.1 var(--number-font);
+  letter-spacing:.03em;
+}
+:root[data-theme="slice"] .fs-pod { border-radius:0; }
+.fs-sub {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  min-width:0;
+  padding-inline:1px;
+  color:var(--muted);
+  font-size:11.5px;
+  line-height:1.35;
+  white-space:nowrap;
+}
+.fs-node-prefix {
+  flex:none;
+  color:var(--muted);
+  opacity:.8;
+  font:650 9px/1.3 "DejaVu Sans Mono",monospace;
+  letter-spacing:.07em;
+}
+.fs-node-name {
+  min-width:0;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.fs-sub-sep { flex:0 0 1px;width:1px;height:11px;background:var(--line); }
+.fs-faction { display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap; }
+.fs-faction-dot {
+  --fs-faction:var(--muted);
+  flex:0 0 5px;
+  width:5px;
+  height:5px;
+  transform:rotate(45deg);
+  background:var(--fs-faction);
+}
+.fs-faction-dot--grineer { --fs-faction:var(--fs-grineer); }
+.fs-faction-dot--corpus { --fs-faction:var(--fs-corpus); }
+.fs-faction-dot--infested { --fs-faction:var(--fs-infested); }
+.fs-faction-dot--corrupted { --fs-faction:var(--fs-corrupted); }
+.fs-faction-dot--murmur { --fs-faction:var(--fs-murmur); }
+.fs-faction-dot--sentient { --fs-faction:var(--fs-sentient); }
+.fs-faction-dot--tau { --fs-faction:var(--fs-tau); }
+.fs-faction-dot--default { --fs-faction:var(--muted); }
+
+.fs-timer-col { display:grid;gap:6px;min-width:0;text-align:right; }
+.fs-timer-text {
+  color:var(--accent-strong);
+  font:800 14px/1.15 var(--number-font);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.fs-timer-text--normal { color:var(--accent-strong); }
+.fs-timer-text--warn { color:var(--fs-warn); }
+.fs-timer-text--urgent { color:var(--fs-urgent); }
+.fs-bar-track {
+  width:100%;
+  height:4px;
+  border-radius:999px;
+  background:color-mix(in srgb,var(--line) 64%,var(--paper));
+  overflow:hidden;
+}
+.fs-bar-fill { display:block;min-width:0;max-width:100%;height:4px;border-radius:999px; }
+.fs-bar-fill--normal { background:var(--accent-strong); }
+.fs-bar-fill--warn { background:var(--fs-warn); }
+.fs-bar-fill--urgent { background:var(--fs-urgent); }
+
+/* Only genuine result/expiry notes, not a recurring explanatory banner. */
+.fs-notice,.fs-card .fissure-notice,.fs-card .notice {
+  min-width:0;
+  padding:7px 10px;
+  margin:0 0 12px;
+  background:var(--warning-bg);
+  border-left:3px solid var(--gold);
+  color:var(--warning);
+  font-size:13px;
+  line-height:1.45;
+  font-weight:650;
+}
+.fs-card .notes { margin-top:12px;padding-top:6px;border-top:1px solid var(--line); }
+.fs-card .note { font-size:13px;line-height:1.5; }
+.fs-footer {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px 14px;
+  padding-top:12px;
+  margin-top:18px;
+  border-top:1px solid var(--line);
+  color:var(--muted);
+  font-size:12px;
+}
+.fs-footer-hint { flex:1 1 auto;min-width:0;overflow-wrap:anywhere; }
+.fs-footer-brand { flex:none;font:750 13px/1.3 var(--number-font);white-space:nowrap; }
