@@ -162,3 +162,46 @@ async def test_real_runtime_preserves_legacy_settings_and_subscriptions(tmp_path
     finally:
         await runtime.close()
     assert (data / "subscriptions.sqlite3").is_file()
+
+
+def test_existing_pointer_keeps_host_interpreter_and_wiki_injection(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from nonebot_plugin_aawarframe import bootstrap
+
+    monkeypatch.chdir(tmp_path)
+    data = tmp_path / "old-data"
+    data.mkdir()
+    pointer = Path("data/aawarframe/bootstrap.json")
+    pointer.parent.mkdir(parents=True)
+    pointer.write_text(json.dumps({"data_dir": str(data)}))
+    original = pointer.read_bytes()
+    host = Config(
+        aawarframe_cache_dir=tmp_path / "unused",
+        aawarframe_ocr_python="/opt/ocr/python",
+        aawarframe_wiki_username="wiki-user",
+        aawarframe_wiki_password="secret-pw",
+        aawarframe_wiki_proxy="socks5h://127.0.0.1:40000",
+    )
+    captured = {}
+    registry = object()
+
+    def runtime(config, grq, **kwargs):
+        captured.update(config=config, grq=grq, **kwargs)
+        return SimpleNamespace(config=config)
+
+    monkeypatch.setattr(bootstrap, "_runtime", None)
+    monkeypatch.setattr(bootstrap, "get_plugin_config", lambda _: host)
+    monkeypatch.setattr(bootstrap, "ensure_offline", lambda _: None)
+    monkeypatch.setattr(bootstrap, "GameResourceQuery", lambda _: registry)
+    monkeypatch.setattr(bootstrap, "Runtime", runtime)
+    result = bootstrap.get_runtime()
+    assert result.config.aawarframe_cache_dir == data
+    assert result.config.aawarframe_ocr_python == "/opt/ocr/python"
+    assert result.config.aawarframe_render_theme == "lacuna"
+    assert captured["grq"] is registry
+    assert captured["wiki_username"] == "wiki-user"
+    assert captured["wiki_password"] == "secret-pw"
+    assert captured["wiki_proxy"] == "socks5h://127.0.0.1:40000"
+    assert pointer.read_bytes() == original
+    assert not (tmp_path / "unused").exists()
