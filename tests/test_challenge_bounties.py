@@ -85,13 +85,20 @@ async def test_new_bounty_commands_dispatch_index_and_render_errors(monkeypatch)
         query=AsyncMock(return_value=build_bounties(snapshot, now, region="hex"))
     )
     monkeypatch.setattr(
-        router, "get_runtime", lambda: SimpleNamespace(
-            world=world, renderer=renderer,
-            control=SimpleNamespace(settings=SimpleNamespace(commands=[
-                SimpleNamespace(feature=feature, name=name)
-                for name, _, feature in DEFAULT_COMMANDS
-            ])),
-        )
+        router,
+        "get_runtime",
+        lambda: SimpleNamespace(
+            world=world,
+            renderer=renderer,
+            control=SimpleNamespace(
+                settings=SimpleNamespace(
+                    commands=[
+                        SimpleNamespace(feature=feature, name=name)
+                        for name, _, feature in DEFAULT_COMMANDS
+                    ]
+                )
+            ),
+        ),
     )
     for feature in ["sanctum_bounties", "zariman_bounties", "hex_bounties"]:
         result = await router.dispatch(feature, "2")

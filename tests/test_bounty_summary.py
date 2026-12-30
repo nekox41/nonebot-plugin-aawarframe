@@ -12,8 +12,9 @@ from nonebot_plugin_aawarframe.services.bounties import build_bounties, build_bo
 def test_commands_and_aliases(monkeypatch):
     from nonebot_plugin_aawarframe.commands.control import DEFAULT_COMMANDS
 
-    registered = {key: feature for name, aliases, feature in DEFAULT_COMMANDS
-                  for key in (name, *aliases)}
+    registered = {
+        key: feature for name, aliases, feature in DEFAULT_COMMANDS for key in (name, *aliases)
+    }
     assert "夜灵" not in registered and "王境" not in registered
     assert registered["平原"] == "plains"
     assert registered["赏金"] == "bounty_summary"
