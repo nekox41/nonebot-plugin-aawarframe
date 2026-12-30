@@ -12,3 +12,5 @@
 .command-key{font-size:33px;line-height:1.25;font-weight:700;overflow-wrap:anywhere;}
 :root[data-theme=relay] .command-grid li::before{transform:none;width:7px;height:12px;background:var(--chart-secondary);}
 :root[data-theme=slice] .command-grid li::before{transform:skew(-18deg);width:8px;height:16px;}
+.claude-header:has(.command-hint){display:flex;align-items:flex-start;justify-content:space-between;gap:20px;}
+.command-hint{flex:0 1 auto;margin-inline-start:auto;margin-block-start:5px;padding-inline-start:12px;border-inline-start:2px solid var(--line);color:var(--muted);font-size:clamp(20px,2vw,25px);font-weight:600;line-height:1.35;overflow-wrap:anywhere;text-align:end;}

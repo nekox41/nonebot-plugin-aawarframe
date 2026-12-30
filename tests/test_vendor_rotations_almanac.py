@@ -207,7 +207,17 @@ async def test_dispatch_and_source_failure(monkeypatch):
             raise ConnectionError()
 
     service = WeeklyReport(Bad(), V(), now=lambda: NOW)
-    runtime = SimpleNamespace(weekly_report=service, vendors=V())
+    runtime = SimpleNamespace(
+        weekly_report=service,
+        vendors=V(),
+        control=SimpleNamespace(
+            settings=SimpleNamespace(
+                commands=[
+                    SimpleNamespace(feature="tenet_exchange", name="信条"),
+                ]
+            )
+        ),
+    )
     monkeypatch.setattr(router, "get_runtime", lambda: runtime)
 
     async def accept(c, r):
@@ -217,7 +227,7 @@ async def test_dispatch_and_source_failure(monkeypatch):
     card = await router.dispatch("weekly_report")
     assert "Forma" in card.text() and "10 苦栓" in card.text()
     assert card.sections[0].notes == ["本周数据暂缺。"]
-    assert "用法" in str(await router.dispatch("tenet_exchange", "额外"))
+    assert (await router.dispatch("tenet_exchange", "额外")).extract_plain_text() == "用法：信条"
     assert (await router.dispatch("acrithis_shop")).title == "acrithis_shop"
 
 

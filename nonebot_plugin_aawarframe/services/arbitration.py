@@ -81,7 +81,7 @@ class ArbitrationService:
             board.current = True
         elif feature == "today_arbitration":
             if argument.strip():
-                raise UserInputError("今日仲裁不接受参数。")
+                raise UserInputError("用法：仲裁 今日")
             title = "今日仲裁"
             day = now.astimezone(BEIJING).replace(hour=0, minute=0, second=0, microsecond=0)
             start, end = int(day.timestamp()), int((day + timedelta(days=1)).timestamp())
@@ -93,7 +93,7 @@ class ArbitrationService:
         else:
             if feature == "efficient_arbitration":
                 if argument.strip():
-                    raise UserInputError("高效仲裁不接受参数。")
+                    raise UserInputError("用法：仲裁 高效")
                 title = "高效仲裁"
 
                 def predicate(node):
@@ -115,7 +115,9 @@ class ArbitrationService:
                 if query in synonyms:
                     matches = {synonyms[query]}
                 if not matches:
-                    raise UserInputError("未找到此任务类型，例如：仲裁 生存、仲裁 防御、仲裁 中断。")
+                    raise UserInputError(
+                        "未找到此任务类型。用法：仲裁 / 仲裁 今日 / 仲裁 高效 / 仲裁 任务类型（如 生存、防御、中断）。"
+                    )
                 title = "仲裁 · " + query
 
                 def predicate(node):

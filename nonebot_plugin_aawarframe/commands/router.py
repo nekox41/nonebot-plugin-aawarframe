@@ -17,9 +17,10 @@ from ..services.public_weeklies import PUBLIC_WEEKLY_FEATURES, classify
 from ..services.translation import translate_item
 from ..services.vendor_rotations import FEATURES as VENDOR_FEATURES
 from ..subscriptions.rules import FISSURE_FEATURES, fissure_rule_for_feature
+from .help import command_help
 from .parsing import (
     FISSURE_USAGE,
-    help_command_names,
+    arbitration_query,
     parse_bounty_index,
     parse_fissure_mode,
     parse_market_query,
@@ -30,6 +31,7 @@ from .parsing import (
     parse_riven_values,
     parse_trend_query,
     parse_wiki_query,
+    riven_ranking_mode,
 )
 
 logger = logging.getLogger(__name__)
@@ -66,13 +68,7 @@ async def dispatch(
                 raise UserInputError("请附上或引用一张紫卡图片。")
             card = await runtime.riven_analysis.query(image, arguments)
         elif feature == "help":
-            if arguments.strip():
-                raise UserInputError("用法：帮助")
-            card = Card(
-                title="帮助",
-                source="命令列表",
-                command_names=help_command_names(runtime.control.settings.commands),
-            )
+            card = command_help(runtime.control.settings.commands, arguments)
         elif feature == "riven_attributes":
             if arguments.strip():
                 raise UserInputError("用法：词条")
@@ -84,16 +80,18 @@ async def dispatch(
                     for a in attributes().values()
                 ],
             )
-        elif feature == "riven_ranking" and any(
-            token != "热度" and not (token.isascii() and token.isdecimal())
-            for token in arguments.split()
-        ):
-            card = await runtime.rivens.statistics(parse_riven_statistics_query(arguments))
         elif feature in {"riven_ranking", "rolled_riven_ranking"}:
-            page, sort_by = parse_riven_ranking(arguments)
-            card = await runtime.rivens.ranking(
-                page, sort_by, rerolled=feature == "rolled_riven_ranking"
+            rolled, query = (
+                riven_ranking_mode(arguments) if feature == "riven_ranking" else (True, arguments)
             )
+            if not rolled and any(
+                token != "热度" and not (token.isascii() and token.isdecimal())
+                for token in query.split()
+            ):
+                card = await runtime.rivens.statistics(parse_riven_statistics_query(query))
+            else:
+                page, sort_by = parse_riven_ranking(query)
+                card = await runtime.rivens.ranking(page, sort_by, rerolled=rolled)
         elif feature == "riven_values":
             card = runtime.riven_values.query(*parse_riven_values(arguments))
         elif feature in FISSURE_FEATURES and legacy_fissure_query:
@@ -126,7 +124,10 @@ async def dispatch(
             result = await runtime.wiki.search(parse_wiki_query(arguments))
             return Message(MessageSegment.text(wiki_text(result)))
         elif feature in {"arbitration", "today_arbitration", "efficient_arbitration"}:
-            card = runtime.arbitration.query(feature, arguments)
+            query = (
+                arbitration_query(arguments) if feature == "arbitration" else (feature, arguments)
+            )
+            card = runtime.arbitration.query(*query)
         elif feature == "weekly_report":
             if arguments.strip():
                 raise UserInputError("用法：周报")
@@ -140,7 +141,10 @@ async def dispatch(
             return message
         elif feature in VENDOR_FEATURES:
             if arguments.strip():
-                raise UserInputError(f"用法：{VENDOR_FEATURES[feature]}")
+                name = next(
+                    c.name for c in runtime.control.settings.commands if c.feature == feature
+                )
+                raise UserInputError(f"用法：{name}")
             card = await runtime.vendors.query(feature)
         elif feature == "void_trader":
             if arguments.strip():

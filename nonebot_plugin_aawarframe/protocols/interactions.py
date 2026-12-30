@@ -7,7 +7,13 @@ import time
 from dataclasses import dataclass
 from typing import Literal
 
-from ..commands.parsing import FISSURE_MODE_ARGUMENTS, parse_fissure_mode, parse_riven_ranking
+from ..commands.parsing import (
+    ARBITRATION_MODES,
+    FISSURE_MODE_ARGUMENTS,
+    parse_fissure_mode,
+    parse_riven_ranking,
+    riven_ranking_mode,
+)
 from ..models.errors import UserInputError
 from ..subscriptions.rules import FISSURE_MODES, describe, parse_rule
 from .message import Message, MessageSegment
@@ -146,35 +152,29 @@ def interaction_buttons(runtime, bot_id, group_id, user_id, feature, arguments, 
                 preview("订阅" + FISSURE_MODE_ARGUMENTS[target], rule)
     elif feature == "plains" and not arguments:
         preview("夜灵提醒", "夜灵")
-    elif feature in {"arbitration", "today_arbitration", "efficient_arbitration"}:
-        for label, target in (
-            ("当前仲裁", "arbitration"),
-            ("今日仲裁", "today_arbitration"),
-            ("高效仲裁", "efficient_arbitration"),
-        ):
-            if target != feature:
-                query(label, target)
+    elif feature == "arbitration":
+        for mode in ("", *ARBITRATION_MODES):
+            if mode != arguments.strip():
+                query(mode or "当前", feature, mode)
         preview("订阅仲裁", "仲裁")
     elif feature in {"market", "trend"} and arguments.strip():
         query("成交趋势", "trend", arguments) if feature == "market" else query(
             "市场挂单", "market", arguments
         )
-    elif feature in {"riven_ranking", "rolled_riven_ranking"}:
+    elif feature == "riven_ranking":
+        rolled, ranking_args = riven_ranking_mode(arguments)
         try:
-            page, order = parse_riven_ranking(arguments)
+            page, order = parse_riven_ranking(ranking_args)
         except UserInputError:
             return None
+        prefix = "已洗 " if rolled else ""
         suffix = " 热度" if order == "popularity" else ""
         if page > 1:
-            query("上一页", feature, f"{page - 1}{suffix}")
+            query("上一页", feature, f"{prefix}{page - 1}{suffix}")
         if page < 999999:
-            query("下一页", feature, f"{page + 1}{suffix}")
-        query("按价格" if suffix else "按热度", feature, "1" if suffix else "1 热度")
-        query(
-            "未洗" if feature == "rolled_riven_ranking" else "已洗",
-            "riven_ranking" if feature == "rolled_riven_ranking" else "rolled_riven_ranking",
-            "1" + suffix,
-        )
+            query("下一页", feature, f"{prefix}{page + 1}{suffix}")
+        query("按价格" if suffix else "按热度", feature, prefix + ("1" if suffix else "1 热度"))
+        query("未洗" if rolled else "已洗", feature, ("1" if rolled else "已洗 1") + suffix)
     elif feature in {
         "bounty_summary",
         "bounties",

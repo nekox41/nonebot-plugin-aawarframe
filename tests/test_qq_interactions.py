@@ -189,3 +189,40 @@ async def test_fissure_mode_callback_keeps_new_query_scope(monkeypatch):
     )
     bot.put_interaction.assert_awaited_once_with(interaction_id="id", code=0)
     assert reply.await_args.kwargs["feature"] == "fissures"
+
+
+@pytest.mark.parametrize(
+    ("feature", "arguments", "expected"),
+    [
+        ("arbitration", "今日", {"当前": "", "高效": "高效"}),
+        (
+            "riven_ranking",
+            "已洗 2 热度",
+            {
+                "上一页": "已洗 1 热度",
+                "下一页": "已洗 3 热度",
+                "按价格": "已洗 1",
+                "未洗": "1 热度",
+            },
+        ),
+        ("riven_ranking", "", {"下一页": "2", "按热度": "1 热度", "已洗": "已洗 1"}),
+    ],
+)
+def test_consolidated_query_buttons_use_only_primary_feature(
+    monkeypatch, feature, arguments, expected
+):
+    monkeypatch.setattr(mod, "actions", mod.ActionStore())
+    board = mod.interaction_buttons(
+        runtime(), "bot", "qq-group:group", "user", feature, arguments, app_id="app"
+    )
+    buttons = {
+        b.render_data.label: mod.actions.actions[b.action.data]
+        for row in board.content.rows
+        for b in row.buttons
+    }
+    assert {name: a.arguments for name, a in buttons.items() if a.kind == "query"} == expected
+    assert all(a.feature == feature for a in buttons.values() if a.kind == "query")
+    if feature == "arbitration":
+        assert (
+            buttons["订阅仲裁"].feature == "subscribe" and buttons["订阅仲裁"].arguments == "仲裁"
+        )

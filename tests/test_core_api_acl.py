@@ -72,3 +72,29 @@ async def test_query_enforces_global_acl_command_acl_and_group_state(monkeypatch
     dispatch.assert_awaited_once_with(
         "help", "", None, subscriber=("bot", "qq-group:group", "allowed")
     )
+
+
+@pytest.mark.parametrize(
+    ("legacy", "owner"),
+    [
+        ("today_arbitration", "arbitration"),
+        ("efficient_arbitration", "arbitration"),
+        ("rolled_riven_ranking", "riven_ranking"),
+    ],
+)
+async def test_internal_modes_still_work_but_require_owner_access(monkeypatch, legacy, owner):
+    control = Control()
+    dispatch = AsyncMock(return_value=Message(MessageSegment.text("ok")))
+    monkeypatch.setattr(api, "get_runtime", lambda: SimpleNamespace(control=control))
+    monkeypatch.setattr(api, "dispatch", dispatch)
+    command = next(c for c in control.settings.commands if c.feature == owner)
+    command.acl.allow_users = ["allowed"]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app), base_url="http://core"
+    ) as client:
+        query = {"feature": legacy, "bot_id": "bot", "user_id": "other"}
+        assert (await client.post("/v1/query", json=query)).status_code == 403
+        assert (
+            await client.post("/v1/query", json={**query, "user_id": "allowed"})
+        ).status_code == 200
+    dispatch.assert_awaited_once_with(legacy, "", None, subscriber=None)

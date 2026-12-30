@@ -134,7 +134,12 @@ async def query(payload: QueryRequest):
     runtime = get_runtime()
     control = runtime.control
     # Retired feature IDs are accepted only here, under the unified command ACL.
-    permission_feature = "fissures" if payload.feature in FISSURE_FEATURES else payload.feature
+    permission_feature = {
+        **dict.fromkeys(FISSURE_FEATURES, "fissures"),
+        "today_arbitration": "arbitration",
+        "efficient_arbitration": "arbitration",
+        "rolled_riven_ranking": "riven_ranking",
+    }.get(payload.feature, payload.feature)
     if permission_feature not in {cmd.feature for cmd in control.settings.commands}:
         raise HTTPException(400, detail="未知查询功能")
     if not control.permits_feature(permission_feature, payload.user_id, payload.group_id):

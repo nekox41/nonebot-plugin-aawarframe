@@ -40,7 +40,7 @@ class RivenService:
         *,
         rerolled: bool = False,
     ) -> Card:
-        command = "zk已洗" if rerolled else "zk"
+        command = "紫卡排行 已洗" if rerolled else "紫卡排行"
         state = "已洗" if rerolled else "未洗"
         if page < 1:
             raise UserInputError(f"页码必须是正整数，例如：{command} 2。")

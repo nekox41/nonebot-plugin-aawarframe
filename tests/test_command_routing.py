@@ -3,7 +3,8 @@
 import pytest
 
 from nonebot_plugin_aawarframe.commands.control import Control
-from nonebot_plugin_aawarframe.commands.parsing import help_command_names, parse_fissure_mode
+from nonebot_plugin_aawarframe.commands.help import command_help
+from nonebot_plugin_aawarframe.commands.parsing import parse_fissure_mode
 from nonebot_plugin_aawarframe.models.errors import UserInputError
 
 
@@ -115,8 +116,9 @@ def test_help_uses_customized_fissure_command_name_and_preserves_other_commands(
     control = make_control()
     command = next(item for item in control.settings.commands if item.feature == "fissures")
     command.name = "裂隙"
-    names = help_command_names(control.settings.commands)
-    assert all(name in names for name in ("裂隙", "裂隙 普通", "裂隙 钢铁", "裂隙 九重天", "钢精"))
+    names = command_help(control.settings.commands, "").command_names
+    assert "裂隙" in names and "钢精" in names
+    assert not any(name.startswith("裂隙 ") for name in names)
     assert "钢铁裂缝" not in names and "九重天" not in names
 
 
@@ -129,3 +131,36 @@ def test_control_has_only_defaults_and_no_management_operations():
         assert not hasattr(control, name)
     assert all(command.enabled for command in control.settings.commands)
     assert all(not any(command.acl.model_dump().values()) for command in control.settings.commands)
+
+
+@pytest.mark.parametrize("prefix", ["", "/"])
+def test_new_consolidated_query_routes_only(prefix):
+    control = Control()
+    starts = {prefix}
+    for old in (
+        "信条兑换",
+        "信条武器",
+        "终幕兑换",
+        "终幕武器",
+        "言录使商店",
+        "今日仲裁",
+        "高效仲裁",
+        "zk",
+        "zk已洗",
+    ):
+        assert control.route(prefix + old, starts, "u") is None
+        assert control.route(prefix + old + " 参数", starts, "u") is None
+    for text, expected in (
+        ("信条", ("tenet_exchange", "")),
+        ("终幕", ("coda_exchange", "")),
+        ("言录使", ("acrithis_shop", "")),
+        ("仲裁", ("arbitration", "")),
+        ("仲裁 今日", ("arbitration", "今日")),
+        ("仲裁 高效", ("arbitration", "高效")),
+        ("订阅 仲裁", ("subscribe", "仲裁")),
+        ("紫卡排行 已洗 2 热度", ("riven_ranking", "已洗 2 热度")),
+        ("帮助 裂缝", ("help", "裂缝")),
+    ):
+        assert control.route(prefix + text, starts, "u") == expected
+    assert control.route("仲裁 今日", {"/"}, "u") is None
+    assert control.route("/仲裁 今日", {""}, "u") is None
