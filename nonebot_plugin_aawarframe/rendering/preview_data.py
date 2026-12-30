@@ -497,10 +497,14 @@ PREVIEW_CARDS: dict[str, Card] = {
     "commands": _card(
         "AaWarframe 命令列表",
         command_names=[
-            "/warframe cycles",
-            "/warframe fissures",
-            "/warframe market",
-            "/warframe relics",
+            "平原",
+            "裂缝",
+            "裂缝 普通",
+            "裂缝 钢铁",
+            "裂缝 九重天",
+            "钢精",
+            "wm",
+            "遗物",
         ],
     ),
     "riven_market": _card(
