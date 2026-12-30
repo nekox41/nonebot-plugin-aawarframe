@@ -110,29 +110,82 @@ async def test_callback_rechecks_permission(monkeypatch):
     reply.assert_not_awaited()
 
 
-def test_fissure_picker_preserves_scope_filters_and_subscription(monkeypatch):
+@pytest.mark.parametrize(
+    ("argument", "expected_count", "expected_modes", "expected_rules"),
+    [
+        ("", 6, {"普通", "钢铁", "九重天"}, {"裂缝", "钢铁裂缝", "九重天"}),
+        ("普通", 4, {"", "钢铁", "九重天"}, {"裂缝"}),
+        ("STEEL", 4, {"", "普通", "九重天"}, {"钢铁裂缝"}),
+        ("九重天", 4, {"", "普通", "钢铁"}, {"九重天"}),
+    ],
+)
+def test_fissure_mode_buttons_and_subscription_rules(
+    monkeypatch, argument, expected_count, expected_modes, expected_rules
+):
     monkeypatch.setattr(mod, "actions", mod.ActionStore())
     rt = runtime()
     scope = ("app", "bot", "qq-group:group", "user")
     keyboard = mod.interaction_buttons(
-        rt, "bot", "qq-group:group", "user", "fissures", "古纪 地球 捕获", app_id="app"
+        rt, "bot", "qq-group:group", "user", "fissures", argument, app_id="app"
     )
     buttons = [button for row in keyboard.content.rows for button in row.buttons]
-    tokens = {button.render_data.label: button.action.data for button in buttons}
-    assert mod.actions.actions[tokens["钢铁裂缝"]].arguments == "古纪 捕获 地球"
-    assert mod.actions.actions[tokens["订阅"]].arguments == "裂缝 古纪 捕获 地球"
-    picker = mod.actions.actions[tokens["筛任务"]]
-    assert picker.kind == "picker"
-    label, menu = mod.fissure_picker(rt, scope, picker.feature, picker.arguments)
-    assert label == "任务"
-    assert len(menu.content.rows) <= 5
-    choices = [button for row in menu.content.rows for button in row.buttons]
-    clear = next(button for button in choices if button.render_data.label == "不限任务")
-    assert mod.actions.actions[clear.action.data].arguments == "古纪 地球"
-    next_page = next(button for button in choices if button.render_data.label == "下一页")
-    action = mod.actions.actions[next_page.action.data]
-    _, menu = mod.fissure_picker(rt, scope, action.feature, action.arguments)
-    assert len(menu.content.rows) <= 5
-    assert any(
-        button.render_data.label == "上一页" for row in menu.content.rows for button in row.buttons
+    actions = [mod.actions.actions[button.action.data] for button in buttons]
+    assert len(actions) == expected_count
+    assert all(action.scope == scope for action in actions)
+    assert {a.arguments for a in actions if a.kind == "query"} == expected_modes
+    assert all(a.feature == "fissures" for a in actions if a.kind == "query")
+    assert {a.arguments for a in actions if a.kind == "preview"} == expected_rules
+    assert all(a.feature == "subscribe" for a in actions if a.kind == "preview")
+
+
+def test_fissure_buttons_do_not_create_old_queries_or_unauthorized_subscriptions(monkeypatch):
+    monkeypatch.setattr(mod, "actions", mod.ActionStore())
+    rt = runtime()
+    assert (
+        mod.interaction_buttons(
+            rt, "bot", "qq-group:group", "user", "fissures", "古纪 地球 捕获", app_id="app"
+        )
+        is None
     )
+    for feature in ("steel_fissures", "railjack_fissures"):
+        assert (
+            mod.interaction_buttons(rt, "bot", "qq-group:group", "user", feature, "", app_id="app")
+            is None
+        )
+    keyboard = mod.interaction_buttons(rt, "bot", None, "user", "fissures", "", app_id="app")
+    assert sum(len(row.buttons) for row in keyboard.content.rows) == 3
+    rt.control.permits_feature = lambda feature, user, group: feature != "subscribe"
+    keyboard = mod.interaction_buttons(
+        rt, "bot", "qq-group:group", "user", "fissures", "", app_id="app"
+    )
+    assert sum(len(row.buttons) for row in keyboard.content.rows) == 3
+    rt.control.permits_feature = lambda *args: False
+    assert (
+        mod.interaction_buttons(rt, "bot", "qq-group:group", "user", "fissures", "", app_id="app")
+        is None
+    )
+
+
+async def test_fissure_mode_callback_keeps_new_query_scope(monkeypatch):
+    from nonebot_plugin_aawarframe.commands import router
+    from nonebot_plugin_aawarframe.protocols.message import Message, MessageSegment
+
+    monkeypatch.setattr(mod, "actions", mod.ActionStore())
+    rt = runtime()
+    board = mod.interaction_buttons(
+        rt, "bot", "qq-group:group", "user", "fissures", "", app_id="app"
+    )
+    tokens = {b.render_data.label: b.action.data for row in board.content.rows for b in row.buttons}
+    dispatch = AsyncMock(return_value=Message(MessageSegment.image(b"jpeg")))
+    monkeypatch.setattr(router, "dispatch", dispatch)
+    monkeypatch.setattr(mod, "send_interaction_buttons", AsyncMock(return_value=True))
+    bot = SimpleNamespace(
+        self_id="bot", bot_info=SimpleNamespace(id="app"), put_interaction=AsyncMock()
+    )
+    reply = AsyncMock()
+    await mod.handle_interaction(bot, event(tokens["钢铁"]), rt, reply)
+    dispatch.assert_awaited_once_with(
+        "fissures", "钢铁", subscriber=("bot", "qq-group:group", "user")
+    )
+    bot.put_interaction.assert_awaited_once_with(interaction_id="id", code=0)
+    assert reply.await_args.kwargs["feature"] == "fissures"
