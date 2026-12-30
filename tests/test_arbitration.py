@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
-
 from nonebot_plugin_aawarframe.initialization.nodes import parse_schedule
 from nonebot_plugin_aawarframe.localization.resources import raw_mapping
 from nonebot_plugin_aawarframe.models.errors import UserInputError
@@ -46,7 +45,7 @@ def test_filtered_and_s_tier_are_next_ten(service):
     assert len(survival) == 10 and all(r.mission == "生存" and r.time > NOW for r in survival)
     efficient = service.query("efficient_arbitration", now=NOW).arbitration_board.entries
     assert len(efficient) == 10 and all(
-        r.grade == "S" and (r.vitus_per_hour is None or r.vitus_per_hour > 0) for r in efficient
+        r.grade == "S" and r.vitus_per_hour is not None and r.vitus_per_hour > 0 for r in efficient
     )
     with pytest.raises(UserInputError):
         service.query("arbitration", "不存在的类型", NOW)
@@ -54,30 +53,15 @@ def test_filtered_and_s_tier_are_next_ten(service):
         service.query("today_arbitration", "参数", NOW)
 
 
-def test_overrides_survive_reload_and_change_s_filter(service):
-    key = next(
-        key
-        for key, node in service.nodes.items()
-        if (node.get("arbitration") or {}).get("grade") == "S" and key not in service.rankings
-    )
-    service.save_node(key, "F", 2.5)
-    assert all(
-        r.node_id != key
-        for r in service.query("efficient_arbitration", now=NOW).arbitration_board.entries
-    )
+def test_legacy_manual_records_are_not_used_or_deleted(service):
+    legacy = service.path.with_name("arbitration_overrides.json")
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    contents = '{"ClanNode3":{"grade":"S","vitus_per_minute":10}}'
+    legacy.write_text(contents)
     again = ArbitrationService(service.grq, service.path.parents[1])
-    row = next(n for n in again.list_nodes() if n["id"] == key)
-    assert row["arbitration"] == {
-        "grade": "F",
-        "vitus_per_minute": 2.5,
-        "vitus_per_hour": 150.0,
-        "rating_source": "manual",
-    }
-    with pytest.raises(ValueError):
-        service.save_node(key, "S", float("nan"))
-    outside = next(k for k, n in service.nodes.items() if n["arbitration"] is None)
-    with pytest.raises(ValueError):
-        service.save_node(outside, "S", 1)
+    assert again.stats_for("ClanNode3")["grade"] == "F"
+    assert again.stats_for("ClanNode3")["vitus_per_hour"] is None
+    assert legacy.read_text() == contents
 
 
 def test_schedule_rejects_gaps_and_duplicates():
@@ -87,41 +71,59 @@ def test_schedule_rejects_gaps_and_duplicates():
         parse_schedule("3600,SolNode1\n3600,SolNode2")
 
 
-def test_public_snapshot_exact_rate_and_legacy_fallback(service):
-    expected = {
-        "SolNode711": 1745.2,
-        "ClanNode14": 1588.5,
-        "SolNode405": 1565.5,
-        "SolNode409": 1557.6,
-        "SolNode94": 1507.6,
-        "ClanNode23": 1400.0,
-        "ClanNode1": 1390.3,
-        "ClanNode13": 1348.6,
-        "ClanNode17": 1310.3,
-    }
-    for key, rate in expected.items():
+def test_public_snapshot_exact_rate_and_unmeasured_fallback(service):
+    from nonebot_plugin_aawarframe.initialization.arbitration_rankings import BUILTIN
+
+    assert len(BUILTIN) == 80
+    assert len(service.rankings) == 80
+    assert len(service.list_nodes()) == 88
+    for key, ranking in BUILTIN.items():
         assert service.stats_for(key) == {
-            "grade": "S",
-            "vitus_per_hour": rate,
-            "vitus_per_minute": rate / 60,
+            "grade": ranking.grade,
+            "vitus_per_hour": ranking.vitus_per_hour,
+            "vitus_per_minute": ranking.vitus_per_hour / 60,
             "rating_source": "https://arbi.wf.wiki/leaderboard",
             "observed_on": "2026-12-30",
         }
-    legacy = next(
+    assert service.stats_for("SolNode711")["vitus_per_hour"] == 1745.2
+    assert service.stats_for("SolNode43")["grade"] == "F"
+    assert service.stats_for("SolNode43")["vitus_per_hour"] == 468.1
+    missing = {
+        "ClanNode3",
+        "ClanNode7",
+        "SolNode101",
+        "SolNode16",
+        "SolNode232",
+        "SolNode233",
+        "SolNode309",
+        "SolNode6",
+    }
+    assert {
         key
         for key, node in service.nodes.items()
-        if node.get("arbitration") and key not in expected
-    )
-    assert service.stats_for(legacy)["rating_source"] == "legacy"
-    assert service.stats_for(legacy)["vitus_per_hour"] is None
-    service.save_node("SolNode711", "F", 1)
-    assert service.stats_for("SolNode711")["grade"] == "S"
+        if node.get("arbitration") is not None and key not in service.rankings
+    } == missing
+    for key in missing:
+        assert service.stats_for(key) == {
+            "grade": "F",
+            "vitus_per_minute": None,
+            "vitus_per_hour": None,
+            "rating_source": "unmeasured",
+        }
+
+
+def test_mirror_defense_is_distinct_from_regular_defense(service):
+    entries = service.query("arbitration", "镜像防御", NOW).arbitration_board.entries
+    assert entries and all(e.mission == "镜像防御" for e in entries)
+    assert {e.node_id for e in entries} <= {"SolNode450", "SolNode719"}
+    regular = service.query("arbitration", "防御", NOW).arbitration_board.entries
+    assert regular and all(e.mission == "防御" for e in regular)
 
 
 def test_sanitized_snapshot_import_rejects_mismatched_mission(service):
-    from nonebot_plugin_aawarframe.services.arbitration_rankings import SOURCE, read_rankings
+    from nonebot_plugin_aawarframe.initialization.arbitration_rankings import SOURCE, read_rankings
 
-    path = service.path.with_name("arbitration_rankings.json")
+    path = service.path
     path.parent.mkdir(parents=True, exist_ok=True)
     snapshot = {
         "source": SOURCE,

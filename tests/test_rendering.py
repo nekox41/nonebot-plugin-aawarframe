@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
 from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
 from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, Section
@@ -303,7 +302,6 @@ async def test_render_cache_uses_stable_data_and_ten_second_time_buckets(monkeyp
     from datetime import datetime, timedelta, timezone
 
     import nonebot_plugin_htmlrender
-
     from nonebot_plugin_aawarframe.models.common import CycleDisplay
     from nonebot_plugin_aawarframe.services.cycles import remaining_clock
 
@@ -970,7 +968,7 @@ def test_claude_arbitration_schedule_sorts_entries_and_formats_metrics():
     assert "12-09" in html and "20:00" in html and "21:00" in html
 
 
-def test_arbitration_rankings_show_exact_hourly_rate_and_unknown_legacy():
+def test_arbitration_rankings_show_exact_hourly_rate_and_unmeasured():
     renderer = CardRenderer()
     start = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
     confirmed = _claude_arbitration_entry("SolNode711", "Terrorem", start, grade="S")
@@ -978,7 +976,7 @@ def test_arbitration_rankings_show_exact_hourly_rate_and_unknown_legacy():
     confirmed.rating_source = "https://arbi.wf.wiki/leaderboard"
     legacy = _claude_arbitration_entry("SolNode1", "旧节点", start, grade="F")
     legacy.vitus_per_hour = None
-    legacy.rating_source = "legacy"
+    legacy.rating_source = "unmeasured"
     card = Card(
         title="仲裁",
         source="fixture",
@@ -989,7 +987,9 @@ def test_arbitration_rankings_show_exact_hourly_rate_and_unknown_legacy():
         context["theme"] = theme
         html = renderer.environment.get_template("arbitration/claude.html").render(**context)
         assert "1745.2" in html and "期望生息 / 时" in html
-        assert 'F<small class="grade-badge__source">旧</small>' in html and "— <small" in html
+        assert (
+            'F<small class="grade-badge__source">未实测</small>' in html and "未知 <small" in html
+        )
         assert "1745.2" in card.text()
 
 

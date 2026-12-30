@@ -1,74 +1,49 @@
-# Desc: 查询仲裁排期并维护节点评级与生息精华记录。
+# Desc: 查询仲裁排期与经核实的节点评级、生息效率。
 # Date: 2026-11-14
 # Author: Aameow
 
 import bisect
 import gzip
-import json
 import math
-import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from ..initialization.arbitration_rankings import mirror_defense_name, ranking_stats, read_rankings
 from ..initialization.nodes import parse_schedule
 from ..localization.resources import ASSETS
 from ..models.arbitration import ArbitrationBoard, ArbitrationEntry
 from ..models.common import Card, utcnow
 from ..models.errors import UserInputError
-from .arbitration_rankings import SOURCE, read_rankings
 
 BEIJING = timezone(timedelta(hours=8))
 
 
 class ArbitrationService:
     def __init__(self, grq, directory):
-        self.lock = threading.RLock()
-        self.path = Path(directory) / "mappings/arbitration_overrides.json"
+        self.path = Path(directory) / "mappings/arbitration_rankings.json"
         self.grq = grq
         grq.arbitration = self
-        self.nodes = grq.mapping("ExportRegions_zh.json")
+        self.nodes = {
+            key: {
+                **node,
+                "missionName": mirror_defense_name(
+                    key, node.get("missionType"), node["missionName"]
+                ),
+            }
+            for key, node in grq.mapping("ExportRegions_zh.json").items()
+        }
         with gzip.open(ASSETS / "arbitrations.csv.gz", "rt", encoding="utf-8") as stream:
             self.schedule = parse_schedule(stream.read())
         self._node_ids = {id(v): k for k, v in self.nodes.items()}
         self.stamps = [r[0] for r in self.schedule]
-        self.overrides = json.loads(self.path.read_text()) if self.path.exists() else {}
-        self.rankings = read_rankings(self.path.with_name("arbitration_rankings.json"), self.nodes)
+        self.rankings = read_rankings(self.path, self.nodes)
 
     def list_nodes(self):
-        with self.lock:
-            return [
-                {
-                    **node,
-                    "id": key,
-                    "arbitration": self.stats_for(key),
-                }
-                for key, node in self.nodes.items()
-                if node.get("arbitration") is not None
-            ]
-
-    def save_node(self, node_id, grade, vitus_per_minute):
-        if grade not in {"S", "A", "B", "C", "D", "F"}:
-            raise ValueError("评级应为 S、A、B、C、D、F")
-        if (
-            isinstance(vitus_per_minute, bool)
-            or not math.isfinite(vitus_per_minute)
-            or vitus_per_minute < 0
-        ):
-            raise ValueError("每分钟掉落数量须为大于等于 0 的有限数值")
-        if node_id not in self.nodes or self.nodes[node_id].get("arbitration") is None:
-            raise ValueError("此节点不属于仲裁节点")
-        with self.lock:
-            updated = {
-                **self.overrides,
-                node_id: {"grade": grade, "vitus_per_minute": vitus_per_minute},
-            }
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temp = self.path.with_suffix(".tmp")
-            temp.write_text(
-                json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-            )
-            temp.replace(self.path)
-            self.overrides = updated
+        return [
+            {**node, "id": key, "arbitration": self.stats_for(key)}
+            for key, node in self.nodes.items()
+            if node.get("arbitration") is not None
+        ]
 
     def query(self, feature, argument="", now=None):
         now = now or utcnow()
@@ -123,6 +98,8 @@ class ArbitrationService:
                 title = "仲裁 · " + query
 
                 def predicate(node):
+                    if query in {"防御", "镜像防御"}:
+                        return node["missionName"] == query
                     return node["missionType"] in matches
 
             rows = []
@@ -169,35 +146,9 @@ class ArbitrationService:
         return card
 
     def stats_for(self, key):
-        node = self.nodes[key]
-        if node["arbitration"] is None:
+        if self.nodes[key]["arbitration"] is None:
             return None
-        with self.lock:
-            ranking = self.rankings.get(key)
-            if ranking:
-                return {
-                    "grade": ranking.grade,
-                    "vitus_per_minute": ranking.vitus_per_hour / 60,
-                    "vitus_per_hour": ranking.vitus_per_hour,
-                    "rating_source": SOURCE,
-                    "observed_on": ranking.observed_on.isoformat(),
-                }
-            override = self.overrides.get(key)
-            if override:
-                return {
-                    **override,
-                    "vitus_per_hour": override["vitus_per_minute"] * 60,
-                    "rating_source": "manual",
-                }
-            return {
-                "grade": node["arbitration"]["grade"],
-                # The previous generated zero is a placeholder, not observed drops.
-                "vitus_per_minute": None,
-                "vitus_per_hour": None,
-                "rating_source": "legacy",
-            }
+        return ranking_stats(self.rankings.get(key))
 
     def _stats(self, node):
-        # 排行榜快照优先，旧人工记录仅用于未覆盖节点。
-        key = self._node_ids[id(node)]
-        return self.stats_for(key)
+        return self.stats_for(self._node_ids[id(node)])
