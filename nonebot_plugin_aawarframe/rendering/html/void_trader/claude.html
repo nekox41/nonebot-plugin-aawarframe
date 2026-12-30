@@ -1,11 +1,12 @@
 {% extends 'shared/claude_layout.html' %}
+{% from 'shared/reward_art.html' import icon %}
 {% block styles %}
 {% include 'shared/features/trader-claude.css' %}
 {% endblock %}
 {% block content %}
   {% set board = card.trader_board %}
   {% if board and (board.location or board.time) %}
-  <div class="claude-summary">
+  <div class="claude-summary trader-itinerary">
     {% if board.location %}<strong>{{ board.location }}</strong>{% endif %}
     {% if board.time %}<span>{{ board.time_label }} {{ (board.time | beijing).strftime('%m-%d %H:%M') }}</span>{% endif %}
   </div>
@@ -15,18 +16,14 @@
     {% for group in board.groups if group.items %}
     <section class="claude-group">
       <h2 class="claude-title">{{ group.name }}</h2>
-      <table class="claude-table trader-table">
-        <thead><tr><th scope="col">商品</th><th scope="col" class="number">杜卡德</th><th scope="col" class="number">现金</th></tr></thead>
-        <tbody>
-          {% for item in group.items %}
-          <tr>
-            <td><strong>{{ item.name }}</strong>{% if item.location %}<span class="trader-location">{{ item.location }}</span>{% endif %}</td>
-            <td class="number">{{ '{:,}'.format(item.ducats) }}</td>
-            <td class="number">{{ '{:,}'.format(item.credits) }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      <div class="trader-stalls">
+        {% for item in group.items %}
+        <article class="trader-stall">
+          <header>{{ icon(item.name, card) }}<div><h3>{{ item.name }}</h3>{% if item.location and item.location != board.location %}<span class="trader-location">{{ item.location }}</span>{% endif %}</div></header>
+          <dl class="trader-cost"><div><dt>杜卡德</dt><dd>{{ '{:,}'.format(item.ducats) }}</dd></div><div><dt>现金</dt><dd>{{ '{:,}'.format(item.credits) }}</dd></div></dl>
+        </article>
+        {% endfor %}
+      </div>
     </section>
     {% else %}
       {% if not board.message %}<p class="claude-empty">暂无商品。</p>{% endif %}

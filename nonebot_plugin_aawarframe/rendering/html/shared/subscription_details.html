@@ -1,7 +1,7 @@
 {% macro details(detail, separator=' · ') -%}
 {% if detail %}
 <ul class="subscription-details">
-  {% for value in detail.split(separator) %}
+  {% for value in detail.split(separator) if value %}
   <li>{{ value }}</li>
   {% endfor %}
 </ul>

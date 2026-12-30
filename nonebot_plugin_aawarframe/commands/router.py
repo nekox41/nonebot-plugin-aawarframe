@@ -7,13 +7,15 @@ import logging
 
 from ..bootstrap import get_runtime
 from ..localization.riven_attributes import attributes
-from ..models.common import Card
+from ..models.common import Card, utcnow
 from ..models.errors import UserInputError, WikiAuthError, WikiChallengeError, WikiGateError
 from ..protocols.message import Message, MessageSegment
 from ..rendering.viewmodels import fallback_text, wiki_text
 from ..services.bounties import BOUNTY_FEATURES
 from ..services.fissures import filter_fissure_card
+from ..services.public_weeklies import PUBLIC_WEEKLY_FEATURES, classify
 from ..services.translation import translate_item
+from ..services.vendor_rotations import FEATURES as VENDOR_FEATURES
 from ..subscriptions.rules import FISSURE_FEATURES, fissure_rule_for_feature
 from .parsing import (
     parse_bounty_index,
@@ -116,6 +118,21 @@ async def dispatch(
             return Message(MessageSegment.text(wiki_text(result)))
         elif feature in {"arbitration", "today_arbitration", "efficient_arbitration"}:
             card = runtime.arbitration.query(feature, arguments)
+        elif feature == "weekly_report":
+            if arguments.strip():
+                raise UserInputError("用法：周报")
+            service = runtime.weekly_report
+            card = await service.query()
+            message = await response(card, runtime)
+            if card.rotation_expiry is not None and service.now() >= card.rotation_expiry:
+                # The screenshot may have begun just before the Monday reset.
+                # Re-query once rather than delivering a previous-week image.
+                return await response(await service.query(), runtime)
+            return message
+        elif feature in VENDOR_FEATURES:
+            if arguments.strip():
+                raise UserInputError(f"用法：{VENDOR_FEATURES[feature]}")
+            card = await runtime.vendors.query(feature)
         elif feature == "void_trader":
             if arguments.strip():
                 raise UserInputError("用法：奸商")
@@ -153,4 +170,22 @@ async def dispatch(
     except Exception:
         logger.exception("查询 %s 失败", feature)
         return Message(MessageSegment.text("数据源暂时不可用，请稍后重试。"))
+    # A complete public edition that was current when rendering began must
+    # not be sent as the new week's result if a screenshot crossed the reset.
+    if feature in PUBLIC_WEEKLY_FEATURES:
+        stamp = utcnow()
+        edition = classify(card, stamp)
+        message = await response(card, runtime)
+        if edition and utcnow() >= edition.expiry:
+            try:
+                update = await (
+                    runtime.vendors.query(feature)
+                    if feature in VENDOR_FEATURES
+                    else runtime.world.query(feature)
+                )
+            except Exception:
+                logger.warning("本周轮换尚未可用：%s", feature)
+                return Message(MessageSegment.text("本周数据暂缺，请稍后重试。"))
+            return await response(update, runtime)
+        return message
     return await response(card, runtime)

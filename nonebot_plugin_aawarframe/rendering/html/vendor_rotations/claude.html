@@ -1,0 +1,16 @@
+{% extends 'shared/claude_layout.html' %}
+{% from 'shared/reward_art.html' import icon %}
+{% block body_class %} vendor-page{% endblock %}
+{% block styles %}{% include 'shared/features/vendor.css' %}{% endblock %}
+{% block content %}
+{% set shop = card.vendor_kind == 'acrithis_shop' %}
+<div class="vendor-strip"><span>{{ {'tenet_exchange':'埃尔戈·格拉斯特　／　40 堕落全息密钥','coda_exchange':'埃莉诺　／　10 活体心肌细胞','acrithis_shop':'双衍王境　／　苦栓兑换'}[card.vendor_kind] }}</span>{% if card.rotation_expiry %}<strong>{{ (card.rotation_expiry | beijing).strftime('%m.%d %H:%M') }} 刷新</strong>{% endif %}</div>
+{% for s in card.sections if s.rows %}
+{% if shop %}<div class="wares-grid">{% for row in s.rows %}<article class="goods">
+<div class="goods-well">{{ icon(row[0],card) }}</div><h2>{{ row[0] }}</h2>
+<div class="goods-price"><span>{% if row[1] != '1' %}×{{ row[1] }}{% endif %}</span><b>{{ row[2] }}</b><small>苦栓</small></div></article>{% endfor %}</div>
+{% else %}<div class="arms-board">
+{% for row in s.rows %}{% set val = row[2].removesuffix('%')|float %}{% set etype={'火焰':'heat','冰冻':'ice','磁力':'mag','毒素':'toxin','辐射':'rad','电击':'volt','冲击':'imp'}.get(row[1],'unknown') %}
+<article class="arm {{ 'featured' if loop.first else '' }} e-{{ etype }}"><div class="arm-image">{{ icon(row[0],card) }}</div><div class="arm-name"><h2>{{ row[0] }}</h2><span class="element"><i></i>{{ row[1] }}</span></div><strong>{{ row[2] }}</strong>
+{% if val %}<span class="arm-meter"><i style="width:{{ (100*val/60)|round(2) }}%"></i></span>{% endif %}</article>{% endfor %}</div>{% endif %}
+{% endfor %}{% endblock %}

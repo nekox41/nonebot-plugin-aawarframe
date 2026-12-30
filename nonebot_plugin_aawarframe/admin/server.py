@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..config import RenderTheme
+from ..config import PrewarmThemes, RenderTheme
 from ..models.errors import UserInputError
 from ..rendering.preview_data import get_preview_card
 from .control import ACL
@@ -75,6 +75,8 @@ class RuntimeConfigInput(BaseModel):
     network_proxy: str | None = Field(default=None, max_length=2048)
     render_concurrency: int | None = Field(default=None, ge=1, le=2)
     render_theme: RenderTheme | None = None
+    weekly_prewarm_enabled: bool | None = None
+    weekly_prewarm_themes: PrewarmThemes | None = None
     qq_native_keyboard: bool | None = None
     riven_passive: bool | None = None
     riven_passive_threshold: float | None = Field(default=None, ge=0, le=1)
@@ -287,6 +289,8 @@ def create_app(runtime):
                 "market_ttl": 60,
                 "render_concurrency": config.aawarframe_render_concurrency,
                 "render_theme": config.aawarframe_render_theme,
+                "weekly_prewarm_enabled": config.aawarframe_weekly_prewarm_enabled,
+                "weekly_prewarm_themes": config.aawarframe_weekly_prewarm_themes,
                 "qq_native_keyboard": config.aawarframe_qq_native_keyboard,
                 "riven_passive": config.aawarframe_riven_passive,
                 "riven_passive_threshold": config.aawarframe_riven_passive_threshold,
@@ -301,6 +305,12 @@ def create_app(runtime):
                 "render_theme": {
                     "default": "lacuna",
                     "options": ["relay", "lacuna", "slice"],
+                    "effect": "立即生效",
+                },
+                "weekly_prewarm_enabled": {"default": True, "effect": "立即生效"},
+                "weekly_prewarm_themes": {
+                    "default": [],
+                    "options": ["lacuna", "relay", "slice"],
                     "effect": "立即生效",
                 },
                 "qq_native_keyboard": {"default": False, "effect": "立即生效"},
@@ -351,6 +361,8 @@ def create_app(runtime):
             "network_proxy": "aawarframe_network_proxy",
             "render_concurrency": "aawarframe_render_concurrency",
             "render_theme": "aawarframe_render_theme",
+            "weekly_prewarm_enabled": "aawarframe_weekly_prewarm_enabled",
+            "weekly_prewarm_themes": "aawarframe_weekly_prewarm_themes",
             "qq_native_keyboard": "aawarframe_qq_native_keyboard",
             "riven_passive": "aawarframe_riven_passive",
             "riven_passive_threshold": "aawarframe_riven_passive_threshold",
@@ -358,7 +370,16 @@ def create_app(runtime):
         }
         current = runtime.config.model_dump()
         for key, value in fields.items():
-            if key in {"render_theme", "qq_native_keyboard"} and value is None:
+            if (
+                key
+                in {
+                    "render_theme",
+                    "qq_native_keyboard",
+                    "weekly_prewarm_enabled",
+                    "weekly_prewarm_themes",
+                }
+                and value is None
+            ):
                 raise HTTPException(422, "配置值不能为空")
             current[aliases[key]] = None if key == "network_proxy" and value == "" else value
         updated = RuntimeConfig.model_validate(current)
@@ -376,7 +397,12 @@ def create_app(runtime):
 
         groups = {
             "network": ("aawarframe_http_timeout", "aawarframe_network_proxy"),
-            "render": ("aawarframe_render_concurrency", "aawarframe_render_theme"),
+            "render": (
+                "aawarframe_render_concurrency",
+                "aawarframe_render_theme",
+                "aawarframe_weekly_prewarm_enabled",
+                "aawarframe_weekly_prewarm_themes",
+            ),
             "qq": ("aawarframe_qq_native_keyboard",),
             "riven": (
                 "aawarframe_riven_passive",

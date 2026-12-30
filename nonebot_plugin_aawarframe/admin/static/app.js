@@ -8,6 +8,7 @@ const subscriptionForm = byId('subscription-form');
 let groups = [];
 let subscriptions = [];
 let configRevision = null;
+let prewarmThemeOrder = [];
 let currentView = null;
 let messageTimer;
 
@@ -211,6 +212,11 @@ async function loadSettings() {
   settingsForm.elements.riven_passive.checked = values.riven_passive;
   settingsForm.elements.render_theme.value = values.render_theme;
   settingsForm.elements.qq_native_keyboard.checked = values.qq_native_keyboard;
+  settingsForm.elements.weekly_prewarm_enabled.checked = values.weekly_prewarm_enabled;
+  prewarmThemeOrder = values.weekly_prewarm_themes;
+  for (const field of settingsForm.querySelectorAll('input[name="weekly_prewarm_themes"]')) {
+    field.checked = prewarmThemeOrder.includes(field.value);
+  }
   applyTheme(values.render_theme);
   settingsForm.elements.network_proxy.value = '';
   settingsForm.elements.network_proxy.disabled = false;
@@ -232,6 +238,12 @@ settingsForm.addEventListener('submit', async event => {
   button.disabled = true;
   const values = new FormData(settingsForm);
   const payload = { revision: configRevision, riven_passive: values.has('riven_passive'), render_theme: values.get('render_theme'), qq_native_keyboard: values.has('qq_native_keyboard') };
+  payload.weekly_prewarm_enabled = values.has('weekly_prewarm_enabled');
+  const selectedThemes = values.getAll('weekly_prewarm_themes');
+  payload.weekly_prewarm_themes = [
+    ...prewarmThemeOrder.filter(theme => selectedThemes.includes(theme)),
+    ...selectedThemes.filter(theme => !prewarmThemeOrder.includes(theme)),
+  ];
   for (const field of numericSettings) payload[field] = Number(values.get(field));
   const proxy = values.get('network_proxy')?.trim();
   if (values.has('clear_proxy')) payload.network_proxy = '';

@@ -14,7 +14,7 @@
 </head>
 <body class="claude-page{% block body_class %}{% endblock %}">
 <main class="card">
-  {{ claude_header(card) }}
+  {% block heading %}{{ claude_header(card) }}{% endblock %}
   <div class="card__content">
     {% if card.stale %}<p class="notice notice--warning">暂未更新，当前显示上次记录。</p>{% endif %}
     {% block content %}{% endblock %}

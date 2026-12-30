@@ -1,5 +1,14 @@
-.attribute-tables{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start;}
-.attribute-table td:first-child{width:26%;color:var(--accent-strong);font-weight:750;}
-.attribute-table:only-child{grid-column:1/-1;}
-.command-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin:0;padding:0;list-style:none;}
-.command-grid li{padding:10px 12px;border:2px solid var(--line);font-size:35px;font-weight:650;overflow-wrap:anywhere;text-align:center;}
+/* A thumb index: aliases and their meanings remain paired across the spread. */
+.attribute-codex{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 26px;margin:0;}
+.attribute-codex>div{display:grid;grid-template-columns:minmax(96px,29%) 1fr;align-items:stretch;border-bottom:2px solid var(--line);min-width:0;}
+.attribute-codex dt,.attribute-codex dd{display:flex;align-items:center;min-width:0;overflow-wrap:anywhere;padding:12px 10px;margin:0;}
+.attribute-codex dt{justify-content:center;flex-wrap:wrap;align-content:center;gap:3px 9px;background:var(--soft);color:var(--accent-strong);font-weight:800;font-size:33px;font-family:var(--number-font),sans-serif;box-shadow:inset 4px 0 var(--accent);}
+.attribute-codex dt span+span{padding-inline-start:8px;border-inline-start:2px solid var(--line);}
+.attribute-codex dd{font-weight:650;font-size:34px;}
+/* These are entries in a printed directory, not tappable controls. */
+.command-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;gap:0 20px;margin:0;padding:0;}
+.command-grid li{position:relative;display:flex;align-items:center;min-width:0;min-height:65px;padding:8px 4px 8px 20px;border-bottom:2px solid var(--line);}
+.command-grid li::before{content:"";position:absolute;left:0;top:calc(50% - 6px);width:9px;height:9px;background:var(--accent);transform:rotate(45deg);}
+.command-key{font-size:33px;line-height:1.25;font-weight:700;overflow-wrap:anywhere;}
+:root[data-theme=relay] .command-grid li::before{transform:none;width:7px;height:12px;background:var(--chart-secondary);}
+:root[data-theme=slice] .command-grid li::before{transform:skew(-18deg);width:8px;height:16px;}

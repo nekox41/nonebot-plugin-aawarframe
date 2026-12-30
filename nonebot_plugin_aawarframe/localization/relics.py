@@ -6,18 +6,62 @@ import re
 from collections import defaultdict
 from threading import RLock
 
-from ..grq import get_grq
+from ..grq import GameResourceQuery, Resource, get_grq
 from ..grq.normalizer import normalize_name, normalize_ref
 from ..models.errors import UserInputError
 from ..models.relics import RelicReference, RelicReward
 
-ERAS = {"Lith": "古纪", "Meso": "前纪", "Neo": "中纪", "Axi": "后纪", "Vanguard": "先锋", "Requiem": "安魂"}
+ERAS = {
+    "Lith": "古纪",
+    "Meso": "前纪",
+    "Neo": "中纪",
+    "Axi": "后纪",
+    "Vanguard": "先锋",
+    "Requiem": "安魂",
+}
 QUALITIES = ("Intact", "Exceptional", "Flawless", "Radiant")
 RELIC_NAME = re.compile(rf"({'|'.join(ERAS)}) (.+) ({'|'.join((*QUALITIES, 'Relic'))})")
 
 
 def prime_name(value):
     return re.sub(r"(?<=[\u4e00-\u9fff\s])[pP](?=\s|$)", " Prime", value.strip())
+
+
+def blueprint_product(
+    grq: GameResourceQuery, ref: str, *, recipe: Resource | None = None, english_name: str = ""
+) -> Resource | None:
+    """Find the exact crafted part, never a fuzzy name match or an arbitrary crafting parent."""
+    if not ref.casefold().endswith("blueprint"):
+        return None
+    recipe = recipe or grq.get("Items", ref, "game.ref")
+    english = english_name or (recipe.names.get("en", "") if recipe else "")
+    base = english.removesuffix(" Blueprint").casefold() if english.endswith(" Blueprint") else ""
+    sibling = grq.get("Items", ref[: -len("Blueprint")] + "Component", "game.ref")
+    if sibling and (not base or sibling.names.get("en", "").casefold() == base):
+        return sibling
+    if not recipe or not base:
+        return None
+    candidates = {}
+    for parent in recipe.metadata.get("parentUniqueNames", []):
+        candidate = grq.get("Items", parent, "game.ref")
+        if candidate and candidate.names.get("en", "").casefold() == base:
+            candidates[candidate.id] = candidate
+    return next(iter(candidates.values())) if len(candidates) == 1 else None
+
+
+def relic_reward_name(
+    grq: GameResourceQuery, ref: str, source_name: str, recipe: Resource | None
+) -> str:
+    """Prefer the catalog's Chinese label; only derive a blueprint from a proven product."""
+    direct = recipe.names.get("zh-hans", "") if recipe else ""
+    if direct and not direct.endswith(" Blueprint"):
+        return direct
+    fallback = recipe.name() if recipe else source_name
+    if not source_name.endswith(" Blueprint"):
+        return fallback
+    product = blueprint_product(grq, ref, recipe=recipe, english_name=source_name)
+    localized = product.names.get("zh-hans", "") if product else ""
+    return f"{localized} 蓝图" if localized else fallback
 
 
 class RelicIndex:
@@ -43,10 +87,28 @@ class RelicIndex:
                 era, code, quality = match.groups()
                 quality = "Intact" if quality == "Relic" else quality
                 key = normalize_name(era + code)
-                relic = self.relics.setdefault(key, {"name": ERAS[era] + " " + code, "era": list(ERAS).index(era), "code": code, "vaulted": bool(data.get("vaulted")), "qualities": {}})
+                relic = self.relics.setdefault(
+                    key,
+                    {
+                        "name": ERAS[era] + " " + code,
+                        "era": list(ERAS).index(era),
+                        "code": code,
+                        "vaulted": bool(data.get("vaulted")),
+                        "qualities": {},
+                    },
+                )
                 relic["qualities"][quality] = data["rewards"]
-                for name in [era + code, ERAS[era] + code, *resource.names.values(), *resource.aliases]:
-                    name = re.sub(r"(?i)\b(Intact|Exceptional|Flawless|Radiant|Relic)\b|遗物|完整|优良|无暇|光辉", "", name)
+                for name in [
+                    era + code,
+                    ERAS[era] + code,
+                    *resource.names.values(),
+                    *resource.aliases,
+                ]:
+                    name = re.sub(
+                        r"(?i)\b(Intact|Exceptional|Flawless|Radiant|Relic)\b|遗物|完整|优良|无暇|光辉",
+                        "",
+                        name,
+                    )
                     self.names[normalize_name(name)] = key
             for key, relic in self.relics.items():
                 for reward in relic["qualities"]["Intact"]:
@@ -54,8 +116,12 @@ class RelicIndex:
                     ref = normalize_ref(raw)
                     self.reward_items[ref] = reward["item"]
                     chance = reward["chance"]
-                    rarity = {2: "rare", 11: "uncommon", 25.33: "common"}.get(chance, reward.get("rarity", "Common").lower())
-                    self.reverse[ref][key] = RelicReference(name=relic["name"], rarity=rarity, vaulted=relic["vaulted"])
+                    rarity = {2: "rare", 11: "uncommon", 25.33: "common"}.get(
+                        chance, reward.get("rarity", "Common").lower()
+                    )
+                    self.reverse[ref][key] = RelicReference(
+                        name=relic["name"], rarity=rarity, vaulted=relic["vaulted"]
+                    )
                     resource = grq.get("Items", raw, "game.ref")
                     if resource:
                         self.parts.add(resource.id)
@@ -66,7 +132,9 @@ class RelicIndex:
                             self.aliases[normalize_ref(component.id)] = ref
                             self.parts.add(component.id)
                             self.parents.update(component.metadata.get("parentUniqueNames", []))
-            self.parents = {r.id for ref in self.parents if (r := grq.get("Items", ref, "game.ref"))}
+            self.parents = {
+                r.id for ref in self.parents if (r := grq.get("Items", ref, "game.ref"))
+            }
             for parent in self.parents:
                 for component in grq.get("Items", parent).metadata.get("components", []):
                     child = grq.get("Items", component["uniqueName"], "game.ref")
@@ -94,7 +162,9 @@ class RelicIndex:
         if result.status == "ambiguous" and len(result.candidates) > 1:
             raise UserInputError("名称不够明确：" + "、".join(r.name() for r in result.candidates))
         if not result.candidates:
-            raise UserInputError("未找到有遗物掉落的物品，请使用完整名称，例如：部件 阿利乌双枪p 枪机。")
+            raise UserInputError(
+                "未找到有遗物掉落的物品，请使用完整名称，例如：部件 阿利乌双枪p 枪机。"
+            )
         return grq.get("Items", result.candidates[0].id)
 
     def rewards(self, relic):
@@ -110,6 +180,12 @@ class RelicIndex:
                     resource = grq.get("Items", item["uniqueName"], "game.ref")
                     slug = resource.identifiers.get("market.slug", "") if resource else ""
                     slug = slug or item.get("warframeMarket", {}).get("urlName", "")
-                    rewards[key] = RelicReward(ref=item["uniqueName"], name=resource.name() if resource else item["name"], slug=slug, quantity=quantity, chances=[None] * 4)
+                    rewards[key] = RelicReward(
+                        ref=item["uniqueName"],
+                        name=relic_reward_name(grq, item["uniqueName"], item["name"], resource),
+                        slug=slug,
+                        quantity=quantity,
+                        chances=[None] * 4,
+                    )
                 rewards[key].chances[QUALITIES.index(quality)] = row["chance"]
         return sorted(rewards.values(), key=lambda row: -(row.chances[0] or 0))

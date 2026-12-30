@@ -5,6 +5,7 @@
 import asyncio
 import re
 from html import unescape
+from time import monotonic
 
 from ..localization.resolver import ItemResolver
 from ..models.common import Card, DataStatus
@@ -16,10 +17,30 @@ from ..providers.market import MarketProvider
 class MarketService:
     def __init__(self, provider: MarketProvider):
         self.provider = provider
+        self._resolver_lock = asyncio.Lock()
+        self._state = None
+
+    async def _catalog_resolver(self):
+        async with self._resolver_lock:
+            now = monotonic()
+            if self._state:
+                deadline, revision, marker, resolver = self._state
+                if now < deadline and resolver.grq.version == revision:
+                    return marker, resolver
+            catalog = await self.provider.catalog()
+            resolver = await asyncio.to_thread(ItemResolver, catalog.data)
+            # Keep the public catalogue's age/source, not another deep copy of every product.
+            marker = catalog.model_copy(update={"data": None})
+            self._state = (
+                now + (60 if catalog.stale else 3600),
+                resolver.grq.version,
+                marker,
+                resolver,
+            )
+            return marker, resolver
 
     async def resolve_item(self, query: MarketQuery):
-        catalog = await self.provider.catalog()
-        resolver = await asyncio.to_thread(ItemResolver, catalog.data)
+        catalog, resolver = await self._catalog_resolver()
         result = resolver.resolve_result(query.name)
         if result.status == "ambiguous":
             raise UserInputError(

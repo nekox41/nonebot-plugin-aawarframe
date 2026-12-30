@@ -1,5 +1,6 @@
 <!doctype html>
 {% from 'shared/layout.html' import claude_header, card_footer %}
+{% from 'shared/reward_art.html' import icon %}
 <html lang="zh-CN" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
@@ -13,13 +14,13 @@
 </head>
 <body class="claude-page trend-page">
 <main class="card">
-  {{ claude_header(card) }}
+  {% set board = card.trend_board %}
+  <header class="card__header claude-header"><h1>{{ card.title }}</h1>{{ icon(board.name, card) }}</header>
   <div class="card__content">
     {% if card.stale %}
     <p class="trend-notice">数据暂未更新，当前显示上次记录。</p>
     {% endif %}
 
-    {% set board = card.trend_board %}
     {% if board.name not in card.title or board.rank is not none or board.subtype %}
     <section class="trend-item">
       <div class="trend-item__details">
@@ -66,7 +67,7 @@
       {% if period.points %}
       <div class="trend-chart-panel">
         <svg class="trend-chart" viewBox="0 0 1000 400" role="img" aria-label="{{ period.title }}成交均价和成交量趋势">
-          <text class="trend-axis-title" x="80" y="22">均价 / 白金</text>
+          {% if chart.dots %}<text class="trend-axis-title" x="80" y="22">均价 / 白金</text>
           {% for tick in chart.prices %}
           <line class="trend-grid" x1="80" y1="{{ tick.y }}" x2="960" y2="{{ tick.y }}"/>
           <text class="trend-axis" x="68" y="{{ tick.y + 7 }}" text-anchor="end">{{ tick.text }}</text>
@@ -79,6 +80,9 @@
           <circle class="trend-price-dot" cx="{{ point.x }}" cy="{{ point.y }}" r="4"/>
           {% endfor %}
 
+          {% set end = chart.dots[-1] %}
+          <circle class="trend-endpoint" cx="{{ end.x }}" cy="{{ end.y }}" r="8"/>
+          {% endif %}
           <text class="trend-axis-title" x="80" y="263">成交量</text>
           <text class="trend-axis" x="68" y="287" text-anchor="end">{{ chart.volume_max }}</text>
           <text class="trend-axis" x="68" y="352" text-anchor="end">0</text>
@@ -86,8 +90,8 @@
           {% for bar in chart.bars %}
           <rect class="trend-volume-bar" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"/>
           {% endfor %}
-          {% for tick in chart.ticks %}
-          <text class="trend-axis" x="{{ tick.x }}" y="382" text-anchor="{{ tick.anchor }}">{{ tick.text }}</text>
+          {% for tick in chart.ticks | unique(attribute='x') %}
+          <text class="trend-axis" x="{{ tick.x }}" y="382" text-anchor="{{ 'middle' if period.points | length == 1 else ('start' if loop.first else ('end' if loop.last else 'middle')) }}">{{ tick.text }}</text>
           {% endfor %}
         </svg>
       </div>

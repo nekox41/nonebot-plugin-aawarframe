@@ -19,12 +19,14 @@ from .infrastructure.images import ItemImages
 from .infrastructure.riven_ocr import RivenOCR
 from .infrastructure.wiki_http import WikiHttpClient
 from .initialization.pipeline import ensure_offline
+from .models.common import Card
 from .providers.market import MarketProvider
 from .providers.riven_market import RivenMarketProvider
 from .providers.rivens import RivenProvider
 from .providers.wiki import WikiProvider
 from .providers.worldstate import WorldStateProvider
 from .rendering.renderer import CardRenderer
+from .rendering.reward_art import RewardArtwork
 from .services.arbitration import ArbitrationService
 from .services.market import MarketService
 from .services.relics import RelicService
@@ -34,7 +36,10 @@ from .services.riven_market import RivenMarketService
 from .services.riven_values import RivenValuesService
 from .services.rivens import RivenService
 from .services.trend import TrendService
+from .services.vendor_rotations import VendorRotations
 from .services.void_trader import VoidTraderService
+from .services.weekly_prewarm import WeeklyPrewarm
+from .services.weekly_report import WeeklyReport
 from .services.wiki import WikiService
 from .services.worldstate import WorldStateService
 from .subscriptions import SubscriptionService
@@ -84,7 +89,11 @@ class Runtime:
         # 普通 HTTP 请求共用网络代理；Wiki 使用独立客户端，可单独配置代理（如本机 WARP）。
         self.world_http = self.http
         self.world_provider = WorldStateProvider(self.http, config.aawarframe_cache_dir)
-        self.images = ItemImages(self.http)
+        self.images = ItemImages(
+            self.http,
+            config.aawarframe_cache_dir / "item-art",
+            revision=getattr(self.grq, "art_revision", "art-v1"),
+        )
         self.market_provider = MarketProvider(
             self.http, config.aawarframe_cache_dir, images=self.images
         )
@@ -113,8 +122,27 @@ class Runtime:
         )
         self.wiki_provider = WikiProvider(self.wiki_http)
         self.wiki = WikiService(self.wiki_provider, config.aawarframe_cache_dir / "wiki.sqlite3")
+        self.reward_art = RewardArtwork(
+            self.grq, self.images, config.aawarframe_cache_dir / "reward-art"
+        )
+        self.vendors = VendorRotations(self.http, self.reward_art.localize)
+        self.weekly_report = WeeklyReport(
+            self.world_provider,
+            self.vendors,
+            directory=config.aawarframe_cache_dir / "weekly-report",
+        )
         self.renderer = CardRenderer(
-            config.aawarframe_render_concurrency, theme=config.aawarframe_render_theme
+            config.aawarframe_render_concurrency,
+            theme=config.aawarframe_render_theme,
+            artwork=self.reward_art,
+            weekly_cache_dir=config.aawarframe_cache_dir / "weekly-report" / "images",
+        )
+        self.weekly_prewarm = WeeklyPrewarm(
+            self._query_public_weekly,
+            self.renderer.prewarm,
+            lambda: self.renderer.theme,
+            enabled=config.aawarframe_weekly_prewarm_enabled,
+            themes=config.aawarframe_weekly_prewarm_themes,
         )
         self.subscriptions = SubscriptionService(
             config.aawarframe_cache_dir,
@@ -127,6 +155,13 @@ class Runtime:
         self.control.apply = self.apply_options
         self.apply_options(self.control.settings.options)
 
+    async def _query_public_weekly(self, feature: str) -> Card:
+        if feature == "weekly_report":
+            return await self.weekly_report.query()
+        if feature == "acrithis_shop":
+            return await self.vendors.query(feature)
+        return await self.world.query(feature)
+
     def apply_options(self, options):
         self.http.client.timeout = httpx.Timeout(options.http_timeout)
         self.wiki_http.client.timeout = httpx.Timeout(options.http_timeout)
@@ -136,6 +171,10 @@ class Runtime:
     def apply_runtime_config(self):
         config = self.config
         self.renderer.theme = config.aawarframe_render_theme
+        self.weekly_prewarm.configure(
+            enabled=config.aawarframe_weekly_prewarm_enabled,
+            themes=config.aawarframe_weekly_prewarm_themes,
+        )
         self.http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
         self.wiki_http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
         self.world_provider.cache.ttl = 300
@@ -146,6 +185,7 @@ class Runtime:
         # Uvicorn instance or independently managed listening socket is created.
         register_webui(get_driver(), self)
         self.subscriptions.start()
+        self.weekly_prewarm.start()
         if self.riven_task is None or self.riven_task.done():
             self.riven_task = asyncio.create_task(self.riven_provider.run_daily())
 
@@ -158,6 +198,7 @@ class Runtime:
             except Exception:
                 logger.exception("关闭 %s 失败，继续清理其他资源", label)
 
+        await close_async("周常预热", self.weekly_prewarm.close)
         await close_async("订阅服务", self.subscriptions.close)
 
         if self.riven_task is not None:
@@ -171,9 +212,12 @@ class Runtime:
             ("Wiki 服务", self.wiki_provider.close),
             ("Wiki HTTP", self.wiki_http.close),
             ("渲染器", self.renderer.close),
+            ("周报", self.weekly_report.close),
+            ("轮换商店", self.vendors.close),
             ("世界状态服务", self.world_provider.close),
             ("市场服务", self.market_provider.close),
             ("紫卡市场服务", self.riven_market_provider.close),
+            ("物品缩略图", self.reward_art.close),
             ("图片服务", self.images.close),
         ):
             try:

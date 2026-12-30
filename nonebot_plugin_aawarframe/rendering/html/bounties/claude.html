@@ -1,5 +1,5 @@
 {% extends 'shared/claude_layout.html' %}
-{% from 'shared/bounties_claude.html' import period, rewards %}
+{% from 'shared/bounties_claude.html' import period, rewards with context %}
 {% block styles %}
 {% include 'shared/features/bounties-claude.css' %}
 {% endblock %}
@@ -10,7 +10,7 @@
       {% set job = card.bounty_items[0] %}
       <section class="claude-group">
         <h2 class="claude-title">{{ job.name }}</h2>
-        <p class="bounty-meta">{{ job.kind }} · 等级 {{ job.min_level }}–{{ job.max_level }} · {{ card.bounty_currency }} {{ job.standing if job.standing is not none else '—' }}</p>
+        <div class="bounty-meta"><span>{{ job.kind }}</span><span>等级 {{ job.min_level }}–{{ job.max_level }}</span><span>{{ card.bounty_currency }} <b>{{ job.standing if job.standing is not none else '—' }}</b></span></div>
         {{ rewards(job) }}
       </section>
       {% if job.task_pools %}
@@ -33,8 +33,8 @@
         <tbody>
           {% for job in card.bounty_items %}
           <tr>
-            <td>{{ job.index }}</td>
-            <td>{{ job.name }}{% if job.kind != '常规' and job.kind not in job.name %}（{{ job.kind }}）{% endif %}</td>
+            <td><span class="bounty-index">{{ job.index }}</span></td>
+            <td>{{ job.name }}{% if job.kind != '常规' and job.kind not in job.name %}<small class="bounty-variant">{{ job.kind }}</small>{% endif %}</td>
             <td class="number">{{ job.min_level }}–{{ job.max_level }}</td>
             <td class="number">{{ job.standing if job.standing is not none else '—' }}</td>
           </tr>

@@ -1,13 +1,13 @@
+{% from 'shared/reward_art.html' import icon %}
 {% macro section_table(section) %}
+  {% set ranked = section.columns and section.columns[0] == '排名' %}
   {% if section.rows %}
-  <table class="claude-table{% if section.columns and section.columns[0] == '排名' %} rank-table{% endif %}">
-    {% if section.columns %}
-    <thead><tr>{% for column in section.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
-    {% endif %}
+  <table class="claude-table{% if ranked %} rank-table{% else %} fact-table{% endif %}">
+    {% if section.columns %}<thead><tr>{% for column in section.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>{% endif %}
     <tbody>
       {% for row in section.rows %}
       <tr{% if loop.index0 in section.highlighted_rows %} class="current"{% endif %}>
-        {% for cell in row %}<td class="cell-multiline">{{ cell }}</td>{% endfor %}
+        {% for cell in row %}<td class="cell-multiline">{% if ranked and loop.first %}<span class="rank-seal{% if cell|string in ('1','2','3') %} rank-seal--{{ cell }}{% endif %}">{{ cell }}</span>{% else %}{{ icon(cell, card) }}{{ cell }}{% endif %}</td>{% endfor %}
       </tr>
       {% endfor %}
     </tbody>

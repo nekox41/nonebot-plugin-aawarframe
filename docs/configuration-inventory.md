@@ -49,6 +49,8 @@
 | `aawarframe_worldstate_proxy` | 旧版可选 URL | 仅作为迁移识别字段；不自动迁入全局代理，避免改变旧配置的代理作用范围 | 迁移报告中提示用户人工确认后重新配置 |
 | `aawarframe_http_timeout` | `30`；大于 0 且不超过 60 秒 | WebUI 可修改并立即应用；同时还存在 `Control.Settings.options.http_timeout` 的重复副本 | 网络设置；合并为唯一权威字段，删除重复存储 |
 | `aawarframe_render_theme` | `lacuna`（月瓷）；另支持 `relay`、`slice` | WebUI 可修改；立即生效 | 渲染主题 |
+| `aawarframe_weekly_prewarm_enabled` | `True` | WebUI 可修改；关闭即时取消后台预热，不影响命令查询 | 渲染设置 |
+| `aawarframe_weekly_prewarm_themes` | `[]`（跟随当前主题）；可选三套主题，按顺序去重 | WebUI 可修改；即时补齐未完成的主题 | 渲染设置 |
 | `aawarframe_qq_native_keyboard` | `false` | 仅在机器人已获 QQ 官方权限后启用；立即生效 | QQ 原生交互 |
 | `aawarframe_render_concurrency` | `2`；范围 1–2 | WebUI 可修改；当前变更需要重启渲染器 | 性能 / 渲染设置；明确标记生效方式 |
 | `aawarframe_ocr_python` | `None`；可选解释器路径 | 不在设置表单中编辑；OCR 状态页展示实际使用的解释器，未指定时使用当前 Python | OCR 状态信息；保持只读，不扩展为模型下载、导入或切换功能 |
@@ -65,7 +67,7 @@
 
 ### 3.1 当前 WebUI 暴露情况
 
-当前设置表单可编辑 6 项：HTTP 超时、网络代理、渲染并发、被动紫卡识别开关、识别阈值和冷却时间。数据目录只读显示。OCR 页面只展示解释器、依赖导入、模型完整性和工作进程状态。
+当前设置表单可编辑 HTTP 超时、网络代理、渲染并发与主题、公共周常预热及其主题、QQ 原生交互、被动紫卡识别开关、识别阈值和冷却时间。数据目录只读显示。OCR 页面只展示解释器、依赖导入、模型完整性和工作进程状态。
 
 当前仍需在后续阶段处理的差异：
 

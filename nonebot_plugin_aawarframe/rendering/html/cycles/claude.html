@@ -27,31 +27,22 @@
       {% set style = cycle.region if cycle.region in ['cetus', 'vallis', 'cambion', 'duviri', 'earth'] else tone %}
       <article class="cycle cycle--{{ style }}{% if not cycle.available %} cycle--unavailable{% endif %}">
         {% if cycle.available %}
-        <div class="cycle__top">
-          <div class="cycle__identity">
-            <h2 class="cycle__name">{{ cycle.name }}</h2>
-          </div>
-          <div class="cycle__timer">
-            <strong class="cycle__countdown">{{ cycle.remaining_short }}</strong>
-
-          </div>
+        <div class="cycle__heading">
+          <span class="phase-glyph phase-glyph--{{ tone }}" aria-hidden="true"></span>
+          {% if card.cycle_items | length != 1 or cycle.name != card.title %}<h2 class="cycle__name">{{ cycle.name }}</h2>{% endif %}
         </div>
-
-        <div class="cycle__bottom">
-          <div class="cycle__current">
-            <span class="field-label">当前状态</span>
-            <strong class="cycle__state">{{ cycle.state }}</strong>
-          </div>
-          <div class="cycle__next">
-            <span class="field-label">下一状态</span>
-            <div class="cycle__next-value">→ {{ cycle.next_state or '—' }}</div>
-            {% if cycle.expiry %}
-            <div class="cycle__next-time">{{ (cycle.expiry | beijing).strftime('%H:%M:%S') }}</div>
-            {% endif %}
-          </div>
+        <div class="cycle__reading">
+          <strong class="cycle__state">{{ cycle.state }}</strong>
+          <strong class="cycle__countdown">{{ cycle.remaining_short }}</strong>
         </div>
+        {% if cycle.next_state or cycle.expiry %}
+        <div class="cycle__transition">
+          {% if cycle.expiry %}<time>{{ (cycle.expiry | beijing).strftime('%H:%M:%S') }}</time>{% endif %}
+          {% if cycle.next_state %}<strong class="phase-next" aria-label="下一状态：{{ cycle.next_state }}">→ {{ cycle.next_state }}</strong>{% endif %}
+        </div>
+        {% endif %}
         {% else %}
-        <h2 class="cycle__name">{{ cycle.name }}</h2>
+        {% if card.cycle_items | length != 1 or cycle.name != card.title %}<h2 class="cycle__name">{{ cycle.name }}</h2>{% endif %}
         <span class="cycle__unavailable-text">暂时无法获取状态</span>
         {% endif %}
       </article>

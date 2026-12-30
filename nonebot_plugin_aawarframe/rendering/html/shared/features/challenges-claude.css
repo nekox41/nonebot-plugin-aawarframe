@@ -1,11 +1,30 @@
-.challenge-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;}
-.challenge-heading span{font-family:var(--number-font);font-size:30px;color:var(--muted)}
-.nightwave-task,.research-modifier{padding:15px 0;border-top:2px solid var(--line);}
-.nightwave-task{display:grid;grid-template-columns:minmax(0,1fr) 235px;align-items:center;gap:14px;}
-.nightwave-task h3,.research-modifier h3{font-size:39px;}
-.nightwave-task p,.research-modifier p{margin-top:6px;font-size:33px;line-height:1.45;}
-.nightwave-score{text-align:right;color:var(--muted);font-size:28px;}
-.nightwave-score strong{font-family:var(--number-font);font-size:46px;color:var(--accent-strong);}
-.nightwave-score p{font-size:29px;}
-.research-elite{color:var(--red);border-color:var(--red);}
-.research-legend{display:none;}
+.challenge-heading,.research-heading{display:flex;align-items:center;flex-wrap:wrap;gap:14px;color:var(--accent-strong);font-size:43px}
+.challenge-heading{padding-block-end:9px;border-block-end:3px solid var(--line)}
+.signal-bars{width:38px;height:34px;flex:none;background:linear-gradient(var(--accent),var(--accent)) 0 50%/6px 35%,linear-gradient(var(--accent),var(--accent)) 10px 50%/6px 78%,linear-gradient(var(--accent),var(--accent)) 20px 50%/6px 100%,linear-gradient(var(--accent),var(--accent)) 30px 50%/6px 54%;background-repeat:no-repeat}
+.nightwave-reward{margin-inline-start:auto;color:var(--accent-strong);font:700 29px/1.35 var(--number-font);padding:5px 12px;border:2px solid var(--line);border-radius:40px;background:var(--soft)}
+.wave-expiry,.research-deadline time{font-size:28px;color:var(--muted)}
+.wave-expiry{margin:5px 0 0;text-align:right}
+.wave-board,.research-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.nightwave-task,.research-modifier{min-width:0;border:2px solid var(--line);border-radius:var(--radius);padding:14px 18px;background:linear-gradient(130deg,var(--soft),var(--paper) 84%)}
+.nightwave-task:only-child,.research-modifier:only-child{grid-column:1/-1}
+.nightwave-task header{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.nightwave-task h3,.research-modifier h3{font-size:37px}
+.nightwave-task p,.research-modifier p{font-size:32px;line-height:1.4;margin-top:5px;color:var(--ink)}
+.nightwave-task footer{display:flex;justify-content:space-between;gap:8px;margin-top:9px;font-size:27px;color:var(--muted)}
+.wave-tag,.research-modifier .claude-chip{font-size:27px;color:var(--accent-strong);font-weight:700;background:var(--accent-bg);border-radius:var(--radius);padding:2px 8px;border:0}
+.research-heading{border-block-end:2px solid var(--line);padding-bottom:8px}
+.research-heading small{font-size:29px;color:var(--muted);font-weight:600;margin-left:auto}
+.stage-index{font:750 36px/1.35 var(--number-font);color:var(--hero-ink);background:var(--hero-bg);border:2px solid var(--line);border-radius:var(--radius);padding:0 10px}
+.research-deadline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:36px;color:var(--accent-strong);margin-bottom:20px}
+.research-modifier{position:relative;border-block-start:4px solid var(--accent)}
+.research-modifier h3{display:inline;vertical-align:baseline}
+.research-modifier .claude-chip{margin-inline-end:6px;vertical-align:.08em}
+.research-modifier[data-elite]{border-block-start-color:var(--red)}
+.research-modifier .research-elite{color:var(--red);background:var(--paper);box-shadow:inset 0 0 0 2px var(--red)}
+.research-section--personal .research-modifier{border-block-start:2px solid var(--line);border-inline-start:4px solid var(--gold)}
+/* Use the remaining track for an odd final entry, rather than leaving half a row blank. */
+.wave-board>.nightwave-task:last-child:nth-child(odd):not(:only-child){grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 17px}
+.wave-board>.nightwave-task:last-child:nth-child(odd)>p{flex:1 1 360px}
+.wave-board>.nightwave-task:last-child:nth-child(odd)>footer{margin-inline-start:auto}
+.research-board>.research-modifier:last-child:nth-child(odd):not(:only-child){grid-column:1/-1}
+.research-board>.research-modifier:last-child:nth-child(odd):not(:only-child)>p{display:inline;margin-inline-start:9px}

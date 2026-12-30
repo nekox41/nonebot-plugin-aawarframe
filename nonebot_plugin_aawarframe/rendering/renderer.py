@@ -16,12 +16,16 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 
 from ..infrastructure.cache import AsyncTTLCache
 from ..models.common import Card, Snapshot, utcnow
+from ..services.public_weeklies import classify, feature_key, previewable_partial
 from .charts import trend_chart
+from .market_fragments import MarketFragments
 from .viewmodels import paginate
+from .weekly_cache import WeeklyImages, art_fingerprint
 
 ROOT = Path(__file__).parent
 RENDER_CACHE_VERSION = 11
 RENDER_WIDTH = 1200
+WEEKLY_WIDTH = 1800
 THEMES = frozenset({"relay", "lacuna", "slice"})
 DEFAULT_THEME = "lacuna"
 MAX_IMAGE_BYTES = 20_000_000
@@ -52,22 +56,33 @@ class CardRenderer:
         concurrency: int = 2,
         *,
         theme: str = DEFAULT_THEME,
+        artwork=None,
+        weekly_cache_dir=None,
         now_provider: Callable[[], datetime] = utcnow,
         cache_clock: Callable[[], float] = monotonic,
     ):
         self.theme = theme
+        self.artwork = artwork
+        self.public_market_cache = AsyncTTLCache[Snapshot](
+            300, 0, max_entries=32, clock=cache_clock
+        )
+        self.weekly_images = WeeklyImages(weekly_cache_dir)
+        self.weekly_cache = AsyncTTLCache[Snapshot](604800, 0, max_entries=12, clock=cache_clock)
         self.environment = Environment(
             loader=FileSystemLoader(ROOT / "html"),
             autoescape=select_autoescape(default=True),
             undefined=StrictUndefined,
         )
+        self.market_fragments = MarketFragments(self.environment)
         self.environment.globals["theme"] = DEFAULT_THEME
+        self.environment.filters["week_open"] = lambda end: end - timedelta(days=7)
         self.environment.filters["beijing"] = lambda value: value.astimezone(
             timezone(timedelta(hours=8))
         )
         # Hashing template files is synchronous filesystem I/O; initialize it
         # lazily in a worker thread on the first cache-key calculation.
         self.asset_fingerprint: str | None = None
+        self.weekly_fingerprint: str | None = None
         self._asset_fingerprint_lock = asyncio.Lock()
         self.now_provider = now_provider
         self.semaphore = asyncio.Semaphore(concurrency)
@@ -91,6 +106,19 @@ class CardRenderer:
     def _asset_fingerprint(self) -> str:
         digest = sha256()
         digest.update(str(RENDER_CACHE_VERSION).encode())
+        digest.update(art_fingerprint(ROOT))
+        weekly = digest.copy()
+        # Only the transitive templates actually used by the public poster.
+        # Editing a market/order template must not invalidate a weekly JPEG.
+        edition_assets = {
+            "weekly_report/claude.html",
+            "shared/features/almanac.css",
+            "shared/reward_art.html",
+            "shared/claude_layout.html",
+            "shared/layout.html",
+            "shared/base.css",
+            "shared/claude.css",
+        }
         root = ROOT / "html"
         if root.exists():
             assets = sorted(
@@ -99,8 +127,14 @@ class CardRenderer:
                 if path.is_file() and path.suffix in {".html", ".css"}
             )
             for path in assets:
-                digest.update(path.relative_to(root).as_posix().encode())
-                digest.update(path.read_bytes())
+                name = path.relative_to(root).as_posix()
+                body = path.read_bytes()
+                digest.update(name.encode())
+                digest.update(body)
+                if name in edition_assets:
+                    weekly.update(name.encode())
+                    weekly.update(body)
+        self.weekly_fingerprint = weekly.hexdigest()
         return digest.hexdigest()
 
     async def _get_asset_fingerprint(self) -> str:
@@ -113,7 +147,7 @@ class CardRenderer:
 
     @property
     def metrics(self) -> dict[str, float | int]:
-        caches = (self.cache, self.page_cache)
+        caches = (self.cache, self.page_cache, self.weekly_cache, self.public_market_cache)
         hits = sum(cache.hits for cache in caches)
         misses = sum(cache.misses for cache in caches)
         durations = sorted(self.render_durations)
@@ -157,6 +191,10 @@ class CardRenderer:
         if card.operation_board:
             kind = card.operation_board.kind
             return kind if kind in {"sortie", "archon", "invasions"} else "sortie"
+        if card.weekly_report:
+            return "weekly_report"
+        if card.vendor_kind:
+            return "vendor_rotations"
         if card.weekly_mode:
             return "weekly"
         if card.nightwave_mode:
@@ -201,6 +239,9 @@ class CardRenderer:
 
         return {
             "theme": selected,
+            "market_identity": self.market_fragments.get(selected, card.title, board, card.artwork)
+            if board
+            else None,
             "market_summary": {
                 "sell": price(min(sell)) if sell else None,
                 "buy": price(max(buy)) if buy else None,
@@ -268,6 +309,7 @@ class CardRenderer:
         total: int,
         now: datetime,
         theme: str | None = None,
+        public_feature: str | None = None,
     ) -> str:
         if self.asset_fingerprint is None:
             raise RuntimeError("Template fingerprint has not been initialized")
@@ -279,17 +321,25 @@ class CardRenderer:
         )
         buckets = []
         for name, deadline in self._deadlines(card):
-            if name in {"rotation", "transition"}:
+            if public_feature or name in {"rotation", "transition"}:
                 continue
             seconds = max(0, ceil((deadline - now).total_seconds()))
             buckets.append((name, ceil(seconds / 10)))
         payload = {
-            "renderer": self.asset_fingerprint,
+            "renderer": (self.weekly_fingerprint or self.asset_fingerprint)
+            if card.weekly_report
+            else self.asset_fingerprint,
             "theme": theme if theme is not None else self.theme,
             "template": self._template_name(card),
             "page": page,
             "total": total,
-            "fetched_at_minute": int(card.fetched_at.timestamp() // 60),
+            "fetched_at_minute": 0
+            if public_feature or card.weekly_report or card.market_board
+            else int(card.fetched_at.timestamp() // 60),
+            "catalog_art_revision": str(
+                getattr(getattr(self.artwork, "grq", None), "art_revision", "")
+            ),
+            "public_feature": public_feature,
             "time_buckets": buckets,
             "card": data,
         }
@@ -322,6 +372,8 @@ class CardRenderer:
             or card.bounty_mode
             or card.archimedea_mode
             or card.nightwave_mode
+            or card.vendor_kind
+            or card.weekly_report
             or card.weekly_mode
             or card.market_board
             or card.arbitration_board
@@ -329,12 +381,51 @@ class CardRenderer:
         )
         return [card] if single_page else paginate(card)
 
-    async def render(self, card: Card) -> list[bytes]:
+    async def prewarm(self, card: Card, *, theme: str | None = None) -> bool:
+        """Run the ordinary, coalesced render; succeed only for an actual current disk JPEG."""
+        theme = self.theme if theme is None else theme
+        now = self.now_provider()
+        edition = classify(card, now)
+        if edition is None:
+            if previewable_partial(card, now):
+                await self.render(card, theme=theme)
+            return False
+        if self.weekly_images.directory is None:
+            return False
+        await self.render(card, theme=theme)
+        now = self.now_provider()
+        if now >= edition.expiry:
+            return False
+        key = await asyncio.to_thread(
+            self._cache_key, edition.card, 1, 1, now, theme, edition.feature
+        )
+        image = await asyncio.to_thread(
+            self.weekly_images.read,
+            edition.expiry,
+            theme,
+            key,
+            feature=edition.feature,
+            width=edition.width,
+        )
+        if image is None:
+            # E.g. a failed disk write or a corrupt/missing JPEG behind a warm
+            # memory hit. A later scheduler retry must be able to repair it.
+            self.weekly_cache.entries.pop(key, None)
+        return image is not None
+
+    async def render(self, card: Card, *, theme: str | None = None) -> list[bytes]:
         # Pagination and model copies can be sizeable for large result sets.
         # Keep them, along with cache-key serialization and template I/O,
         # outside the NoneBot event loop.
-        theme = self.theme  # One snapshot per render, including its cache key.
-        pages = await asyncio.to_thread(self._pages, card)
+        theme = self.theme if theme is None else theme
+        if theme not in THEMES:
+            raise ValueError("Unknown render theme")
+        edition = classify(card, self.now_provider())
+        # The public edition projection removes minute-varying displays. Never
+        # mutate a caller's card or put a private/day-sensitive view in weekly storage.
+        pages = (
+            [edition.card] if edition is not None else await asyncio.to_thread(self._pages, card)
+        )
         await self._get_asset_fingerprint()
         images = []
         for index, page in enumerate(pages, 1):
@@ -342,8 +433,16 @@ class CardRenderer:
             total_pages = page.total_pages or len(pages)
             now = self.now_provider()
             key = await asyncio.to_thread(
-                self._cache_key, page, page_number, total_pages, now, theme
+                self._cache_key,
+                page,
+                page_number,
+                total_pages,
+                now,
+                theme,
+                edition.feature if edition else None,
             )
+
+            full_art = [True]
 
             async def load(
                 current_page=page,
@@ -361,6 +460,14 @@ class CardRenderer:
                         # A cache hit never renders Jinja templates. Template
                         # loading, chart generation, and HTML serialization
                         # are CPU/filesystem work, so run them in a worker.
+                        if self.artwork is not None:
+                            artwork = await self.artwork.collect(current_page)
+                            full_art[0] = not getattr(artwork, "incomplete", False)
+                            if current_page.weekly_report:
+                                full_art[0] = full_art[0] and all(
+                                    name in artwork for name in current_page.art_keys
+                                )
+                            current_page = current_page.model_copy(update={"artwork": artwork})
                         document = await asyncio.to_thread(
                             self.html,
                             current_page,
@@ -371,7 +478,7 @@ class CardRenderer:
                         # 唯一截图入口；延迟导入使解析器与业务测试无需启动浏览器。
                         from nonebot_plugin_htmlrender import render_html
 
-                        width = RENDER_WIDTH
+                        width = WEEKLY_WIDTH if current_page.weekly_report else RENDER_WIDTH
                         for quality in JPEG_QUALITY_LEVELS:
                             image = await render_html(
                                 document,
@@ -396,12 +503,54 @@ class CardRenderer:
                         self.render_durations.append(perf_counter() - started)
 
             cache = self.page_cache if card.page_number is not None else self.cache
+            if page.market_board:
+                # Only public order visuals; rendered key contains all changing order fields.
+                cache = self.public_market_cache
+            loader = load
+            if edition is not None:
+                cache = self.weekly_cache
+
+                async def weekly_load(cache_key=key, generate=load):
+                    if self.now_provider() < edition.expiry:
+                        saved = await asyncio.to_thread(
+                            self.weekly_images.read,
+                            edition.expiry,
+                            theme,
+                            cache_key,
+                            feature=edition.feature,
+                            width=edition.width,
+                        )
+                        if saved is not None:
+                            return Snapshot(data=saved, source=cache_key)
+                    snapshot = await generate()
+                    if full_art[0] and self.now_provider() < edition.expiry:
+                        await asyncio.to_thread(
+                            self.weekly_images.save,
+                            edition.expiry,
+                            theme,
+                            cache_key,
+                            snapshot.data,
+                            feature=edition.feature,
+                            width=edition.width,
+                        )
+                    return snapshot
+
+                loader = weekly_load
+            partial_public = edition is None and feature_key(page) is not None
+            if partial_public and previewable_partial(page, now):
+                # Memory only, with a short TTL and no disk read/write. Existing
+                # confirmed sections needn't wait for another optional source.
+                cache = self.weekly_cache
             images.append(
                 (
                     await cache.get(
                         key,
-                        load,
-                        ttl=lambda: self._cache_ttl(cache, page, self.now_provider()),
+                        loader,
+                        ttl=lambda: min(
+                            self._cache_ttl(cache, page, self.now_provider()),
+                            180 if partial_public else cache.ttl,
+                            cache.ttl if full_art[0] else 45,
+                        ),
                     )
                 ).data
             )
@@ -410,3 +559,5 @@ class CardRenderer:
     async def close(self) -> None:
         await self.cache.close()
         await self.page_cache.close()
+        await self.weekly_cache.close()
+        await self.public_market_cache.close()

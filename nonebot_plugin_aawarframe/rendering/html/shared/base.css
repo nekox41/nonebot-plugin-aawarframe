@@ -81,3 +81,9 @@ table:has(th:nth-child(6)) td,table:has(th:nth-child(6)) th{padding-inline:8px;}
 
 
 .claude-table .cell-multiline { white-space:pre-line; }
+
+/* A quiet material well, not a replacement for the readable item label. */
+.item-art{display:inline-block;vertical-align:middle;width:58px;height:58px;flex:0 0 58px;margin-inline-end:10px;object-fit:contain;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:3px}
+.item-label{display:inline-flex;align-items:center;min-width:0;overflow-wrap:anywhere}
+[data-theme="relay"] .item-art{border-radius:2px;background:var(--hero-bg)}
+[data-theme="slice"] .item-art{border-radius:0;border-width:0 0 3px;background:var(--accent-bg)}

@@ -1,0 +1,31 @@
+{% extends 'shared/claude_layout.html' %}
+{% from 'shared/reward_art.html' import icon %}
+{% block body_class %} almanac-page{% endblock %}
+{% block styles %}{% include 'shared/features/almanac.css' %}{% endblock %}
+{% block heading %}
+<header class="card__header claude-header"><h1><span class="orbit-mark"><i></i><i></i><i></i></span>{{ card.title }}</h1>
+{% if card.rotation_expiry %}{% set ending = card.rotation_expiry|beijing %}<div class="atlas-range"><b>{{ (ending|week_open).strftime('%m.%d') }}</b><i></i><b>{{ ending.strftime('%m.%d') }}</b><small>周一 08:00 (UTC+8) 刷新</small></div>{% endif %}</header>
+{% endblock %}
+{% macro gap(s) -%}{% if s.notes %}<p class="atlas-note">{{ s.notes[0] }}</p>{% endif %}{%- endmacro %}
+{% macro panel(s,num,kind) -%}<section class="module {{ kind }}"><header class="m-head"><span class="m-index">{{ num }}</span><h2>{{ s.title }}</h2><i></i></header>{{ caller() }}{% if not (kind == 'descent' and s.notes and s.notes[0].startswith('钢铁路线：')) %}{{ gap(s) }}{% endif %}</section>{%- endmacro %}
+{% macro tile(label,count='') %}<div class="reward-tile"><div class="tile-art">{{ icon(label,card) }}</div><b>{{ label }}</b>{% if count %}<small>{{ count }}</small>{% endif %}</div>{% endmacro %}
+{% macro research(s,n) %}{% call panel(s,n,'research') %}<div class="research-stages">{% for row in s.rows %}<div class="research-stage"><div class="stage-id">{{ '%02d'|format(loop.index) }}</div><div class="stage-main"><h3>{{ row[0].partition('. ')[2] or row[0] }}</h3><div class="conditions">{% for field in row[1:] %}{% set tag,_,name=field.partition('：') %}<span class="chip {{ 'elite' if '精英' in tag else 'risk' if '风险' in tag else 'mut' }}"><i></i><em>{{ tag }}</em><b>{{ name or tag }}</b></span>{% endfor %}</div></div></div>{% endfor %}</div>{% endcall %}{% endmacro %}
+{% macro single(s,num) %}{% call panel(s,num,'single') %}{% if s.rows %}<div class="single-item"><div class="single-art">{{ icon(s.rows[0][0],card) }}</div><div><b>{{ s.rows[0][0] }}</b><small>{{ s.rows[0][-1] }}</small></div></div>{% endif %}{% endcall %}{% endmacro %}
+{% block content %}
+{% set sec = {} %}{% for s in card.sections %}{% set _=sec.update({s.title:s}) %}{% endfor %}
+<div class="atlas-grid">
+{% if '执刑官猎杀' in sec %}{% set s=sec['执刑官猎杀'] %}{% call panel(s,'01','archon') %}{% if s.rows %}
+<div class="shard-block"><div class="shard-art">{{ icon(s.rows[0][0],card) }}</div><h3>{{ s.rows[0][0] }}</h3></div>
+{% if s.rows|length>1 %}<div class="mission-flow">{% for m in s.rows[1][0].split(' → ') %}<span><small>{{ '%02d'|format(loop.index) }}</small>{{ m }}</span>{% if not loop.last %}<i>→</i>{% endif %}{% endfor %}</div>{% endif %}{% endif %}{% endcall %}{% endif %}
+{% if '双衍王境回廊' in sec %}{% set s=sec['双衍王境回廊'] %}{% call panel(s,'02','circuit') %}<div class="circuit-rack">{% for row in s.rows %}{{ tile(row[0]) }}{% endfor %}</div>{% endcall %}{% endif %}
+{% for title,n in [('深层科研','03'),('时光科研','04')] %}{% if title in sec %}{{ research(sec[title],n) }}{% endif %}{% endfor %}
+{% if '沉沦之地' in sec %}{% set s=sec['沉沦之地'] %}{% call panel(s,'05','descent') %}
+{% for group in ['普通','钢铁'] %}{% set rr=s.rows|selectattr('0','equalto',group)|list %}{% if rr %}<div class="route-part"><h3 class="route-id">{{ group }}路线</h3><div class="route-rack">{% for r in rr %}{{ tile(r[1],r[2]) }}{% endfor %}{% if group == '钢铁' and s.notes and s.notes[0].startswith('钢铁路线：') %}<small class="route-uncertain">{{ s.notes[0].removeprefix('钢铁路线：') }}</small>{% endif %}</div></div>{% endif %}{% endfor %}{% endcall %}{% endif %}
+{% if '1999 日历' in sec %}{% set s=sec['1999 日历'] %}{% call panel(s,'06','calendar') %}<div class="calendar-rows">{% for r in s.rows %}<div class="calendar-day"><time>{{ r[0] }}</time><div class="cal-options">{% for v in r[1:] %}<span>{{ icon(v,card) }}{{ v }}</span>{% if not loop.last %}<i>／</i>{% endif %}{% endfor %}</div></div>{% endfor %}</div>{% endcall %}{% endif %}
+{% if '氏族周奖励' in sec %}{% set s=sec['氏族周奖励'] %}{% call panel(s,'07','clan') %}{% if s.rows %}{% if s.rows[0]|length==1 %}<div class="bonus-region"><b>×2</b>{{ s.rows[0][0] }}</div>{% endif %}<div class="clan-rack">{% for r in s.rows if r|length>1 %}<div class="milestone"><span>{{ r[2] }} 积分</span>{{ tile(r[0],r[1]) }}</div>{% endfor %}</div>{% endif %}{% endcall %}{% endif %}
+{% if '午夜电波' in sec %}{% set s=sec['午夜电波'] %}{% call panel(s,'08','radio') %}{% for r in s.rows %}<div class="radio-row"><span class="radio-dot"></span><div><b>{{ r[0] }}</b>{% if r|length>1 %}<p>{{ r[1] }}</p>{% endif %}</div>{% if r|length>2 %}<strong>{{ r[2]|replace(' 声望','') }}</strong>{% endif %}</div>{% endfor %}{% endcall %}{% endif %}
+<div class="vendor-stack">
+{% if '言录使商店' in sec %}{% set s=sec['言录使商店'] %}{% call panel(s,'09','acrithis') %}<div class="small-stock">{% for r in s.rows %}<div class="stock-row"><div class="stock-art">{{ icon(r[0],card) }}</div><div><b>{{ r[0] }}</b>{% if r[1] not in ('×1','1','') %}<small>{{ r[1] }}</small>{% endif %}</div><strong>{{ r[-1] }}</strong></div>{% endfor %}</div>{% endcall %}{% endif %}
+<div class="vendor-pair">{% for title,n in [('钢铁之路商店','10'),('鸟三商店','11')] %}{% if title in sec %}{{ single(sec[title],n) }}{% endif %}{% endfor %}</div></div>
+{% if '娜塔喀萨商店' in sec %}{% set s=sec['娜塔喀萨商店'] %}{% call panel(s,'12','nata') %}<div class="small-stock">{% for r in s.rows %}<div class="stock-row"><div class="stock-art">{{ icon(r[0],card) }}</div><div><b>{{ r[0] }}</b>{% if r|length>2 and r[1] %}<small>{{ r[1] }}</small>{% endif %}</div><div class="dual-price">{% for cost in r[-1].split(' + ') %}<span>{{ cost }}</span>{% endfor %}</div></div>{% endfor %}</div>{% endcall %}{% endif %}
+</div>{% endblock %}

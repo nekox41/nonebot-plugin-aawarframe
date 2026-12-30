@@ -9,10 +9,9 @@
       <h2>{{ fields[0] }}</h2>
       <span class="subscription-tag">{{ fields[1] }}</span>
     </div>
-    <p class="subscription-description">{{ rest[0] }}</p>
+    <ul class="subscription-objectives">{% for value in rest[0].split(' · ') if value %}<li>{{ value }}</li>{% endfor %}</ul>
     <p class="subscription-schedule">{{ rest[1] }}</p>
   {% else %}
-    <h2>匹配的赏金任务</h2>
     {{ details(detail) }}
   {% endif %}
 {% endblock %}

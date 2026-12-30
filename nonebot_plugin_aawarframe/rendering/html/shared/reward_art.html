@@ -1,0 +1,6 @@
+{% macro icon(name, card) -%}
+{%- set uri = card.artwork.get(name) -%}
+{%- if uri and uri.startswith('data:image/webp;base64,') -%}
+<img class="item-art" src="{{ uri }}" width="64" height="64" alt="">
+{%- endif -%}
+{%- endmacro %}

@@ -1,19 +1,42 @@
 {% extends 'shared/claude_layout.html' %}
-{% from 'shared/claude_sections.html' import section_table %}
+{% from 'shared/claude_sections.html' import section_table with context %}
+{% from 'shared/reward_art.html' import icon %}
+{% macro reward(name) -%}<li class="rotation-item">{{ icon(name, card) }}<b>{{ name }}</b></li>{%- endmacro %}
 {% block body_class %} weekly-page{% endblock %}
-{% block styles %}
-{% include 'shared/features/sections-claude.css' %}
-{% endblock %}
+{% block styles %}{% include 'shared/features/sections-claude.css' %}{% endblock %}
 {% block content %}
-  {% if card.rotation_expiry %}
-  <div class="claude-summary weekly-refresh"><strong>{{ (card.rotation_expiry | beijing).strftime('%m-%d %H:%M') }} 刷新</strong></div>
-  {% endif %}
-  {% for section in card.sections %}
-  <section class="claude-group{% if section.columns | length == 6 %} weekly-incarnons{% endif %}">
-    {% if section.title %}<h2 class="claude-title">{{ section.title }}</h2>{% endif %}
-    {{ section_table(section) }}
+{% if card.rotation_expiry %}<div class="weekly-refresh"><time>{{ (card.rotation_expiry | beijing).strftime('%m-%d %H:%M') }}</time> 刷新</div>{% endif %}
+{% for section in card.sections %}
+  {% set circuit = section.columns == ['周期','可选奖励'] %}
+  {% set calendar = section.columns == ['日期','类型','任务 / 可选奖励'] %}
+  {% set clan = section.columns == ['奖励','数量','所需积分'] %}
+  {% set steel = section.columns == ['兑换物品','钢铁精华'] %}
+  {% set incarnons = section.columns[:2] == ['轮换周','武器一'] %}
+  <section class="claude-group{% if incarnons %} weekly-incarnons{% endif %}">
+    {% if section.title %}<h2 class="claude-title">{% if circuit and ' · ' in section.title %}{{ section.title.split(' · ',1)[1] }}{% elif clan and ' · ' in section.title %}{{ section.title.split(' · ',1)[0] }} <small class="region-badge">{{ section.title.split(' · ',1)[1] }}</small>{% else %}{{ section.title }}{% endif %}</h2>{% endif %}
+    {% if circuit %}
+      {% for when, choices in section.rows %}
+      <article class="cycle-spread{% if when == '本周' %} is-live{% endif %}"><h3>{{ when }}</h3><ul class="rotation-lineup">{% for item in choices.split(' / ') %}{{ reward(item) }}{% endfor %}</ul></article>
+      {% endfor %}
+    {% elif calendar %}
+      <div class="calendar-almanac">
+      {% for day, events in section.rows|groupby(0) %}
+        <article class="almanac-day">{% if day|length == 5 and day[2] == '-' and day[:2].isdigit() and day[3:].isdigit() %}<time datetime="1999-{{ day }}">{{ day[3:] }}</time>{% else %}<time>{{ day }}</time>{% endif %}<div>
+        {% for _, kind, value in events %}
+        {% if kind.startswith('奖励') %}<div class="calendar-event"><small>{{ kind.split(' · ')[-1] }}</small><ul class="calendar-loot">{% for name in value.splitlines() %}{{ reward(name) }}{% endfor %}</ul></div>
+        {% else %}<div class="calendar-event"><small>{{ kind }}</small><strong>{{ '任务说明暂缺' if value.startswith('任务说明暂缺：') else value }}</strong></div>{% endif %}
+        {% endfor %}</div></article>
+      {% endfor %}</div>
+    {% elif clan or steel %}
+      <ul class="shop-rotation">
+      {% for row in section.rows %}<li>{{ icon(row[0], card) }}<div class="rotation-title"><b>{{ row[0] }}</b>{% if clan %}<span>× {{ row[1] }}</span>{% endif %}</div><div class="rotation-cost"><b>{{ row[-1] }}</b><small>{{ '积分' if clan else '钢铁精华' }}</small></div></li>{% endfor %}
+      </ul>
+    {% elif incarnons %}
+      <table class="claude-table incarnon-grid"><tbody>{% for row in section.rows %}
+      <tr{% if loop.index0 in section.highlighted_rows %} class="current"{% endif %}><th scope="row">{{ row[0].split(' · ')[0] }}{% if loop.index0 in section.highlighted_rows %}<small>本周</small>{% endif %}</th>{% for name in row[1:] %}<td>{{ icon(name, card) }}<b>{{ name }}</b></td>{% endfor %}</tr>
+      {% endfor %}</tbody></table>
+    {% else %}{{ section_table(section) }}{% endif %}
+    {% if circuit or calendar or clan or steel or incarnons %}{% for note in section.notes %}<p class="note">{{ note }}</p>{% endfor %}{% endif %}
   </section>
-  {% else %}
-  <p class="claude-empty">暂无轮换记录。</p>
-  {% endfor %}
+{% else %}{% if not card.notes %}<p class="claude-empty">暂无轮换记录。</p>{% endif %}{% endfor %}
 {% endblock %}
