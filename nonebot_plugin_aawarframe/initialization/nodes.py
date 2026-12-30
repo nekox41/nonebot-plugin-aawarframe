@@ -4,6 +4,8 @@
 
 import re
 
+from .arbitration_rankings import BUILTIN, mirror_defense_name, ranking_stats
+
 # Exact region/mode aliases used when the localized export is older than WorldState.
 _REGION_FALLBACKS = {
     "fornax": "熔城",
@@ -153,7 +155,7 @@ def parse_schedule(text):
     return result
 
 
-def prepare_nodes(existing, regions, schedule, tiers, descriptions, *, wfcd_nodes=None):
+def prepare_nodes(existing, regions, schedule, descriptions, *, wfcd_nodes=None):
     eligible = {node for _, node in schedule}
     result = {}
     for key in sorted(existing.keys() | regions.keys()):
@@ -169,12 +171,16 @@ def prepare_nodes(existing, regions, schedule, tiers, descriptions, *, wfcd_node
             "name": region_fallback(name),
             "systemName": region_fallback(region),
             "missionType": mission,
-            "missionName": mission_fallback(mission_name),
+            "missionName": mirror_defense_name(key, mission, mission_fallback(mission_name)),
             "faction": faction,
             "factionName": descriptions["factions"].get(
                 faction, old.get("factionName") or faction or "无派系"
             ),
-            "arbitration": {"grade": tiers.get(key, "F"), "vitus_per_minute": 0}
+            "arbitration": ranking_stats(
+                BUILTIN.get(key)
+                if key in BUILTIN and BUILTIN[key].mission_type == mission
+                else None
+            )
             if key in eligible
             else None,
         }

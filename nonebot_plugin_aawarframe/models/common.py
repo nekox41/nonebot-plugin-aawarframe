@@ -223,6 +223,12 @@ class Card(BaseModel):
             for item in self.arbitration_board.entries:
                 lines.append(
                     f"{item.time.astimezone(timezone(timedelta(hours=8))):%m-%d %H:%M} {item.node} / {item.planet} · {item.mission} · {item.faction}"
+                    + f" · {item.grade}"
+                    + (
+                        f" · {item.vitus_per_hour:.1f} 期望生息/时"
+                        if item.vitus_per_hour is not None
+                        else " · 生息未知"
+                    )
                 )
         if self.market_board:
             board = self.market_board

@@ -4,7 +4,6 @@ import asyncio
 import gzip
 import json
 import logging
-import re
 import shutil
 import tempfile
 import threading
@@ -59,13 +58,6 @@ def build_latest(directory, base, stop):
         schedule_text = fetch("https://browse.wf/arbys.txt", text=True)
         schedule = parse_schedule(schedule_text)
         regions = fetch("https://browse.wf/warframe-public-export-plus/ExportRegions.json")
-        tier_text = fetch(
-            "https://raw.githubusercontent.com/calamity-inc/browse.wf/senpai/supplemental-data/arbyTiers.js",
-            text=True,
-        )
-        tiers = dict(re.findall(r'(\w+):\s*"([SABCDF])"', tier_text))
-        if not tiers:
-            raise ValueError("仲裁评级数据为空")
         existing = json.loads((resources / "ExportRegions_zh.json").read_text())
         descriptions = json.loads((resources / "descriptions.json").read_text())
         # Reuse the same fresh WFCD download (no additional HTTP requests).
@@ -80,9 +72,7 @@ def build_latest(directory, base, stop):
         (resources / "descriptions.json").write_text(
             json.dumps(descriptions, ensure_ascii=False), encoding="utf-8"
         )
-        nodes = prepare_nodes(
-            existing, regions, schedule, tiers, descriptions, wfcd_nodes=tau_nodes
-        )
+        nodes = prepare_nodes(existing, regions, schedule, descriptions, wfcd_nodes=tau_nodes)
         (resources / "ExportRegions_zh.json").write_text(
             json.dumps(nodes, ensure_ascii=False), encoding="utf-8"
         )

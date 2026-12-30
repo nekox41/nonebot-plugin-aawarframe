@@ -77,12 +77,11 @@ def test_build_merge_preserves_old_map_and_does_not_guess_unknown_id():
     }
     descriptions = {"mission_types": {}, "factions": {"FC_SENTIENT": "Sentient"}}
     supplement_tau_descriptions(descriptions)
-    nodes = prepare_nodes(
-        existing, {}, [(3600, "SolNode1")], {"SolNode1": "S"}, descriptions, wfcd_nodes=mapped
-    )
+    nodes = prepare_nodes(existing, {}, [(3600, "SolNode1")], descriptions, wfcd_nodes=mapped)
     assert len(nodes) == 13
     assert nodes["SolNode1"]["name"] == "旧节点"
-    assert nodes["SolNode1"]["arbitration"]["grade"] == "S"
+    assert nodes["SolNode1"]["arbitration"]["grade"] == "F"
+    assert nodes["SolNode1"]["arbitration"]["vitus_per_hour"] is None
     assert nodes["TauNode155"]["name"] == "珊瑚石"
     assert nodes["TauNode155"]["factionName"] == "污沼派达扎纳"
     assert nodes["TauNode156"]["missionType"] == "MT_CONVOY_DEFENSE"
