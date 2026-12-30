@@ -80,7 +80,7 @@
 
 {% macro fissure_counter(group) -%}
 {% set labels = {'normal': '普通', 'steel': '钢铁', 'railjack': '九重天'} %}
-<span class="fs-counter-pill fs-counter-pill--{{ group.mode }}">{{ labels[group.mode] }} <b>{{ group.count if group.available else '—' }}</b></span>
+<span class="fs-counter-pill fs-counter-pill--{{ group.mode }}">{{ labels[group.mode] }} <strong>{{ group.count if group.available else '—' }}</strong></span>
 {%- endmacro %}
 
 {% macro fissure_status(groups) -%}
