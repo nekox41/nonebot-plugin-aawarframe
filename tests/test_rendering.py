@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+
 from nonebot_plugin_aawarframe.commands import router
 from nonebot_plugin_aawarframe.models.arbitration import ArbitrationBoard, ArbitrationEntry
 from nonebot_plugin_aawarframe.models.common import Card, CycleDisplay, Section
@@ -302,6 +303,7 @@ async def test_render_cache_uses_stable_data_and_ten_second_time_buckets(monkeyp
     from datetime import datetime, timedelta, timezone
 
     import nonebot_plugin_htmlrender
+
     from nonebot_plugin_aawarframe.models.common import CycleDisplay
     from nonebot_plugin_aawarframe.services.cycles import remaining_clock
 

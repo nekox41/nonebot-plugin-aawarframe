@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+
 from nonebot_plugin_aawarframe.grq.models import Resource
 from nonebot_plugin_aawarframe.initialization.nodes import (
     faction_fallback,

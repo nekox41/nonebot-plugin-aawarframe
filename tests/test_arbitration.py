@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
+
 from nonebot_plugin_aawarframe.initialization.nodes import parse_schedule
 from nonebot_plugin_aawarframe.localization.resources import raw_mapping
 from nonebot_plugin_aawarframe.models.errors import UserInputError
