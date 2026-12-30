@@ -1,29 +1,19 @@
 <!doctype html>
-{% from 'shared/layout.html' import claude_header, card_footer %}
-{% from 'shared/fissures_claude.html' import fissure_board %}
+{% from 'shared/fissures_claude.html' import render_fissures_overview, render_fissures_single with context %}
 <html lang="zh-CN" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'none'; img-src data:">
-  <title>{{ card.title }}</title>
+  <title>{{ '虚空裂缝' if vm.mode == 'all' else vm.group.title }}</title>
   <style>
 {% include 'shared/base.css' %}
 {% include 'shared/features/fissures-claude.css' %}
   </style>
 </head>
-<body class="claude-page fissure-page">
-<main class="card">
-  {{ claude_header(card) }}
-  <div class="card__content">
-    {{ fissure_board(card) }}
-    {% if card.notes %}
-    <aside class="notes">
-      {% for note in card.notes %}<p class="note">{{ note }}</p>{% endfor %}
-    </aside>
-    {% endif %}
-  </div>
-  {{ card_footer(card, page, total) }}
-</main>
+<body class="claude-page fissure-page fs-page--{{ 'overview' if vm.mode == 'all' else 'single' }}">
+{% block fissures %}
+  {% if vm.mode == 'all' %}{{ render_fissures_overview(vm) }}{% else %}{{ render_fissures_single(vm) }}{% endif %}
+{% endblock %}
 </body>
 </html>
