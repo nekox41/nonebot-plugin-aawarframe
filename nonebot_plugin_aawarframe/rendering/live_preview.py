@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 
+from ..commands.parsing import help_command_names
 from ..localization.riven_attributes import attributes
 from ..models.common import Card
 from ..models.market import MarketQuery
@@ -227,7 +228,7 @@ async def _attributes_card() -> Card:
 
 
 async def _commands_card(runtime) -> Card:
-    names = [command.name for command in runtime.control.settings.commands]
+    names = help_command_names(runtime.control.settings.commands)
     return Card(title="帮助", source="当前命令配置", command_names=names)
 
 
