@@ -16,12 +16,13 @@ from ..localization.resources import ASSETS
 from .catalog import merge_market, seed_catalog, snapshot
 from .index import build
 from .json_store import JsonMappings
-from .models import Domain, Resource
+from .models import Domain, Resource, SearchResult
 from .normalizer import normalize_name, normalize_ref, qualifiers
 from .patches import merge
 from .search import search
 from .storage import connect
 from .unified import load_catalog, persist_catalog, report_unmatched
+from .warframe_aliases import reserved_warframe_alias_keys, warframe_aliases_by_id
 
 
 class GameResourceQuery:
@@ -273,6 +274,18 @@ class GameResourceQuery:
         # Market-only offers must not be represented as game items.
         game_items = {key: row for key, row in items.items() if not key.startswith("market:")}
         item_index = build(Domain(name="Items", title="物品目录"), game_items, self._packed)
+        # Curated nicknames are a code-owned, in-memory projection. Do not copy
+        # them into user alias tables or rewrite the existing SQLite catalogue.
+        frame_aliases = warframe_aliases_by_id(
+            (r.id, r.names.get("en", ""), bool(r.metadata.get("isPrime")))
+            for r in game_items.values()
+            if r.enabled and r.metadata.get("category") == "Warframes"
+        )
+        if frame_aliases:
+            item_index = self._add_names(
+                item_index,
+                ((word, item_id) for item_id, names in frame_aliases.items() for word in names),
+            )
         tradable = {
             key: r for key, r in items.items() if r.enabled and r.metadata.get("market_tradable")
         }
@@ -282,7 +295,12 @@ class GameResourceQuery:
         for row in self.links:
             if row["source_domain"] == "Items" and row["target_domain"] == "Market":
                 projections[row["source_id"]].append(row)
-        words = []
+        words = [
+            (word, item_id)
+            for item_id, names in frame_aliases.items()
+            if item_id in tradable
+            for word in names
+        ]
         for origin, rows in projections.items():
             source = items.get(origin)
             rows = [r for r in rows if r["target_id"] in slug_ids]
@@ -294,6 +312,7 @@ class GameResourceQuery:
                             (word, slug_ids[row["target_id"]])
                             for word in [
                                 *source.aliases,
+                                *frame_aliases.get(origin, ()),
                                 source.names.get("en", ""),
                                 source.names.get("zh-hans", ""),
                             ]
@@ -347,6 +366,17 @@ class GameResourceQuery:
         return search(self.domains[domain], query, allowed_ids)
 
     def search_market(self, query, allowed_ids=None):
+        key = normalize_name(query)
+        if key in reserved_warframe_alias_keys():
+            exact = self.market_index.names.get(key, frozenset()) | self.market_index.external.get(
+                query, frozenset()
+            )
+            if allowed_ids is not None:
+                exact &= allowed_ids
+            # A known nickname without a tradable item is a real no-match, not
+            # permission to fuzzy-resolve an unrelated Market product.
+            if not exact:
+                return SearchResult(status="not_found")
         return search(self.market_index, query, allowed_ids)
 
     def market_product(self, slug: str):
