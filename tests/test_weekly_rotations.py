@@ -88,7 +88,7 @@ async def test_world_query_and_commands(monkeypatch, feature):
     service = WorldStateService(SimpleNamespace(fetch=AsyncMock(return_value=snapshot)))
     card = await service.query(feature)
     assert card.weekly_mode and card.status == DataStatus.OK and not card.notes
-    from nonebot_plugin_aawarframe.admin.control import DEFAULT_COMMANDS
+    from nonebot_plugin_aawarframe.commands.control import DEFAULT_COMMANDS
 
     registered = DEFAULT_COMMANDS
     assert ("氏族", set(), "clan") in registered

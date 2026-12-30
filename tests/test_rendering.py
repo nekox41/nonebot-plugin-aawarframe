@@ -215,7 +215,7 @@ def test_ordinary_text_fallback_has_no_routine_provenance():
     assert text == card.text()
 
 
-async def test_network_proxy_routes_regular_http_and_wiki_proxy_is_independent(
+async def test_default_regular_http_is_direct_and_wiki_proxy_remains_independent(
     monkeypatch, tmp_path
 ):
     from nonebot_plugin_aawarframe import bootstrap
@@ -247,10 +247,10 @@ async def test_network_proxy_routes_regular_http_and_wiki_proxy_is_independent(
             aawarframe_wiki_proxy="socks5h://127.0.0.1:40000",
         )
     )
-    assert runtime.world_provider.http.proxy == "http://proxy.example:3128/"
-    assert runtime.market_provider.http.proxy == "http://proxy.example:3128/"
-    assert runtime.riven_market_provider.http.proxy == "http://proxy.example:3128/"
-    assert runtime.images.http.proxy == "http://proxy.example:3128/"
+    assert runtime.world_provider.http.proxy is None
+    assert runtime.market_provider.http.proxy is None
+    assert runtime.riven_market_provider.http.proxy is None
+    assert runtime.images.http.proxy is None
     assert runtime.world_provider.http is runtime.market_provider.http
     assert runtime.wiki_http.proxy == "socks5h://127.0.0.1:40000"
     assert runtime.http.market_queue_path == tmp_path / "market-http-queue.sqlite3"
@@ -259,7 +259,7 @@ async def test_network_proxy_routes_regular_http_and_wiki_proxy_is_independent(
     assert all(client.closed for client in clients)
 
 
-async def test_wiki_proxy_falls_back_to_network_proxy_then_direct(monkeypatch, tmp_path):
+async def test_removed_global_proxy_does_not_reach_wiki(monkeypatch, tmp_path):
     from nonebot_plugin_aawarframe import bootstrap
     from nonebot_plugin_aawarframe.config import Config
 
@@ -283,7 +283,7 @@ async def test_wiki_proxy_falls_back_to_network_proxy_then_direct(monkeypatch, t
             aawarframe_network_proxy="http://proxy.example:3128",
         )
     )
-    assert runtime.wiki_http.proxy == "http://proxy.example:3128/"
+    assert runtime.wiki_http.proxy is None
     await runtime.close()
 
     direct = bootstrap.Runtime(Config(aawarframe_cache_dir=tmp_path / "direct"))
@@ -291,14 +291,11 @@ async def test_wiki_proxy_falls_back_to_network_proxy_then_direct(monkeypatch, t
     await direct.close()
 
 
-def test_network_proxy_rejects_invalid_protocol():
-    import pytest
-    from pydantic import ValidationError
+def test_removed_proxy_setting_is_ignored():
+    from nonebot_plugin_aawarframe.config import Config, RuntimeConfig
 
-    from nonebot_plugin_aawarframe.config import Config
-
-    with pytest.raises(ValidationError):
-        Config(aawarframe_network_proxy="file:///tmp/proxy")
+    host = Config(aawarframe_network_proxy="file:///tmp/proxy")
+    assert RuntimeConfig.from_legacy(host).aawarframe_network_proxy is None
 
 
 async def test_render_cache_uses_stable_data_and_ten_second_time_buckets(monkeypatch):

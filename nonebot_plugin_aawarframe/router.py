@@ -430,8 +430,6 @@ def setup():
             return False
         bot_id, group_id, user_id = session(bot, event)
         try:
-            if group_id and group_id.startswith(("qq-group:", "qq-channel:")):
-                get_runtime().control.observe_group(bot_id, group_id)
             if not group_allowed(bot_id, group_id):
                 return False
             starts = set(get_driver().config.command_start)
@@ -517,8 +515,6 @@ def setup():
         if not any(item.type == "image" for item in event.get_message()):
             return False
         bot_id, group_id, user_id = session(bot, event)
-        if group_id and group_id.startswith(("qq-group:", "qq-channel:")):
-            get_runtime().control.observe_group(bot_id, group_id)
         if user_id == bot_id or not group_allowed(bot_id, group_id):
             return False
         runtime = get_runtime()

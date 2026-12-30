@@ -281,7 +281,6 @@ async def test_runtime_routes_queries_and_owns_scheduler_lifecycle(monkeypatch):
         setattr(rt, field, close(field))
     rt.grq = SimpleNamespace(close=Mock())
     monkeypatch.setattr(bootstrap, "get_driver", Mock())
-    monkeypatch.setattr(bootstrap, "register_webui", Mock())
     monkeypatch.setattr(bootstrap, "configure_grq", Mock())
     await rt.start()
     rt.weekly_prewarm.start.assert_called_once_with()
@@ -393,70 +392,10 @@ def test_prewarm_configuration_defaults_and_theme_validation():
             aawarframe_weekly_prewarm_themes=["slice", "relay", "slice"],
         )
     )
-    assert configured.persisted()["aawarframe_weekly_prewarm_enabled"] is False
-    assert configured.persisted()["aawarframe_weekly_prewarm_themes"] == ["slice", "relay"]
+    assert configured.aawarframe_weekly_prewarm_enabled is True
+    assert configured.aawarframe_weekly_prewarm_themes == []
     with pytest.raises(ValidationError):
         RuntimeConfig(aawarframe_weekly_prewarm_themes=["other"])
-
-
-async def test_webui_save_disable_empty_themes_validate_and_reset():
-    import httpx
-
-    from nonebot_plugin_aawarframe.admin.server import create_app
-    from nonebot_plugin_aawarframe.config import RuntimeConfig
-
-    store = {}
-
-    def write(key, value, revision):
-        assert key == "app_config"
-        assert revision == store.get("revision", 0)
-        store["config"] = value
-        store["revision"] = revision + 1
-        return store["revision"]
-
-    rt = SimpleNamespace(
-        config=RuntimeConfig(aawarframe_http_timeout=19),
-        config_revision=0,
-        grq=SimpleNamespace(read_setting=lambda *_: (None, 0), write_setting=write),
-        apply_runtime_config=Mock(),
-    )
-    transport = httpx.ASGITransport(app=create_app(rt))
-    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
-        initial = (await client.get("/api/config")).json()
-        assert initial["values"]["weekly_prewarm_enabled"] is True
-        assert initial["values"]["weekly_prewarm_themes"] == []
-        saved = await client.put(
-            "/api/config",
-            json={
-                "revision": 0,
-                "weekly_prewarm_enabled": False,
-                "weekly_prewarm_themes": ["relay", "slice", "relay"],
-            },
-        )
-        assert saved.status_code == 200 and saved.json()["restart_required"] == []
-        assert store["config"]["aawarframe_weekly_prewarm_enabled"] is False
-        assert store["config"]["aawarframe_weekly_prewarm_themes"] == ["relay", "slice"]
-        assert rt.apply_runtime_config.call_count == 1
-        assert (
-            await client.put("/api/config", json={"revision": 1, "weekly_prewarm_themes": []})
-        ).status_code == 200
-        assert not store["config"]["aawarframe_weekly_prewarm_themes"]
-        assert store["config"]["aawarframe_weekly_prewarm_enabled"] is False
-        for payload in (
-            {"weekly_prewarm_themes": ["no-theme"]},
-            {"weekly_prewarm_themes": None},
-            {"weekly_prewarm_enabled": None},
-        ):
-            response = await client.put("/api/config", json={"revision": 2, **payload})
-            assert response.status_code == 422
-        response = await client.post("/api/config/reset", json={"revision": 2, "group": "render"})
-        assert response.status_code == 200
-        assert store["config"]["aawarframe_weekly_prewarm_enabled"] is True
-        assert store["config"]["aawarframe_weekly_prewarm_themes"] == []
-        assert store["config"]["aawarframe_http_timeout"] == 19
-        page = await client.get("/")
-        assert 'name="weekly_prewarm_enabled"' in page.text
-        assert page.text.count('name="weekly_prewarm_themes"') == 3
 
 
 def report_card(clock, *, complete=False):

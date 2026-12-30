@@ -45,8 +45,6 @@ jobs:
             echo "No changed Python files to format-check."
           fi
       - run: python -m compileall -q aawarframe_browser_cli.py nonebot_plugin_aawarframe scripts tests
-      - name: Check WebUI JavaScript syntax
-        run: node --check nonebot_plugin_aawarframe/admin/static/app.js
       - run: python -m pytest -n 2 --dist loadfile --durations=10 -q
       - name: Build and validate distributions
         run: |
@@ -61,8 +59,13 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import tarfile
+          import zipfile
 
           archive, = Path("dist/ci").glob("*.tar.gz")
           with tarfile.open(archive) as source:
               assert any(name.endswith("/aawarframe_browser_cli.py") for name in source.getnames())
+              assert not any("/nonebot_plugin_aawarframe/admin/" in name for name in source.getnames())
+          wheel, = Path("dist/ci").glob("*.whl")
+          with zipfile.ZipFile(wheel) as built:
+              assert not any(name.startswith("nonebot_plugin_aawarframe/admin/") for name in built.namelist())
           PY
