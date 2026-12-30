@@ -9,6 +9,7 @@ from ..localization.riven_attributes import attributes
 from ..models.common import Card
 from ..models.market import MarketQuery
 from ..models.riven_market import RivenMarketQuery
+from .preview_data import FISSURE_PREVIEW_MODES
 
 
 def _now() -> str:
@@ -19,8 +20,10 @@ def _card_payload(runtime, feature: str, card: Card, arguments: str = "") -> dic
     renderer = runtime.renderer
     context = renderer.template_context(card)
     renderer_input = card.model_dump(mode="json", by_alias=True)
+    vm = context.get("vm")
     template_context = {
         "card": renderer_input,
+        "vm": vm.model_dump(mode="json", by_alias=True) if vm is not None else None,
         "theme": context.get("theme"),
         "market_summary": context.get("market_summary"),
         "page": context.get("page"),
@@ -57,11 +60,24 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
         query = command or feature
         add(feature, lambda: runtime.world.query(query), query)
 
+    # Real preview exports follow the same parameterized query as chat. These
+    # are live values; the fixed offline previews cover deterministic Tau and
+    # urgency cases even when the relevant tasks are absent in this rotation.
+    fissure_arguments = {
+        "all": "裂缝",
+        "normal": "裂缝 普通",
+        "steel": "裂缝 钢铁",
+        "railjack": "裂缝 九重天",
+    }
+    for feature, mode in FISSURE_PREVIEW_MODES.items():
+        add(
+            feature,
+            lambda view=mode: runtime.world.query("fissures", fissure_mode=view),
+            fissure_arguments[mode],
+        )
+
     # Every call below follows the existing command/service data path.
     for feature in (
-        "fissures",
-        "steel_fissures",
-        "railjack_fissures",
         "sortie",
         "archon",
         "invasions",
