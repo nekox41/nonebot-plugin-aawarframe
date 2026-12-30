@@ -84,7 +84,7 @@ async def test_missing_storm_field_is_not_reported_as_empty(worldstate):
 
 
 def test_railjack_is_a_mode_not_a_standalone_command():
-    from nonebot_plugin_aawarframe.admin.control import DEFAULT_COMMANDS
+    from nonebot_plugin_aawarframe.commands.control import DEFAULT_COMMANDS
 
     registered = DEFAULT_COMMANDS
     assert ("裂缝", set(), "fissures") in registered

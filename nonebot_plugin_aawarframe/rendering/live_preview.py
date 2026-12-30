@@ -1,4 +1,4 @@
-"""Capture the real Card inputs used by the WebUI rendering templates."""
+"""Capture the real Card inputs used by the 开发预览 rendering templates."""
 
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ async def capture_live_previews(runtime) -> dict[str, dict]:
     ):
         world(feature)
 
-    # Stable aliases matching the WebUI preview catalog identifiers.
+    # Stable aliases matching the 开发预览 preview catalog identifiers.
     world("cycles", "plains")
     world("weekly", "steel_path")
     world("archimedea", "deep")

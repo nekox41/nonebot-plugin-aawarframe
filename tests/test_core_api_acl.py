@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from nonebot_plugin_aawarframe import api
-from nonebot_plugin_aawarframe.admin.control import Control
+from nonebot_plugin_aawarframe.commands.control import Control
 from nonebot_plugin_aawarframe.protocols.message import Message, MessageSegment
 
 
@@ -28,7 +28,7 @@ class MemoryRegistry:
 
 @pytest.mark.asyncio
 async def test_query_enforces_global_acl_command_acl_and_group_state(monkeypatch):
-    control = Control(MemoryRegistry())
+    control = Control()
     command = next(item for item in control.settings.commands if item.feature == "help")
     dispatch = AsyncMock(return_value=Message(MessageSegment.text("ok")))
     monkeypatch.setattr(api, "get_runtime", lambda: SimpleNamespace(control=control))
@@ -60,11 +60,11 @@ async def test_query_enforces_global_acl_command_acl_and_group_state(monkeypatch
         assert response.status_code == 403
 
         command.enabled = True
-        control.set_group("bot", "qq-group:group", False)
+        monkeypatch.setattr(control, "group_enabled", lambda *_: False)
         response = await client.post("/v1/query", json=payload)
         assert response.status_code == 403
 
-        control.set_group("bot", "qq-group:group", True)
+        monkeypatch.setattr(control, "group_enabled", lambda *_: True)
         payload["user_id"] = "allowed"
         response = await client.post("/v1/query", json=payload)
         assert response.status_code == 200
@@ -83,7 +83,7 @@ async def test_query_enforces_global_acl_command_acl_and_group_state(monkeypatch
     ],
 )
 async def test_internal_modes_still_work_but_require_owner_access(monkeypatch, legacy, owner):
-    control = Control(MemoryRegistry())
+    control = Control()
     dispatch = AsyncMock(return_value=Message(MessageSegment.text("ok")))
     monkeypatch.setattr(api, "get_runtime", lambda: SimpleNamespace(control=control))
     monkeypatch.setattr(api, "dispatch", dispatch)

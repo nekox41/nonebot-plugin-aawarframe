@@ -11,7 +11,7 @@ requires-python = "==3.12.*"
 license = "MIT"
 authors = [{name = "nekox41", email = "aameow@outlook.com"}]
 dependencies = [
-  "nonebot2[fastapi]>=2.5.0",
+  "nonebot2>=2.5.0",
   "nonebot-adapter-qq>=1.7.4",
   "anyio>=4.0",
   "httpx>=0.28.1",
@@ -51,8 +51,7 @@ include = ["nonebot_plugin_aawarframe*"]
 nonebot_plugin_aawarframe = [
   "assets/offline.tar.gz", "assets/riven_stats.json", "assets/ocr/*",
   "rendering/ASSET-NOTICE.md", "rendering/starter-art.json", "rendering/weekly-art.json", "rendering/html/*.html", "rendering/html/*/*.html",
-  "rendering/html/shared/*.css", "rendering/html/shared/features/*.css",
-  "admin/static/*"
+  "rendering/html/shared/*.css", "rendering/html/shared/features/*.css"
 ]
 
 [tool.pytest.ini_options]

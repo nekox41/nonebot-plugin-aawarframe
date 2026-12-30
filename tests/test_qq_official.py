@@ -84,7 +84,7 @@ async def test_media_and_quote(monkeypatch):
 
 
 def test_legacy_subscription_never_claimed(tmp_path):
-    from datetime import datetime, timezone
+    from datetime import datetime, timedelta, timezone
 
     from nonebot_plugin_aawarframe.subscriptions.store import SubscriptionStore
 
@@ -97,12 +97,33 @@ def test_legacy_subscription_never_claimed(tmp_path):
     assert [sub.id for sub in store.all_active()] == [official.id]
     groups = store.claim_groups(now, {("qq", "app"), ("legacy", "app")}, set(), 2)
     assert len(groups) == 1 and groups[0][0].subscription_id == official.id
+    # The old row stays readable in its original user scope, never in the QQ
+    # polling/sending set. Reopening must not migrate, delete or activate it.
     assert store.has_subscription(legacy.id)
-    assert (
-        "已停用"
-        in dict((sub.id, status) for sub, status in store.all_active_with_status())[legacy.id]
-    )
+    assert store.list_for("app", "1234", "3456") == [legacy]
+    assert not store.remove_number(legacy.number, "app", "qq-group:1234", "3456")
     store.close()
+
+    reopened = SubscriptionStore(tmp_path / "subscriptions.sqlite3")
+    try:
+        assert reopened.list_for("app", "1234", "3456") == [legacy]
+        assert reopened.list_for("app", "qq-group:1234", "member") == [official]
+        assert [sub.id for sub in reopened.all_active()] == [official.id]
+        retries = reopened.claim_groups(
+            now + timedelta(seconds=61), {("qq", "app"), ("legacy", "app")}, set(), 2
+        )
+        assert len(retries) == 1
+        assert [item.subscription_id for item in retries[0]] == [official.id]
+        assert reopened.has_subscription(legacy.id)
+    finally:
+        reopened.close()
+
+
+def test_subscription_store_has_no_unscoped_admin_operations():
+    from nonebot_plugin_aawarframe.subscriptions.store import SubscriptionStore
+
+    for name in ("all_active_with_status", "group_counts", "remove_admin"):
+        assert not hasattr(SubscriptionStore, name)
 
 
 def test_duplicate_message_scope_isolated():

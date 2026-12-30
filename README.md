@@ -46,6 +46,9 @@
 本项目代码使用 [MIT License](LICENSE)。游戏图像与商标归 Digital Extremes 或相应权利人，不包含在 MIT 授权内；非商业粉丝使用遵循 [Digital Extremes 粉丝内容政策](https://www.warframe.com/en/contentpolicy)。详情见[随包素材声明](nonebot_plugin_aawarframe/rendering/ASSET-NOTICE.md)和[来源记录](docs/weekly-sources.md)。
 
 
-## WebUI Driver 要求
+## 默认运行方式
 
-WebUI 使用 NoneBot2 原生 FastAPI Driver，与机器人共用 HTTP 服务。请在 NoneBot 项目环境执行 `nb driver install fastapi`，并在 `.env` 中设置 `DRIVER=~fastapi+~httpx+~websockets`（按需保留已有客户端 Driver）。默认访问地址：`http://127.0.0.1:8080/aawarframe/`。安装 Driver 不会自动修改 `DRIVER` 配置，修改后需要重启 NoneBot。
+插件不再提供 WebUI 或 Web 管理接口，查询、订阅和图片渲染使用代码中的默认参数。
+不再强制要求 FastAPI Driver；请按 QQ 官方适配器使用 WebSocket 或 Webhook 选择宿主驱动。
+旧数据库、订阅和数据目录会保留，但旧 WebUI 的配置、命令别名、黑白名单及群组禁用开关不再生效。
+部署设置与默认值见[配置说明](docs/configuration.md)。

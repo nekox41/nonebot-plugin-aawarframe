@@ -8,10 +8,8 @@ import sqlite3
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-import httpx
 import pytest
 
-from nonebot_plugin_aawarframe.admin.server import create_app
 from nonebot_plugin_aawarframe.grq import GameResourceQuery, configure_grq
 from nonebot_plugin_aawarframe.models.common import Snapshot
 from nonebot_plugin_aawarframe.models.wiki import OpenSearchResponse
@@ -69,10 +67,10 @@ def test_unified_items_and_shared_aliases(grq, test_assets_root):
 
 
 async def test_translate_item_command(grq, monkeypatch):
-    from nonebot_plugin_aawarframe.admin.control import Control
     from nonebot_plugin_aawarframe.commands import router
+    from nonebot_plugin_aawarframe.commands.control import Control
 
-    control = Control(grq)
+    control = Control()
     monkeypatch.setattr(router, "get_runtime", lambda: SimpleNamespace(grq=grq))
     for query, expected in (
         ("魔导修复", "Magus Repair"),
@@ -139,33 +137,6 @@ def test_json_mappings_and_queries_use_no_sql(grq):
     }
 
 
-async def test_removed_admin_features_are_not_exposed(grq):
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(SimpleNamespace(grq=grq))),
-        base_url="http://127.0.0.1",
-    ) as client:
-        dashboard = (await client.get("/api/status")).json()
-        assert dashboard["ok"] and dashboard["resource_count"] >= 20000
-        assert any(item["name"] == "Market" for item in dashboard["resources"])
-        subscriptions = await client.get("/api/subscriptions")
-        assert subscriptions.status_code == 200
-        assert subscriptions.json() == {"items": [], "total": 0}
-        for endpoint in (
-            "items",
-            "aliases",
-            "arbitration/nodes",
-            "previews",
-            "previews/capture",
-            "previews/template",
-            "control",
-            "editor/files",
-            "editor/file",
-            "editor/schema",
-        ):
-            assert (await client.get("/api/" + endpoint)).status_code == 404
-        assert "img-src 'self' data:" in (await client.get("/")).headers["content-security-policy"]
-
-
 def test_old_aliases_and_mapping_changes_are_preserved(grq, tmp_path):
     path = tmp_path / "registry.sqlite3"
     saryn = grq.search("Items", "Saryn").resource
@@ -208,34 +179,6 @@ def test_old_aliases_and_mapping_changes_are_preserved(grq, tmp_path):
     )
     assert path.with_name("registry.pre-unified-items.sqlite3").exists()
     query.close()
-
-
-async def test_admin_webui_mounts_on_plain_http(grq, tmp_path):
-    from fastapi import FastAPI
-
-    from nonebot_plugin_aawarframe.admin.server import register_webui
-
-    driver = SimpleNamespace(
-        type="fastapi",
-        server_app=FastAPI(),
-        config=SimpleNamespace(host="127.0.0.1", port=8087),
-    )
-    runtime = SimpleNamespace(
-        grq=grq,
-        renderer=None,
-        config=SimpleNamespace(aawarframe_cache_dir=tmp_path),
-    )
-
-    register_webui(driver, runtime)
-
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=driver.server_app),
-        base_url="http://127.0.0.1:8087",
-    ) as client:
-        response = await client.get("/aawarframe/")
-
-    assert response.status_code == 200
-    assert "Aa Warframe" in response.text
 
 
 def test_multi_setting_write_is_atomic_on_revision_conflict(grq):

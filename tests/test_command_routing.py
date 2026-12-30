@@ -2,7 +2,7 @@
 
 import pytest
 
-from nonebot_plugin_aawarframe.admin.control import Control
+from nonebot_plugin_aawarframe.commands.control import Control
 from nonebot_plugin_aawarframe.commands.help import command_help
 from nonebot_plugin_aawarframe.commands.parsing import parse_fissure_mode
 from nonebot_plugin_aawarframe.models.errors import UserInputError
@@ -24,7 +24,7 @@ class Registry:
 
 
 def make_control():
-    return Control(Registry())
+    return Control()
 
 
 def test_command_arguments_require_whitespace_boundary():
@@ -48,22 +48,6 @@ def test_riven_values_command_requires_the_new_name():
     control = make_control()
     assert control.route("/紫卡数值 伯斯顿", {"/"}, "user") == ("riven_values", "伯斯顿")
     assert control.route("/数值 伯斯顿", {"/"}, "user") is None
-
-
-def test_riven_values_upgrade_preserves_other_command_settings():
-    registry = Registry()
-    previous = Control(registry).settings.model_dump()
-    command = next(item for item in previous["commands"] if item["feature"] == "riven_values")
-    command.update(name="数值", aliases=["数值", "词条范围"], prefix="optional")
-    registry.values["control"] = (previous, 4)
-    registry.values["command_scheme"] = (2, 2)
-
-    control = Control(registry)
-    assert control.route("紫卡数值 伯斯顿", {"/"}, "user") == ("riven_values", "伯斯顿")
-    assert control.route("数值 伯斯顿", {"/"}, "user") is None
-    assert control.route("词条范围 伯斯顿", {"/"}, "user") == ("riven_values", "伯斯顿")
-    assert registry.values["command_scheme"] == (5, 3)
-    assert Control(registry).revision == 5
 
 
 def test_optional_and_prefixless_commands_keep_existing_behavior():
@@ -128,64 +112,6 @@ def test_removed_query_commands_steel_path_and_subscriptions():
             parse_fissure_mode(text)
 
 
-def _previous_fissure_settings(registry):
-    raw = Control(registry).settings.model_dump()
-    normal = next(item for item in raw["commands"] if item["feature"] == "fissures")
-    normal.update(name="裂隙", aliases=["裂缝"], prefix="optional")
-    normal["acl"] = {
-        "allow_users": ["alice", "bob"],
-        "allow_groups": ["qq-group:group"],
-        "deny_users": ["denied"],
-        "deny_groups": [],
-    }
-    modes = [
-        {**normal, "feature": "steel_fissures", "name": "钢铁裂缝", "aliases": ["钢裂"]},
-        {**normal, "feature": "railjack_fissures", "name": "九重天", "aliases": ["虚空风暴"]},
-    ]
-    raw["commands"].extend(modes)
-    registry.values["control"] = (raw, 8)
-    registry.values["command_scheme"] = (3, 4)
-    return normal, modes
-
-
-def test_equal_legacy_fissure_acl_retains_aliases_without_widening():
-    registry = Registry()
-    normal, modes = _previous_fissure_settings(registry)
-    modes[0]["acl"] = {**normal["acl"], "allow_users": ["bob", "alice"]}
-    control = Control(registry)
-    assert control.route("裂隙 钢铁", {"/"}, "alice") == ("fissures", "钢铁")
-    assert control.route("裂缝", {"/"}, "outsider", "qq-group:group") == ("fissures", "")
-    assert control.route("裂缝", {"/"}, "denied", "qq-group:group") is None
-    assert control.route("裂缝", {"/"}, "outsider") is None
-    assert control.route("钢裂", {"/"}, "alice") is None
-    assert control.route("虚空风暴", {"/"}, "alice") is None
-    assert registry.values["command_scheme"] == (5, 5)
-    assert control.revision == Control(registry).revision == 9
-
-
-@pytest.mark.parametrize("difference", ["disabled", "acl"])
-def test_different_legacy_fissure_permissions_never_expand_access(difference):
-    registry = Registry()
-    normal, modes = _previous_fissure_settings(registry)
-    if difference == "disabled":
-        modes[0]["enabled"] = False
-    else:
-        modes[0]["acl"] = {**normal["acl"], "deny_users": ["alice"]}
-    control = Control(registry)
-    assert not control.permits_feature("fissures", "alice")
-    assert control.route("裂缝", {"/"}, "alice") is None
-    assert control.route("/钢精", {"/"}, "alice") == ("steel_path", "")
-    assert control.route("/订阅 九重天", {"/"}, "alice") == ("subscribe", "九重天")
-    assert Control(registry).revision == control.revision
-    raw = control.settings.model_dump()
-    command = next(item for item in raw["commands"] if item["feature"] == "fissures")
-    assert command["acl"] == normal["acl"]
-    command["enabled"] = True
-    control.update(raw, control.revision)
-    assert control.route("裂缝", {"/"}, "alice") == ("fissures", "")
-    assert control.route("裂缝", {"/"}, "outsider") is None
-
-
 def test_help_uses_customized_fissure_command_name_and_preserves_other_commands():
     control = make_control()
     command = next(item for item in control.settings.commands if item.feature == "fissures")
@@ -196,83 +122,45 @@ def test_help_uses_customized_fissure_command_name_and_preserves_other_commands(
     assert "钢铁裂缝" not in names and "九重天" not in names
 
 
-RENAMED = {
-    "tenet_exchange": ("信条兑换", ["信条武器"], "信条"),
-    "coda_exchange": ("终幕兑换", ["终幕武器"], "终幕"),
-    "acrithis_shop": ("言录使商店", ["言录使"], "言录使"),
-    "riven_ranking": ("zk", [], "紫卡排行"),
-}
-OLD_MODES = (
-    ("arbitration", "today_arbitration", "今日仲裁"),
-    ("arbitration", "efficient_arbitration", "高效仲裁"),
-    ("riven_ranking", "rolled_riven_ranking", "zk已洗"),
-)
+def test_control_has_only_defaults_and_no_management_operations():
+    control = Control()
+    assert control.group_enabled("bot", "qq-group:previously-disabled") is True
+    assert control.permits_feature("help", "any-user", "qq-group:any-group")
+    assert not control.permits_feature("not-a-command", "any-user")
+    for name in ("update", "update_async", "set_group", "set_groups", "observe_group"):
+        assert not hasattr(control, name)
+    assert all(command.enabled for command in control.settings.commands)
+    assert all(not any(command.acl.model_dump().values()) for command in control.settings.commands)
 
 
-def version_four(registry):
-    raw = make_control().settings.model_dump()
-    by_feature = {item["feature"]: item for item in raw["commands"]}
-    for feature, (old, aliases, _) in RENAMED.items():
-        by_feature[feature].update(name=old, aliases=list(aliases))
-    for owner, feature, name in OLD_MODES:
-        raw["commands"].append(
-            {**by_feature[owner], "feature": feature, "name": name, "aliases": []}
-        )
-    registry.values["control"] = (raw, 7)
-    registry.values["command_scheme"] = (4, 4)
-    return by_feature, raw
-
-
-@pytest.mark.parametrize("upgrade", [True, False])
-def test_only_new_query_routes_survive_and_subscriptions_are_unchanged(upgrade):
-    registry = Registry()
-    if upgrade:
-        version_four(registry)
-    control = Control(registry)
-    for feature, (old, _, new) in RENAMED.items():
-        assert control.route("/" + new, {"/"}, "u") == (feature, "")
-        assert control.route("/" + old, {"/"}, "u") is None
-    for _, _, retired in OLD_MODES:
-        assert control.route("/" + retired, {"/"}, "u") is None
-    for retired in ["信条武器", "终幕武器"]:
-        assert control.route("/" + retired, {"/"}, "u") is None
-    for query, expected in (
+@pytest.mark.parametrize("prefix", ["", "/"])
+def test_new_consolidated_query_routes_only(prefix):
+    control = Control()
+    starts = {prefix}
+    for old in (
+        "信条兑换",
+        "信条武器",
+        "终幕兑换",
+        "终幕武器",
+        "言录使商店",
+        "今日仲裁",
+        "高效仲裁",
+        "zk",
+        "zk已洗",
+    ):
+        assert control.route(prefix + old, starts, "u") is None
+        assert control.route(prefix + old + " 参数", starts, "u") is None
+    for text, expected in (
+        ("信条", ("tenet_exchange", "")),
+        ("终幕", ("coda_exchange", "")),
+        ("言录使", ("acrithis_shop", "")),
+        ("仲裁", ("arbitration", "")),
         ("仲裁 今日", ("arbitration", "今日")),
         ("仲裁 高效", ("arbitration", "高效")),
         ("订阅 仲裁", ("subscribe", "仲裁")),
         ("紫卡排行 已洗 2 热度", ("riven_ranking", "已洗 2 热度")),
+        ("帮助 裂缝", ("help", "裂缝")),
     ):
-        assert control.route("/" + query, {"/"}, "u") == expected
-    assert Control(registry).revision == control.revision
-
-
-@pytest.mark.parametrize(
-    "field,value", [("acl", {"allow_users": ["a"]}), ("enabled", False), ("prefix", "none")]
-)
-def test_mode_acl_migration_fails_closed_without_disabling_unrelated_features(field, value):
-    registry = Registry()
-    _, raw = version_four(registry)
-    for item in raw["commands"]:
-        if item["feature"] in {"today_arbitration", "rolled_riven_ranking"}:
-            item[field] = value
-    control = Control(registry)
-    for owner in ["riven_ranking", "arbitration"]:
-        assert not control.permits_feature(owner, "other")
-    assert control.permits_feature("subscribe", "other") and control.permits_feature(
-        "tenet_exchange", "other"
-    )
-
-
-def test_command_renames_do_not_steal_custom_names_or_reset_acl():
-    registry = Registry()
-    by_feature, _ = version_four(registry)
-    by_feature["help"]["aliases"] = ["信条"]
-    by_feature["tenet_exchange"].update(
-        aliases=["私用兑换", "信条兑换"], acl={"allow_users": ["a"]}, prefix="optional"
-    )
-    control = Control(registry)
-    assert control.route("/信条", {"/"}, "b") == ("help", "")
-    assert control.route("信条2", {"/"}, "a") == ("tenet_exchange", "")
-    assert control.route("私用兑换", {"/"}, "b") is None
-    assert control.route("私用兑换", {"/"}, "a") == ("tenet_exchange", "")
-    assert control.route("信条兑换", {"/"}, "a") is None
+        assert control.route(prefix + text, starts, "u") == expected
+    assert control.route("仲裁 今日", {"/"}, "u") is None
+    assert control.route("/仲裁 今日", {""}, "u") is None

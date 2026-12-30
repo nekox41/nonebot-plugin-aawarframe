@@ -28,7 +28,7 @@ def runtime(monkeypatch):
 
 
 async def chat(runtime, text):
-    routed = runtime.control.route(text, {"/"}, "user")
+    routed = runtime.control.route(text, {""}, "user")
     assert routed is not None
     return await router.dispatch(*routed)
 
@@ -36,10 +36,10 @@ async def chat(runtime, text):
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("/仲裁", ("arbitration", "")),
-        ("/仲裁 生存", ("arbitration", "生存")),
-        ("/仲裁 今日", ("today_arbitration", "")),
-        ("/仲裁 高效", ("efficient_arbitration", "")),
+        ("仲裁", ("arbitration", "")),
+        ("仲裁 生存", ("arbitration", "生存")),
+        ("仲裁 今日", ("today_arbitration", "")),
+        ("仲裁 高效", ("efficient_arbitration", "")),
     ],
 )
 async def test_arbitration_chat(runtime, text, expected):
@@ -48,9 +48,9 @@ async def test_arbitration_chat(runtime, text, expected):
 
 
 async def test_invalid_reserved_arguments_do_not_query_services(runtime):
-    assert "用法：仲裁" in (await chat(runtime, "/仲裁 今日 生存")).extract_plain_text()
+    assert "用法：仲裁" in (await chat(runtime, "仲裁 今日 生存")).extract_plain_text()
     runtime.arbitration.query.assert_not_called()
-    assert "紫卡排行" in (await chat(runtime, "/紫卡排行 已洗 0")).extract_plain_text()
+    assert "紫卡排行" in (await chat(runtime, "紫卡排行 已洗 0")).extract_plain_text()
     runtime.rivens.ranking.assert_not_awaited()
     runtime.rivens.statistics.assert_not_awaited()
 
@@ -58,10 +58,10 @@ async def test_invalid_reserved_arguments_do_not_query_services(runtime):
 @pytest.mark.parametrize(
     ("text", "page", "sort", "rolled"),
     [
-        ("/紫卡排行", 1, "median", False),
-        ("/紫卡排行 2 热度", 2, "popularity", False),
-        ("/紫卡排行 已洗", 1, "median", True),
-        ("/紫卡排行 已洗 2 热度", 2, "popularity", True),
+        ("紫卡排行", 1, "median", False),
+        ("紫卡排行 2 热度", 2, "popularity", False),
+        ("紫卡排行 已洗", 1, "median", True),
+        ("紫卡排行 已洗 2 热度", 2, "popularity", True),
     ],
 )
 async def test_riven_chat(runtime, text, page, sort, rolled):
@@ -71,7 +71,7 @@ async def test_riven_chat(runtime, text, page, sort, rolled):
 
 
 async def test_multiword_weapon_still_gets_weekly_statistics(runtime):
-    await chat(runtime, "/紫卡排行 Twin Grakatas")
+    await chat(runtime, "紫卡排行 Twin Grakatas")
     runtime.rivens.statistics.assert_awaited_once_with("Twin Grakatas")
 
 
@@ -80,16 +80,16 @@ async def test_multiword_weapon_still_gets_weekly_statistics(runtime):
     [("信条", "tenet_exchange"), ("终幕", "coda_exchange"), ("言录使", "acrithis_shop")],
 )
 async def test_vendor_short_name_and_usage(runtime, name, feature):
-    await chat(runtime, "/" + name)
+    await chat(runtime, name)
     runtime.vendors.query.assert_awaited_once_with(feature)
-    invalid = await chat(runtime, "/" + name + " extra")
+    invalid = await chat(runtime, name + " extra")
     assert invalid.extract_plain_text() == f"用法：{name}"
 
 
 @pytest.mark.parametrize("theme", ["lacuna", "relay", "slice"])
 async def test_help_from_public_route_to_actual_html(runtime, theme):
     r = CardRenderer()
-    overview = await chat(runtime, "/帮助")
+    overview = await chat(runtime, "帮助")
     html = r.html(overview, theme=theme)
     assert 'class="command-hint">发送 帮助 指令名，查看用法和参数<' in html
     assert "/帮助" not in html
@@ -113,16 +113,16 @@ async def test_help_from_public_route_to_actual_html(runtime, theme):
         ("仲裁", ["今日", "高效", "生存"]),
         ("紫卡排行", ["已洗", "已洗 2 热度", "伯斯顿"]),
     ]:
-        detail = await chat(runtime, f"/帮助 {name}")
+        detail = await chat(runtime, f"帮助 {name}")
         detail_html = r.html(detail, theme=theme)
         assert all(f"{name} {a}" in detail_html for a in args)
         assert "command-hint" not in detail_html
-    assert "未找到这个主指令" in (await chat(runtime, "/帮助 zk")).extract_plain_text()
+    assert "未找到这个主指令" in (await chat(runtime, "帮助 zk")).extract_plain_text()
 
 
 async def test_every_listed_primary_has_help_without_side_effects(runtime):
     for cmd in runtime.control.settings.commands:
-        card = await chat(runtime, "/帮助 " + cmd.name)
+        card = await chat(runtime, "帮助 " + cmd.name)
         assert card.sections and all(row[0].startswith(cmd.name) for row in card.sections[0].rows)
     runtime.arbitration.query.assert_not_called()
     runtime.vendors.query.assert_not_awaited()

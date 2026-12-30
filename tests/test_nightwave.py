@@ -85,7 +85,7 @@ def test_missing_inactive_or_empty_season():
 
 
 async def test_command_registration_and_world_service(monkeypatch):
-    from nonebot_plugin_aawarframe.admin.control import DEFAULT_COMMANDS
+    from nonebot_plugin_aawarframe.commands.control import DEFAULT_COMMANDS
 
     registered = DEFAULT_COMMANDS
     assert ("电波", set(), "nightwave") in registered

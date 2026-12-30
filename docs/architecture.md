@@ -29,7 +29,7 @@ nonebot_plugin_aawarframe/
 ├── __init__.py       插件入口和元数据
 ├── router.py         消息入口、命令分发和平台转换
 ├── media_qq.py       QQ 官方图片读取
-├── admin/            管理台和访问控制
+├── commands/control.py 默认命令目录与路由
 ├── commands/         命令解析与分发
 ├── services/         查询业务
 ├── providers/        外部数据接口
@@ -55,3 +55,7 @@ nonebot_plugin_aawarframe/
 ## 数据放在哪里
 
 程序代码和随包发布的基础资源放在插件目录。运行后产生的数据默认放在 `data/aawarframe`；旧版自定义数据目录会在首次迁移时保留，并通过启动定位文件恢复。升级插件不会要求你把用户数据重新放进代码目录。
+
+## 默认运行边界
+
+Web 管理界面及其 `/api/*` 管理路由已移除。`config.py` 只从宿主接受数据目录、OCR解释器、Wiki凭据/专用代理，其他运行值采用代码默认；旧 SQLite 管理设置保留但不读取/重写。`api.py`/`client.py` 仍是进程内 ASGI Core API，不挂载到宿主服务。

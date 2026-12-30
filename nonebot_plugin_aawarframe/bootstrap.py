@@ -7,11 +7,9 @@ import logging
 from pathlib import Path
 
 import anyio
-import httpx
 from nonebot import get_driver, get_plugin_config
 
-from .admin.control import Control
-from .admin.server import register_webui
+from .commands.control import Control
 from .config import Config, RuntimeConfig, load_runtime_config, resolve_data_dir
 from .grq import GameResourceQuery, configure_grq
 from .infrastructure.http import HttpClient
@@ -66,21 +64,9 @@ class Runtime:
         self.config = config
         ensure_offline(config.aawarframe_cache_dir)
         self.grq = grq or GameResourceQuery(config.aawarframe_cache_dir / "registry.sqlite3")
-        stored_config, stored_revision = self.grq.read_setting("app_config", None)
-        if stored_config is None or stored_config != config.persisted():
-            self.config_revision = self.grq.write_setting(
-                "app_config", config.persisted(), stored_revision
-            )
-        else:
-            self.config_revision = stored_revision
         configure_grq(self.grq)
         self.arbitration = ArbitrationService(self.grq, config.aawarframe_cache_dir)
-        self.control = Control(
-            self.grq,
-            {"http_timeout": config.aawarframe_http_timeout},
-        )
-        # app_config 是网络超时的权威来源；缓存 TTL 已固定，不再从旧 Control 配置读取。
-        self.control.settings.options.http_timeout = self.config.aawarframe_http_timeout
+        self.control = Control()
         self.http = HttpClient(
             30,
             proxy=str(config.aawarframe_network_proxy) if config.aawarframe_network_proxy else None,
@@ -152,8 +138,6 @@ class Runtime:
             riven_market=self.riven_market,
             renderer=self.renderer,
         )
-        self.control.apply = self.apply_options
-        self.apply_options(self.control.settings.options)
 
     async def _query_public_weekly(self, feature: str) -> Card:
         if feature == "weekly_report":
@@ -162,28 +146,7 @@ class Runtime:
             return await self.vendors.query(feature)
         return await self.world.query(feature)
 
-    def apply_options(self, options):
-        self.http.client.timeout = httpx.Timeout(options.http_timeout)
-        self.wiki_http.client.timeout = httpx.Timeout(options.http_timeout)
-        self.world_provider.cache.ttl = 300
-        self.riven_market_provider.cache.ttl = 60
-
-    def apply_runtime_config(self):
-        config = self.config
-        self.renderer.theme = config.aawarframe_render_theme
-        self.weekly_prewarm.configure(
-            enabled=config.aawarframe_weekly_prewarm_enabled,
-            themes=config.aawarframe_weekly_prewarm_themes,
-        )
-        self.http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
-        self.wiki_http.client.timeout = httpx.Timeout(config.aawarframe_http_timeout)
-        self.world_provider.cache.ttl = 300
-        self.riven_market_provider.cache.ttl = 60
-
     async def start(self) -> None:
-        # Register the WebUI on NoneBot's existing FastAPI server; no second
-        # Uvicorn instance or independently managed listening socket is created.
-        register_webui(get_driver(), self)
         self.subscriptions.start()
         self.weekly_prewarm.start()
         if self.riven_task is None or self.riven_task.done():
@@ -242,12 +205,12 @@ _runtime: Runtime | None = None
 def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
-        # 业务运行参数仍以 SQLite 为准；灰机 Wiki 账号密码与独立代理每次启动从 NoneBot 配置读取。
+        # Runtime uses defaults; deployment secrets are read from NoneBot on each startup.
         host_config = get_plugin_config(Config)
         pointer = Path("data/aawarframe/bootstrap.json")
         if pointer.is_file():
             data_dir = resolve_data_dir(Path("data/aawarframe"))
-            legacy = Config(aawarframe_cache_dir=data_dir)
+            legacy = host_config.model_copy(update={"aawarframe_cache_dir": data_dir})
         else:
             legacy = host_config
             data_dir = Path(legacy.aawarframe_cache_dir).expanduser().resolve()
@@ -271,15 +234,6 @@ def setup() -> None:
 
     @driver.on_startup
     async def startup():
-        # Fail before constructing Runtime resources if the configured driver
-        # cannot host the required WebUI.
-        driver_type = getattr(driver, "type", None)
-        if not isinstance(driver_type, str) or driver_type.split("+", 1)[0] != "fastapi":
-            raise RuntimeError(
-                "AaWarframe WebUI 需要 NoneBot FastAPI Driver。"
-                "请执行 nb driver install fastapi，并设置 "
-                "DRIVER=~fastapi+~httpx+~websockets。"
-            )
         # Runtime.__init__ synchronously restores the verified packaged snapshot;
         # startup must not perform any network acquisition.
         await get_runtime().start()
