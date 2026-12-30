@@ -45,10 +45,11 @@ def test_fissure_filter_badges_escape_values_and_keep_individual_tickets():
     card = get_preview_card("steel_fissures")
     card.fissure_filters = ["中纪", "拦截<测试>"]
     markup = CardRenderer().html(card)
-    assert markup.count('class="fissure-filter"') == 2
-    assert 'class="fissure-seal"' in markup
+    assert 'class="fs-notice">筛选：' in markup
+    assert 'class="fs-row"' in markup and 'class="fs-pod"' in markup
     assert "拦截&lt;测试&gt;" in markup
-    assert all(x in Visible(markup).content for x in ("中纪", "拦截<测试>", "即将结束"))
+    assert "筛选：中纪 / 拦截<测试>" in Visible(markup).content
+    assert "7m" in Visible(markup).content and "fs-timer-text--urgent" in markup
 
 
 def test_cycles_keep_transition_timing_without_repeating_section_title():
