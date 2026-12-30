@@ -17,7 +17,9 @@ class ArbitrationEntry(BaseModel):
     remaining: str
     label: str = ""
     grade: str
-    vitus_per_minute: float
+    vitus_per_minute: float | None = None
+    vitus_per_hour: float | None = None
+    rating_source: str = ""
 
 
 class ArbitrationBoard(BaseModel):

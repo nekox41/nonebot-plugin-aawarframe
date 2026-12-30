@@ -158,7 +158,7 @@ def arbitration_events(
         if due < created_at or due < now - timedelta(seconds=90):
             continue
         detail = (
-            f"S 级 · {node.get('missionName', '仲裁')} · "
+            f"S 级{'（旧评级）' if grade.get('rating_source') == 'legacy' else ''} · {node.get('missionName', '仲裁')} · "
             f"{node.get('systemName', '')} / {node.get('name', node_id)} · "
             f"{at.astimezone(BEIJING):%m-%d %H:%M} 开始"
         )

@@ -253,7 +253,7 @@ PREVIEW_CARDS: dict[str, Card] = {
                     remaining="42 分钟",
                     label="当前",
                     grade="A",
-                    vitus_per_minute=1.5,
+                    vitus_per_hour=1745.2,
                 ),
                 ArbitrationEntry(
                     node_id="SolNode2",
@@ -264,7 +264,7 @@ PREVIEW_CARDS: dict[str, Card] = {
                     time=LATER,
                     remaining="",
                     grade="B",
-                    vitus_per_minute=1.2,
+                    vitus_per_hour=1588.5,
                 ),
             ],
         ),

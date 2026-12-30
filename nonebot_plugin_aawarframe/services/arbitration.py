@@ -15,6 +15,7 @@ from ..localization.resources import ASSETS
 from ..models.arbitration import ArbitrationBoard, ArbitrationEntry
 from ..models.common import Card, utcnow
 from ..models.errors import UserInputError
+from .arbitration_rankings import SOURCE, read_rankings
 
 BEIJING = timezone(timedelta(hours=8))
 
@@ -31,6 +32,7 @@ class ArbitrationService:
         self._node_ids = {id(v): k for k, v in self.nodes.items()}
         self.stamps = [r[0] for r in self.schedule]
         self.overrides = json.loads(self.path.read_text()) if self.path.exists() else {}
+        self.rankings = read_rankings(self.path.with_name("arbitration_rankings.json"), self.nodes)
 
     def list_nodes(self):
         with self.lock:
@@ -38,7 +40,7 @@ class ArbitrationService:
                 {
                     **node,
                     "id": key,
-                    "arbitration": {**node["arbitration"], **self.overrides.get(key, {})},
+                    "arbitration": self.stats_for(key),
                 }
                 for key, node in self.nodes.items()
                 if node.get("arbitration") is not None
@@ -135,6 +137,7 @@ class ArbitrationService:
             end = datetime.fromtimestamp(start + 3600, timezone.utc)
             remaining = max(0, math.ceil((end - now).total_seconds()))
             remaining = math.ceil(remaining / 10) * 10
+            stats = self.stats_for(key)
             board.entries.append(
                 ArbitrationEntry(
                     node_id=key,
@@ -145,8 +148,10 @@ class ArbitrationService:
                     time=datetime.fromtimestamp(start, timezone.utc),
                     remaining=f"{remaining // 60}分{remaining % 60:02d}秒",
                     label=("当前" if i == 0 else "下一场") if board.current else "",
-                    grade=self._stats(node)["grade"],
-                    vitus_per_minute=self._stats(node)["vitus_per_minute"],
+                    grade=stats["grade"],
+                    vitus_per_minute=stats["vitus_per_minute"],
+                    vitus_per_hour=stats["vitus_per_hour"],
+                    rating_source=stats["rating_source"],
                 )
             )
         notes = []
@@ -168,9 +173,31 @@ class ArbitrationService:
         if node["arbitration"] is None:
             return None
         with self.lock:
-            return {**node["arbitration"], **self.overrides.get(key, {})}
+            ranking = self.rankings.get(key)
+            if ranking:
+                return {
+                    "grade": ranking.grade,
+                    "vitus_per_minute": ranking.vitus_per_hour / 60,
+                    "vitus_per_hour": ranking.vitus_per_hour,
+                    "rating_source": SOURCE,
+                    "observed_on": ranking.observed_on.isoformat(),
+                }
+            override = self.overrides.get(key)
+            if override:
+                return {
+                    **override,
+                    "vitus_per_hour": override["vitus_per_minute"] * 60,
+                    "rating_source": "manual",
+                }
+            return {
+                "grade": node["arbitration"]["grade"],
+                # The previous generated zero is a placeholder, not observed drops.
+                "vitus_per_minute": None,
+                "vitus_per_hour": None,
+                "rating_source": "legacy",
+            }
 
     def _stats(self, node):
-        # 覆盖表只存人工记录；外部更新不会覆盖这些值。
+        # 排行榜快照优先，旧人工记录仅用于未覆盖节点。
         key = self._node_ids[id(node)]
         return self.stats_for(key)

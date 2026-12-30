@@ -886,7 +886,7 @@ def _claude_arbitration_entry(
         remaining=remaining,
         label=label,
         grade=grade,
-        vitus_per_minute=vitus_per_minute,
+        vitus_per_hour=vitus_per_minute * 60,
     )
 
 
@@ -927,7 +927,7 @@ def test_claude_arbitration_current_mode_is_a_single_hero_card():
     assert "32分10秒" in html
     assert "grade-badge--s" in html
     assert ">S</span>" in html
-    assert "2.6" in html
+    assert "153.6" in html
     assert "下一场节点" not in html
     assert "12-09 20:00" in html or "2026-12-09 20:00" in html
 
@@ -965,9 +965,32 @@ def test_claude_arbitration_schedule_sorts_entries_and_formats_metrics():
     assert html.index("第一个节点") < html.index("第二个节点")
     assert "grade-badge--s" in html and "grade-badge--b" in html
     assert ">S</span>" in html and ">B</span>" in html
-    assert "2.6" in html and "0.0" in html
-    assert "Vitus / 分钟" in html
+    assert "153.6" in html and "2.4" in html
+    assert "Vitus / 小时" in html
     assert "12-09" in html and "20:00" in html and "21:00" in html
+
+
+def test_arbitration_rankings_show_exact_hourly_rate_and_unknown_legacy():
+    renderer = CardRenderer()
+    start = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    confirmed = _claude_arbitration_entry("SolNode711", "Terrorem", start, grade="S")
+    confirmed.vitus_per_hour = 1745.2
+    confirmed.rating_source = "https://arbi.wf.wiki/leaderboard"
+    legacy = _claude_arbitration_entry("SolNode1", "旧节点", start, grade="F")
+    legacy.vitus_per_hour = None
+    legacy.rating_source = "legacy"
+    card = Card(
+        title="仲裁",
+        source="fixture",
+        arbitration_board=ArbitrationBoard(entries=[confirmed, legacy]),
+    )
+    for theme in ("lacuna", "relay", "slice"):
+        context = renderer.template_context(card)
+        context["theme"] = theme
+        html = renderer.environment.get_template("arbitration/claude.html").render(**context)
+        assert "1745.2" in html and "期望生息 / 时" in html
+        assert "F · 旧" in html and "— <small" in html
+        assert "1745.2" in card.text()
 
 
 def test_claude_arbitration_template_handles_empty_board_and_shared_styles():
