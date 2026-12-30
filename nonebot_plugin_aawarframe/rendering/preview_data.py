@@ -1,4 +1,4 @@
-"""固定的 WebUI 预览数据；不依赖机器人命令、网络请求或运行时缓存。"""
+"""固定的 开发预览 预览数据；不依赖机器人命令、网络请求或运行时缓存。"""
 
 from datetime import datetime, timedelta, timezone
 
@@ -45,7 +45,7 @@ FISSURE_PREVIEW_MODES: dict[str, FissureMode] = {
 
 
 def _card(title: str, **values) -> Card:
-    return Card(title=title, source="AaWarframe · WebUI 固定预览数据", fetched_at=NOW, **values)
+    return Card(title=title, source="AaWarframe · 开发预览 固定预览数据", fetched_at=NOW, **values)
 
 
 def _sample_fissure(
@@ -113,7 +113,7 @@ def _preview_fissures(mode: FissureMode) -> FissuresCard:
         title = groups[mode].title
     return FissuresCard(
         title=title,
-        source="AaWarframe · WebUI 固定预览数据",
+        source="AaWarframe · 开发预览 固定预览数据",
         fetched_at=NOW,
         fissure_mode=mode,
         fissure_items=items,

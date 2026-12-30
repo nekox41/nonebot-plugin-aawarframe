@@ -109,7 +109,7 @@ def test_reward_stage_mapping_and_missing_probability():
 
 
 def test_cetus_alias_is_removed(monkeypatch):
-    from nonebot_plugin_aawarframe.admin.control import DEFAULT_COMMANDS
+    from nonebot_plugin_aawarframe.commands.control import DEFAULT_COMMANDS
 
     registered = DEFAULT_COMMANDS
     assert ("地球", set(), "bounties") in registered

@@ -129,7 +129,7 @@ async def test_service_routes_and_commands_render_images(feature, monkeypatch):
     monkeypatch.setattr(router, "get_runtime", lambda: runtime)
     message = await router.dispatch(feature)
     assert [segment.type for segment in message] == ["image"]
-    from nonebot_plugin_aawarframe.admin.control import DEFAULT_COMMANDS
+    from nonebot_plugin_aawarframe.commands.control import DEFAULT_COMMANDS
 
     registered = DEFAULT_COMMANDS
     for command, name in [("突击", "sortie"), ("执刑官", "archon"), ("入侵", "invasions")]:

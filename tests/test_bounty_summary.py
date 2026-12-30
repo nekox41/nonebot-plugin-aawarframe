@@ -10,7 +10,7 @@ from nonebot_plugin_aawarframe.services.bounties import build_bounties, build_bo
 
 
 def test_commands_and_aliases(monkeypatch):
-    from nonebot_plugin_aawarframe.admin.control import DEFAULT_COMMANDS
+    from nonebot_plugin_aawarframe.commands.control import DEFAULT_COMMANDS
 
     registered = {key: feature for name, aliases, feature in DEFAULT_COMMANDS
                   for key in (name, *aliases)}
