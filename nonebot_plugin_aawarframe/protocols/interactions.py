@@ -7,25 +7,16 @@ import time
 from dataclasses import dataclass
 from typing import Literal
 
-from ..commands.parsing import parse_riven_ranking
+from ..commands.parsing import FISSURE_MODE_ARGUMENTS, parse_fissure_mode, parse_riven_ranking
 from ..models.errors import UserInputError
-from ..subscriptions.rules import (
-    FISSURE_FEATURES,
-    MISSIONS,
-    PLANETS,
-    TIERS,
-    describe,
-    fissure_arguments,
-    fissure_rule_for_feature,
-    parse_rule,
-)
+from ..subscriptions.rules import FISSURE_MODES, describe, parse_rule
 from .message import Message, MessageSegment
 
 logger = logging.getLogger(__name__)
 PREFIX = "aawf1_"
 TTL = 300
 MAX_ACTIONS = 4096
-ActionKind = Literal["query", "picker", "preview", "subscribe", "cancel_preview", "cancel"]
+ActionKind = Literal["query", "preview", "subscribe", "cancel_preview", "cancel"]
 Scope = tuple[str, str, str | None, str]
 
 
@@ -141,20 +132,18 @@ def interaction_buttons(runtime, bot_id, group_id, user_id, feature, arguments, 
         if group_id:
             options.append((label, "preview", "subscribe", rule, None))
 
-    if feature in FISSURE_FEATURES:
+    if feature == "fissures":
         try:
-            rule = fissure_rule_for_feature(feature, arguments)
-        except ValueError:
+            mode = parse_fissure_mode(arguments)
+        except UserInputError:
             return None
-        normalized = fissure_arguments(rule)
-        for name, label in FISSURE_FEATURES.items():
-            if name != feature:
-                query(label, name, normalized)
-        for label, key in (("筛纪元", "tier"), ("筛任务", "mission"), ("筛地区", "planet")):
-            options.append((label, "picker", feature, f"{key}:0|{normalized}", None))
-        if normalized:
-            query("清除筛选", feature)
-        preview("订阅", (FISSURE_FEATURES[feature] + " " + normalized).strip())
+        for target, argument in FISSURE_MODE_ARGUMENTS.items():
+            if target != mode:
+                query(argument or "总览", "fissures", argument)
+        # Subscription rules intentionally keep their independent syntax and mode IDs.
+        for rule, target in FISSURE_MODES.items():
+            if mode == "all" or mode == target:
+                preview("订阅" + FISSURE_MODE_ARGUMENTS[target], rule)
     elif feature == "plains" and not arguments:
         preview("夜灵提醒", "夜灵")
     elif feature in {"arbitration", "today_arbitration", "efficient_arbitration"}:
@@ -214,31 +203,6 @@ def interaction_buttons(runtime, bot_id, group_id, user_id, feature, arguments, 
                 (f"取消 #{sub.number}", "cancel_preview", "unsubscribe", str(sub.number), sub.id)
             )
     return _keyboard(runtime, scope, options)
-
-
-def fissure_picker(runtime, scope, feature, arguments):
-    section, current = arguments.split("|", 1)
-    key, page = section.split(":", 1)
-    page = int(page)
-    rule = fissure_rule_for_feature(feature, current)
-    label, values = {
-        "tier": ("纪元", list(TIERS)),
-        "mission": ("任务", sorted(MISSIONS - {"殲滅"})),
-        "planet": ("地区", sorted(PLANETS)),
-    }[key]
-    limit = 12
-    options = [
-        (value, "query", feature, fissure_arguments({**rule, key: chosen}), None)
-        for value, chosen in [
-            ("不限" + label, ""),
-            *[(v, v) for v in values[page * limit : (page + 1) * limit]],
-        ]
-    ]
-    if page > 0:
-        options.append(("上一页", "picker", feature, f"{key}:{page - 1}|{current}", None))
-    if (page + 1) * limit < len(values):
-        options.append(("下一页", "picker", feature, f"{key}:{page + 1}|{current}", None))
-    return label, _keyboard(runtime, scope, options)
 
 
 async def send_interaction_buttons(bot, event, buttons, text="操作"):
@@ -316,10 +280,7 @@ async def handle_interaction(bot, event, runtime, reply):
         await reply(bot, event, Message(MessageSegment.text(text)))
 
     # A mutation is authorized by a separate explicit confirmation, not a query click.
-    if action.kind == "picker":
-        title, buttons = fissure_picker(runtime, scope, action.feature, action.arguments)
-        await send_interaction_buttons(bot, event, buttons, title)
-    elif action.kind == "preview":
+    if action.kind == "preview":
         spec = parse_rule(action.arguments)
         title = "订阅 " + describe(spec.kind, spec.rule)
         buttons = _keyboard(
