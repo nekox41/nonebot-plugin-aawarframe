@@ -113,6 +113,10 @@ _FACTION_KEYS = {
     "FC_SENTIENT": "sentient",
     "Sentient": "sentient",
     "FC_TAU": "tau",
+    "FC_TAU_SENTIENT": "tau",
+    "FC_DAZANNAH": "tau",
+    "熔城溺亡帮": "tau",
+    "污沼派达扎纳": "tau",
     "Tau": "tau",
 }
 

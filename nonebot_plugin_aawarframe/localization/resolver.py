@@ -6,7 +6,13 @@ import re
 
 from ..grq import get_grq
 from ..grq.normalizer import normalize_name as normalize  # noqa: F401
-from ..initialization.nodes import mission_fallback, region_fallback
+from ..initialization.nodes import (
+    faction_fallback,
+    merge_tau_node,
+    mission_fallback,
+    region_fallback,
+    wfcd_tau_node,
+)
 from .resources import ASSETS  # noqa: F401
 
 
@@ -19,10 +25,12 @@ def translate(value: str) -> str:
     for domain in ("Desc",):
         resource = grq.get(domain, value)
         if resource:
-            return mission_fallback(region_fallback(resource.name()))
+            return faction_fallback(mission_fallback(region_fallback(resource.name())))
     translated = grq.translate("Desc", value)
     return (
-        mission_fallback(region_fallback(translated)) if isinstance(translated, str) else translated
+        faction_fallback(mission_fallback(region_fallback(translated)))
+        if isinstance(translated, str)
+        else translated
     )
 
 
@@ -38,6 +46,23 @@ def node_info(value: str) -> dict:
     if name == value and (identifier := re.fullmatch(r"TauNode([0-9]+)", value)):
         name = f"节点名称暂缺（Tau {identifier[1]}）"
     result = {**(resource.metadata if resource else {}), "name": name}
+    # Older node archives/overrides may still lack Tau entries, while the
+    # packaged WFCD Items index already contains the exact node and languages.
+    if re.fullmatch(r"TauNode[0-9]+", value) and (
+        not resource
+        or result.get("systemName") in {None, "", "未知星球"}
+        or result.get("faction") in {None, "", "未知派系"}
+        or result.get("factionName") in {None, "", "无派系", "未知派系"}
+        or name == value
+        or name.startswith("节点名称暂缺（Tau ")
+    ):
+        item = grq.get("Items", value)
+        if item:
+            raw = item.metadata
+            localized = raw.get("i18n", {}).get("zh-hans", {})
+            node = wfcd_tau_node(raw, {**localized, "name": item.names.get("zh-hans")})
+            result = merge_tau_node(result, node, value)
+    name = result["name"]
     if region := result.get("systemName"):
         result["systemName"] = region_fallback(region)
     elif name in {"熔城", "佩里塔"}:
@@ -46,6 +71,8 @@ def node_info(value: str) -> dict:
         result["missionName"] = mission_fallback(mission)
     elif mission_type := result.get("missionType"):
         result["missionName"] = mission_fallback(mission_type)
+    if faction := result.get("factionName"):
+        result["factionName"] = faction_fallback(faction)
     return result
 
 

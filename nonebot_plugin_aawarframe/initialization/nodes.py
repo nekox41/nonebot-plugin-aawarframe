@@ -37,9 +37,90 @@ _REGION_FALLBACKS = {
 _MISSION_FALLBACKS = {
     "harvest": "收割",
     "mt_harvest": "收割",
-    "convoy": "护送",
-    "mt_convoy": "护送",
+    "convoy": "车队",
+    "mt_convoy": "车队",
+    "mt_convoy_defense": "车队",
 }
+
+
+# WFCD/warframe-items Node.json (systemName, factionIndex, missionIndex) and
+# warframe-worldstate-data factionsData.json cross-reference these two factions.
+# Chinese names: Warframe Update 45 official simplified-Chinese patch notes.
+# Do not use older browse.wf faction indices here: 10/11 were Duviri/Tenno.
+_TAU_FACTIONS = {
+    "Fornax": (11, "FC_TAU_SENTIENT", "熔城溺亡帮"),
+    "Perita": (10, "FC_DAZANNAH", "污沼派达扎纳"),
+}
+_TAU_FACTION_LABELS = {code: label for _, code, label in _TAU_FACTIONS.values()}
+_TAU_FACTION_LABELS.update({"Fornax Drowners": "熔城溺亡帮", "Sump Dazannah": "污沼派达扎纳"})
+_TAU_MISSIONS = {
+    0: ("MT_ASSASSINATION", "刺杀"),
+    1: ("MT_EXTERMINATION", "歼灭"),
+    2: ("MT_SURVIVAL", "生存"),
+    7: ("MT_INTEL", "间谍"),
+    8: ("MT_DEFENSE", "防御"),
+    9: ("MT_MOBILE_DEFENSE", "移动防御"),
+    35: ("MT_VOID_CASCADE", "虚空覆涌"),
+    48: ("MT_CONVOY_DEFENSE", "车队"),
+}
+
+
+def faction_fallback(value: str) -> str:
+    return _TAU_FACTION_LABELS.get(value, value)
+
+
+def supplement_tau_descriptions(descriptions: dict) -> None:
+    for _, code, label in _TAU_FACTIONS.values():
+        descriptions["factions"].setdefault(code, label)
+    descriptions["mission_types"].setdefault("MT_CONVOY_DEFENSE", "车队")
+
+
+def wfcd_tau_node(row: dict, localized: dict) -> dict:
+    """Convert one exact WFCD node, not a guessed Tau ID range.
+
+    Reuse the same adapter for the build and the local Items catalogue fallback.
+    An unrecognised region, faction index or mission index stays unknown.
+    """
+    key = row.get("uniqueName", "")
+    system = row.get("systemName", "")
+    if not re.fullmatch(r"TauNode[0-9]+", key) or system not in _TAU_FACTIONS:
+        return {}
+    name = localized.get("name") or row.get("name")
+    if not isinstance(name, str) or not name or name == key:
+        return {}
+    result = {"name": name, "systemName": region_fallback(localized.get("systemName") or system)}
+    index, code, label = _TAU_FACTIONS[system]
+    if row.get("factionIndex") == index:
+        result.update(faction=code, factionName=label)
+    mission = _TAU_MISSIONS.get(row.get("missionIndex"))
+    if mission:
+        result.update(missionType=mission[0], missionName=mission[1])
+    # Fornax's two new modes have named nodes, but the WFCD enum table does
+    # not yet identify their MT_* strings. Preserve the verified display name.
+    elif system == "Fornax" and row.get("name") in {"Racket", "Mayhem"}:
+        result["missionName"] = {"Racket": "黑产", "Mayhem": "作乱"}[row["name"]]
+    return result
+
+
+def merge_tau_node(current: dict, wfcd: dict, key: str) -> dict:
+    """Fill holes without overriding an existing authoritative/local mapping."""
+    result = dict(current)
+    for field, value in wfcd.items():
+        # Never attach a base faction label to a conflicting authoritative code.
+        if field == "factionName" and result.get("faction") != wfcd.get("faction"):
+            continue
+        old = result.get(field)
+        if not old or (
+            isinstance(old, str)
+            and (
+                old in {key, "未知星球", "未知任务", "未知派系", "无派系", "未知"}
+                or old.startswith("节点名称暂缺（Tau ")
+            )
+        ):
+            result[field] = value
+        elif field == "factionName" and result.get("faction") == wfcd.get("faction"):
+            result[field] = faction_fallback(old)
+    return result
 
 
 def region_fallback(value: str) -> str:
@@ -72,7 +153,7 @@ def parse_schedule(text):
     return result
 
 
-def prepare_nodes(existing, regions, schedule, tiers, descriptions):
+def prepare_nodes(existing, regions, schedule, tiers, descriptions, *, wfcd_nodes=None):
     eligible = {node for _, node in schedule}
     result = {}
     for key in sorted(existing.keys() | regions.keys()):
@@ -97,6 +178,20 @@ def prepare_nodes(existing, regions, schedule, tiers, descriptions):
             if key in eligible
             else None,
         }
+    # browse.wf's export currently omits the Tau star chart. WFCD's already
+    # downloaded Node/i18n catalogue fills those exact IDs in the offline map.
+    for key, node in (wfcd_nodes or {}).items():
+        current = result.get(
+            key,
+            {
+                "missionType": None,
+                "missionName": "未知",
+                "faction": None,
+                "factionName": "无派系",
+                "arbitration": None,
+            },
+        )
+        result[key] = merge_tau_node(current, node, key)
     missing = eligible - result.keys()
     if missing:
         raise ValueError("仲裁节点资料缺失：" + ",".join(sorted(missing)))

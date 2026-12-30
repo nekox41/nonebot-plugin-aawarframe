@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from .nodes import parse_schedule, prepare_nodes
+from .nodes import parse_schedule, prepare_nodes, supplement_tau_descriptions, wfcd_tau_node
 from .pipeline import ensure_offline, publish, validate
 
 logger = logging.getLogger(__name__)
@@ -68,7 +68,21 @@ def build_latest(directory, base, stop):
             raise ValueError("仲裁评级数据为空")
         existing = json.loads((resources / "ExportRegions_zh.json").read_text())
         descriptions = json.loads((resources / "descriptions.json").read_text())
-        nodes = prepare_nodes(existing, regions, schedule, tiers, descriptions)
+        # Reuse the same fresh WFCD download (no additional HTTP requests).
+        wfcd_rows = json.loads((stage / "raw/Node.json").read_text(encoding="utf-8"))
+        wfcd_zh = json.loads((stage / "raw/i18n_zh.json").read_text(encoding="utf-8"))
+        tau_nodes = {
+            row["uniqueName"]: converted
+            for row in wfcd_rows
+            if (converted := wfcd_tau_node(row, wfcd_zh.get(row.get("uniqueName"), {})))
+        }
+        supplement_tau_descriptions(descriptions)
+        (resources / "descriptions.json").write_text(
+            json.dumps(descriptions, ensure_ascii=False), encoding="utf-8"
+        )
+        nodes = prepare_nodes(
+            existing, regions, schedule, tiers, descriptions, wfcd_nodes=tau_nodes
+        )
         (resources / "ExportRegions_zh.json").write_text(
             json.dumps(nodes, ensure_ascii=False), encoding="utf-8"
         )
