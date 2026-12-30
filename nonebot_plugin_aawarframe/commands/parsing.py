@@ -11,8 +11,44 @@ from ..localization.riven_attributes import match_attributes
 from ..models.errors import UserInputError
 from ..models.market import MarketQuery
 from ..models.riven_market import RivenMarketQuery
+from ..rendering.viewmodels import FissureMode
 
 USAGE = "用法：wm 物品名 / wm 满级物品名；可选 --rank 等级、--subtype 子类型。物品名允许空格。"
+
+
+FISSURE_USAGE = "用法：裂缝 / 裂缝 普通 / 裂缝 钢铁 / 裂缝 九重天"
+FISSURE_MODE_ARGUMENTS: dict[FissureMode, str] = {
+    "all": "",
+    "normal": "普通",
+    "steel": "钢铁",
+    "railjack": "九重天",
+}
+_FISSURE_MODE_ALIASES: dict[str, FissureMode] = {
+    "": "all",
+    "全部": "all",
+    "总览": "all",
+    "all": "all",
+    "普通": "normal",
+    "常规": "normal",
+    "normal": "normal",
+    "钢铁": "steel",
+    "钢铁之路": "steel",
+    "steel": "steel",
+    "sp": "steel",
+    "九重天": "railjack",
+    "风暴": "railjack",
+    "虚空风暴": "railjack",
+    "railjack": "railjack",
+    "rj": "railjack",
+}
+
+
+def parse_fissure_mode(text: str) -> FissureMode:
+    """只接受一个模式参数；订阅条件仍由订阅规则单独解析。"""
+    try:
+        return _FISSURE_MODE_ALIASES[text.strip().casefold()]
+    except KeyError:
+        raise UserInputError(FISSURE_USAGE) from None
 
 
 def parse_market_query(text: str) -> MarketQuery:
@@ -144,13 +180,18 @@ def parse_riven_market(text: str) -> RivenMarketQuery:
     index = get_grq().domains["Riven"]
     # 优先保留完整武器名；未知词条不能被模糊武器匹配吞掉。
     exact = [
-        i for i in range(1, len(tokens) + 1)
+        i
+        for i in range(1, len(tokens) + 1)
         if normalize_name(" ".join(tokens[:i])) in index.names
         or " ".join(tokens[:i]) in index.external
     ]
-    boundary = max(exact) if exact else next(
-        (i for i in range(1, len(tokens)) if match_attributes(" ".join(tokens[i:]))),
-        len(tokens) if len(tokens) == 1 else None,
+    boundary = (
+        max(exact)
+        if exact
+        else next(
+            (i for i in range(1, len(tokens)) if match_attributes(" ".join(tokens[i:]))),
+            len(tokens) if len(tokens) == 1 else None,
+        )
     )
     if boundary is None:
         raise UserInputError(guide)
@@ -172,5 +213,7 @@ def parse_bounty_index(text: str, command: str = "地球") -> int | None:
     if not value:
         return None
     if not value.isascii() or not value.isdigit() or len(value) > 2 or int(value) < 1:
-        raise UserInputError(f"用法：{command} 查看概览，{command} 1 查看指定任务；编号须为正整数。")
+        raise UserInputError(
+            f"用法：{command} 查看概览，{command} 1 查看指定任务；编号须为正整数。"
+        )
     return int(value)
